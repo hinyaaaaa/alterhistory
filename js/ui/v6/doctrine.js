@@ -192,61 +192,17 @@ export function doctrineBoard(st, mine) {
         : canAdopt(st, n.id).ok
           ? "ready"
           : "locked";
-  out.append(
-    h(
-      "div",
-      { class: "docpath" },
-      ...nodes.map((n) =>
-        h(
-          "button",
-          {
-            class: "dnode " + stateOf(n) + (n.tier === sel ? " sel" : ""),
-            "data-tier": n.tier,
-            onclick: () => {
-              S.docTier = n.tier;
-              S.hooks.panel();
-            },
-          },
-          tierBadge(L, n.tier, stateOf(n)),
-          h("small", {}, n.ja),
-        ),
-      ),
-    ),
-  );
-  const n = nodes[sel - 1],
-    ca = n ? canAdopt(st, n.id) : { ok: false, reason: "" },
-    techs = n.tech.map((k) => TECH[k]?.name ?? k);
-  out.append(
-    h(
-      "div",
-      { class: "docdet" },
-      h(
-        "div",
-        { class: "dh" },
-        tierBadge(L, n.tier, stateOf(n), 40),
-        h("b", {}, n.ja),
-        h("small", {}, `費用 ${n0(n.cost)}`),
-      ),
-      fxChips(n.fx),
-      techs.length
-        ? h(
-            "div",
-            { class: "dtech" },
-            ...techs.map((x) =>
-              h("span", { class: "chip" + (st.techAdopted?.[n.tech[techs.indexOf(x)]] != null ? " good" : "") }, x),
-            ),
-          )
-        : null,
-      can && cur === L.id && taken[n.id] == null
-        ? btn(
-            ca.ok ? "取り入れる" : ca.reason,
-            () => act({ type: "state.adoptDoctrine", stateId: st.id, id: n.id }),
-            ca.ok ? "p" : "",
-            { id: "doc-adopt", disabled: !ca.ok },
-          )
-        : null,
-    ),
-  );
+  // v7.3.0: 15 段を、上から下へ垂れる 1 本の系統の木にする（HoI4 の系統のように、選んだ系統の色で。右に選んだ段の詳細）
+  const n = nodes[sel - 1], ca = n ? canAdopt(st, n.id) : { ok: false, reason: "" }, techs = n.tech.map((k) => TECH[k]?.name ?? k);
+  const tree = h("div", { class: "doctree", style: `--c:${L.color}` },
+    ...nodes.map((nd, i) => h("button", { class: "dt-n " + stateOf(nd) + (nd.tier === sel ? " sel" : ""), "data-tier": nd.tier, onclick: () => { S.docTier = nd.tier; S.hooks.panel(); } },
+      h("span", { class: "dt-i" }, tierBadge(L, nd.tier, stateOf(nd), 38)), h("span", { class: "dt-t" }, h("b", {}, nd.ja), h("small", {}, `${nd.tier} 段　費用 ${n0(nd.cost)}`)), i < nodes.length - 1 ? h("i", { class: "dt-l" }) : null)));
+  const det = h("div", { class: "docdet docdet2", style: `--c:${L.color}` },
+    h("div", { class: "dh" }, tierBadge(L, n.tier, stateOf(n), 52), h("div", {}, h("small", { class: "dh-k" }, `${L.ja}・第 ${n.tier} 段`), h("b", {}, n.ja), h("small", {}, `費用 ${n0(n.cost)}`))),
+    fxChips(n.fx),
+    techs.length ? h("div", { class: "dtech" }, h("small", {}, "必要な技術"), ...techs.map((x) => h("span", { class: "chip" + (st.techAdopted?.[n.tech[techs.indexOf(x)]] != null ? " good" : "") }, x))) : null,
+    can && cur === L.id && taken[n.id] == null ? btn(ca.ok ? "取り入れる" : String(ca.reason ?? "").replace(/「([a-z0-9_]+)」/g, (m, k) => `「${TECH[k]?.name ?? k}」`), () => act({ type: "state.adoptDoctrine", stateId: st.id, id: n.id }), ca.ok ? "p" : "", { id: "doc-adopt", disabled: !ca.ok }) : null);
+  out.append(h("div", { class: "docgrid" }, tree, det));
   // いまの効果
   const fx = M?.fx ?? {},
     now = Object.entries(fx).filter(([, v]) => Math.abs(v) >= 0.001);

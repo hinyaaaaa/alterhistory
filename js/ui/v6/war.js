@@ -1,6 +1,8 @@
 // v6.5.0: 戦争ページ。一覧は左のパネル、詳細は全面タブ（地図を覆う）。HoI4 風に、戦場の小さな地図・戦線の綱引き・両陣営の戦力バー・士気を出す。
 //   経過は「主要な流れ」だけを種類ごとに色分け（外交・同盟・戦闘・占領・講和）。講和条約は名前のリンクで外交の講和条約ページへ飛ぶ。
+import { TACTICS, availableTactics, tacticSlots } from "../../core/wcde/war-tactics.js";
 import { h, btn, pct, n0, colorOf } from "./common.js";
+import { notify } from "./notify.js";
 import { S, act, stateName, controlled } from "./store.js";
 import { listRow, sectioned, clearHl } from "./views-a.js";
 import { flag, icon } from "./visual.js";
@@ -189,7 +191,7 @@ function flowOf(x) {
   }
   for (const b of x.ops?.battles ?? [])
     if (b.notable || b.kind === "siege" || b.kind === "naval")
-      items.push({ mi: b.at, text: `${b.name}（${stateName(b.winner)}が制した）`, t: "battle" });
+      items.push({ mi: b.at, text: `${b.name}（${stateName(b.winner)}が制した）`, t: "battle", cell: b.cell });
   const peaces = peacesOf().filter((p) => p.warId === x.id);
   for (const p of peaces) items.push({ mi: p.at, text: "", t: "peace", peace: p });
   for (const p of (S.w.civ.wcde.diplomacy?.proposals ?? [])
@@ -203,7 +205,7 @@ function flowOf(x) {
       it.at = key(it.mi);
     }
   items.sort((a, b) => a.at - b.at);
-  const shown = items.length > 18 ? [...items.slice(0, 3), ...items.slice(-15)] : items;
+  const shown = items.length > 60 ? [...items.slice(0, 4), ...items.slice(-56)] : items; // v7.3.0: 経緯は畳まず、戦いは押すと地図がその場所へ飛ぶ
   void ctx;
   return h(
     "div",
@@ -212,7 +214,7 @@ function flowOf(x) {
       ? shown.map((it) =>
           h(
             "div",
-            { class: "fl", style: `border-color:${KIND[it.t][1]}` },
+            { class: "fl" + (it.cell != null ? " go" : ""), style: `border-color:${KIND[it.t][1]}`, title: it.cell != null ? "押すと、地図がこの場所へ移ります" : "", onclick: it.cell != null ? () => { S.war = null; S.full = null; S.screen = null; S.hooks.render(); S.hooks.focusCell?.(it.cell); } : null },
             h("small", { class: "ft", style: `color:${KIND[it.t][1]}` }, KIND[it.t][0]),
             h("time", {}, it.label),
             it.peace
@@ -372,11 +374,23 @@ const snapCard = (label, s) =>
 /** v7: 担当国の戦争の操作（講和・降伏・動員と戦略）。命令は peace.propose / surrender.* / war.mobilize（docs/WAR_API.md） */
 /** v7.1.0: 戦況ボード。担当国が参戦中の戦争で、知りたいこと（どちらが優勢か・降伏までの距離）と、する操作（方針・投入・重点・講和）だけを出す。
  *  作戦の細部（行軍・包囲）はお任せ。細かい指示が要るときは「動員と戦略」へ。 */
+function warControls(x, me, cur, commit, d) {
+  // v7.3.0: 操作は「戦術」と「講和」だけ（部隊ごとの指揮・重点戦線はなし）。画面の下に固定する
+  const c = civ(), st = c.states[me], box = h("div", { class: "wctl" });
+  const send = (patch) => act({ type: "war.direct", stateId: me, warId: x.id, posture: cur, commit, focus: d.focus ?? null, ...patch });
+  const seg = (items, on, fn, cls = "") => h("div", { class: "wseg " + cls }, ...items.map(([k, ja, note]) => h("button", { class: on === k ? "on" : "", title: note ?? "", "data-k": k, onclick: () => fn(k) }, ja)));
+  const slots = tacticSlots(st), cur_t = x.ops?.direction?.[me]?.tactics ?? [], avail = new Set(availableTactics(st));
+  box.append(h("div", { class: "wc-row" }, h("b", {}, "方針"), seg([["offensive", "攻める", "敵地へ進み、都市を落とす"], ["balanced", "均衡", "状況に合わせる"], ["defensive", "守る", "自国を守り、消耗を抑える"]], cur, (k) => { send({ posture: k }); S.hooks.panel(); }, "p3"), h("b", {}, "規模"), seg([[0.5, "控えめ"], [0.75, "標準"], [1, "総力"]], [0.5, 0.75, 1].reduce((b, v) => (Math.abs(v - commit) < Math.abs(b - commit) ? v : b), 0.75), (k) => { send({ commit: Number(k) }); S.hooks.panel(); }, "p3")));
+  box.append(h("div", { class: "wc-row" }, h("b", {}, `戦術（${cur_t.length}／${slots}）`), h("div", { class: "wc-t" }, ...Object.entries(TACTICS).filter(([id]) => avail.has(id)).map(([id, t]) => { const on = cur_t.includes(id); return h("button", { class: "v-chip" + (on ? " on" : ""), "data-tactic": id, title: t.note, onclick: () => { const next = on ? cur_t.filter((q) => q !== id) : cur_t.length < slots ? [...cur_t, id] : [...cur_t.slice(1), id], r = act({ type: "war.setTactics", stateId: me, warId: x.id, tactics: next }); if (!r.ok) notify("error", r.error ?? "変えられませんでした"); S.hooks.panel(); } }, t.ja); }))));
+  const sr = x.surrender?.[me]; void sr;
+  box.append(h("div", { class: "wact" }, x.phase === "conference" ? btn("講和会議を開く", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-conf" }) : btn("講和を申し込む", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-peace" }), btn("戦場を地図で見る", () => { const cs = [...(x.ops?.battles ?? []).slice(-6).map((b) => b.cell), ...(x.occupied ?? []).slice(-6).map((g) => c.groups[g]?.cell)].filter((v) => v != null); S.war = null; S.full = null; S.screen = null; S.hooks.render(); if (cs.length) S.hooks.focusCell?.(cs[cs.length - 1]); }, "", { id: "war-look" })));
+  return box;
+}
 function warBoard(x, me) {
   const c = civ(), mySide = x.sides.a.includes(me) ? "a" : "d", foeSide = mySide === "a" ? "d" : "a", d = x.ops?.direction?.[me] ?? {};
   const cur = d.posture ?? postureOf(S.w.sim.ctx, x, c.states[me]), commit = d.commit ?? 0.75, th = Object.values(x.ops?.theaters ?? {}), box = h("div", { class: "wboard" });
   const tone = (v) => (v >= 66 ? "bad" : v >= 40 ? "mid" : "ok");
-  const gauge = (label, st, rec) => { const v = Math.round(rec?.vpPct ?? 0), lim = rec?.limit ?? 80; return h("div", { class: "wg" }, h("div", { class: "wgt" }, h("b", {}, label), h("small", {}, rec?.capitulated ? "降伏した" : `占領 ${v}%（限度 ${lim}%）`)), h("div", { class: "wgb" }, h("i", { class: tone(Math.round((v / Math.max(1, lim)) * 100)), style: `width:${Math.min(100, Math.round((v / Math.max(1, lim)) * 100))}%` }))); };
+  const gauge = (label, st, rec) => { const v = Math.round(rec?.vpPct ?? 0), lim = rec?.limit ?? 80; return h("div", { class: "wg" }, h("div", { class: "wgt" }, h("b", {}, label), h("small", {}, rec?.capitulated ? "降伏した" : `${v > 0 ? `占領された価値 ${v}%` : "まだ土地を奪われていない"}・限度 ${lim}% で降伏${rec?.limit != null && rec.limit < 80 ? "（戦争支持が下がり、限度も下がる）" : ""}`)), h("div", { class: "wgb" }, h("i", { class: tone(Math.round((v / Math.max(1, lim)) * 100)), style: `width:${Math.min(100, Math.round((v / Math.max(1, lim)) * 100))}%` }))); };
   const leadOf = (side) => (side === "a" ? x.aggressor : x.defender), nameOf = (side) => (c.states[leadOf(side)]?.name ?? "？");
   const lead = mySide === "a" ? x.score : -x.score, word = lead > 25 ? "優勢" : lead > 8 ? "やや優勢" : lead < -25 ? "劣勢" : lead < -8 ? "やや劣勢" : "互角";
   box.append(
@@ -384,93 +398,25 @@ function warBoard(x, me) {
     gauge(`${nameOf(foeSide)}（敵）の降伏まで`, null, x.surrender?.[leadOf(foeSide)]),
     gauge(`${nameOf(mySide)}（自国）の耐久`, null, x.surrender?.[me]),
   );
-  // 方針: 3 つのボタン（押すとすぐ伝わる）
-  const send = (patch) => act({ type: "war.direct", stateId: me, warId: x.id, posture: cur, commit, focus: d.focus ?? null, ...patch });
-  const seg = (items, on, fn, cls = "") => h("div", { class: "wseg " + cls }, ...items.map(([k, ja, note]) => h("button", { class: on === k ? "on" : "", title: note ?? "", "data-k": k, onclick: () => fn(k) }, ja)));
-  box.append(
-    h("div", { class: "lb" }, "方針"),
-    seg([["offensive", "攻める", "敵地へ進み、都市を落とす"], ["balanced", "均衡", "状況に合わせる"], ["defensive", "守る", "自国を守り、消耗を抑える"]], cur, (k) => send({ posture: k }), "p3"),
-    h("div", { class: "lb" }, "投入する兵力"),
-    seg([[0.5, "控えめ"], [0.75, "標準"], [1, "総力"]], [0.5, 0.75, 1].reduce((b, v) => (Math.abs(v - commit) < Math.abs(b - commit) ? v : b), 0.75), (k) => send({ commit: Number(k) }), "p3"),
-  );
-  if (th.length) {
-    const fr = th.map((t) => { const mine = Object.values(x.ops.forces ?? {}).filter((f) => f.side === mySide && f.theaterId === t.id).length, foe = Object.values(x.ops.forces ?? {}).filter((f) => f.side === foeSide && f.theaterId === t.id).length; return { t, mine, foe }; });
-    box.append(h("div", { class: "lb" }, "重点とする戦線"), seg([["", "お任せ"], ...th.map((t) => [t.id, t.name])], d.focus ?? "", (k) => send({ focus: k || null }), "wrap"));
-    box.append(h("div", { class: "wfr" }, ...fr.slice(0, 6).map(({ t, mine, foe }) => h("div", { class: "wfc" }, h("b", {}, t.name), h("small", {}, `${t.kind === "sea" ? "海" : "陸"}・味方 ${mine}／敵 ${foe}`)))));
-  }
-  const sr = x.surrender?.[me];
-  box.append(h("div", { class: "wact" }, x.phase === "conference" ? btn("講和会議を開く", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-conf" }) : btn("講和を申し込む", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-peace" }), btn("細かく指示する", () => import("../v7/war-screens.js").then((m) => m.openMobilize(x.id)), "", { id: "war-mobilize" }), sr?.capitulated ? null : btn("降伏する", () => act({ type: "surrender.accept", stateId: me, warId: x.id }), "", { id: "war-surrender" })));
+  box.ctl = () => warControls(x, me, cur, commit, d);
   return box;
 }
 function warDetail(x) {
-  const c = civ(),
-    mine = controlled(),
-    inWar = [...x.sides.a, ...x.sides.d].includes(mine),
-    A = sideBox(x, "a"),
-    D = sideBox(x, "d"),
-    live = x.status === "active",
-    th = Object.values(x.ops?.theaters ?? {}),
-    t1 = live ? c.monthIndex : (x.endedAt ?? c.monthIndex),
-    t0 = x.startedAt,
-    tt = Math.min(t1, Math.max(t0, S.warT?.[x.id] ?? t1));
-  const mapBox = h("div", { class: "wmbox" }),
-    redraw = () => {
-      mapBox.replaceChildren(warMap(x, tt), h("small", { class: "wmd" }, date(tt)));
-    };
-  const slider = h("input", {
-    type: "range",
-    id: "war-time",
-    min: t0,
-    max: Math.max(t0 + 1, t1),
-    step: 1,
-    value: tt,
-    class: "wslider",
-    oninput: (e) => {
-      (S.warT ??= {})[x.id] = Number(e.target.value);
-      const v = Number(e.target.value);
-      mapBox.replaceChildren(warMap(x, v), h("small", { class: "wmd" }, date(v)));
-    },
-  });
-  redraw();
-  const out = h(
-    "div",
-    { class: "wardetail" },
-    h(
-      "div",
-      { class: "whead" },
-      h("h2", {}, x.name ?? warTitle(x)),
-      h(
-        "div",
-        { class: "sub" },
-        `${live ? "進行中" : (OUT[x.outcome] ?? x.outcome)}・${date(x.startedAt)}${x.endedAt != null ? " 〜 " + date(x.endedAt) : ""}`,
-      ),
-    ),
+  // v7.3.0: 戦争の画面は「情報が主」。上に戦況、真ん中に経緯（畳まない・戦いは押すと地図へ）、下に操作（戦術と講和）だけ。
+  //   時間軸の再生と、切り出しの小さな地図はやめた（戦地の印は本体の地図に出る）。
+  const c = civ(), mine = controlled(), inWar = [...x.sides.a, ...x.sides.d].includes(mine), A = sideBox(x, "a"), D = sideBox(x, "d"), live = x.status === "active";
+  const out = h("div", { class: "wardetail" },
+    h("div", { class: "whead" }, h("div", { class: "sub" }, `${live ? "進行中" : (OUT[x.outcome] ?? x.outcome)}・${date(x.startedAt)}${x.endedAt != null ? " 〜 " + date(x.endedAt) : ""}`)),
     h("div", { class: "wflags" }, A.el, h("div", { class: "wmid" }, tug(x.score)), D.el),
-    mapBox,
-    slider,
   );
-  const more = h("details", { class: "wmore" }, h("summary", {}, "くわしい経緯（兵力・損害・流れ）"));
+  const board = live && inWar ? warBoard(x, mine) : null; if (board) out.append(board);
   const sn = x.ops?.snap;
   if (sn) {
-    const mil =
-        x.ops.mil ??
-        (() => {
-          const o = { a: 0, d: 0 };
-          for (const [id, v] of Object.entries(x.ops.stats?.dead ?? {})) {
-            const sd = x.sides.a.includes(id) ? "a" : x.sides.d.includes(id) ? "d" : null;
-            if (sd) o[sd] += v;
-          }
-          return o;
-        })(),
-      cv = x.ops.civ ?? { a: 0, d: 0 };
-    more.append(
-      h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)),
-      h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))),
-    );
+    const mil = x.ops.mil ?? (() => { const o = { a: 0, d: 0 }; for (const [id, v] of Object.entries(x.ops.stats?.dead ?? {})) { const sd = x.sides.a.includes(id) ? "a" : x.sides.d.includes(id) ? "d" : null; if (sd) o[sd] += v; } return o; })(), cv = x.ops.civ ?? { a: 0, d: 0 };
+    out.append(h("div", { class: "lb" }, "兵力と損害"), h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)), h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))));
   }
-  more.append(h("div", { class: "lb" }, "主要な流れ"), flowOf(x));
-  if (live && inWar) out.insertBefore(warBoard(x, mine), mapBox);
-  out.append(more);
+  out.append(h("div", { class: "lb" }, "経緯", h("small", {}, "戦いを押すと、地図がその場所へ移ります")), flowOf(x));
+  if (board?.ctl) out.append(board.ctl());
   void colorOf;
   void placeName;
   return out;

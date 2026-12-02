@@ -9,7 +9,7 @@ import { h, btn, polityJa, n0, pct, colorOf, face, sv } from "./common.js";
 import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
 import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer } from "../v7/chrome.js";
 import { PANEL } from "../v7/panels.js";
-import { screenSpec, openGear } from "../v7/screens.js";
+import { screenSpec, openGear, openTech, openDoctrine } from "../v7/screens.js";
 import { sample } from "../v7/series.js";
 import { TECH } from "../../core/civ/tech.js";
 import { ecoSummary } from "../../core/wcde/domains/ecosystem.js";
@@ -121,33 +121,19 @@ function founding() {
     h("br"),
     ...techTl.flatMap((t) => [t, h("br")]),
   );
-  const found = btn(
-    "建国して、その国を担当する",
-    () => openWizard({ mode: "player", onDone: () => start(), onCancel: () => {} }),
-    "p",
-    { id: "found" },
-  );
+  // v7.3.0: HoI4 のシナリオ選択のように、大きな 2 枚の札から選ぶ。先史の観察は下に畳む
+  const scn = (id, title, lead, items, fn, tone) => h("button", { class: `scn ${tone}`, id, onclick: fn }, h("small", {}, tone === "play" ? "PLAY" : "OBSERVE"), h("h2", {}, title), h("p", { class: "lead" }, lead), h("ul", {}, ...items.map((t) => h("li", {}, t))), h("span", { class: "go" }, "選ぶ ›"));
+  const pop0 = Math.round(Object.values(civ.groups).reduce((a, g) => a + g.pop, 0));
   root().replaceChildren(
     h(
       "div",
-      { class: "center", style: "max-width:760px" },
+      { class: "center scnbox" },
       h("div", { class: "code" }, "FOUNDING"),
       h("h1", {}, "建国"),
-      msg,
-      h(
-        "div",
-        { class: "rowb" },
-        found,
-        btn(
-          "世界に任せて始める（担当国なし・創造主）",
-          () => {
-            run({ type: "founding.delegate" });
-            start();
-          },
-          "",
-          { id: "delegate" },
-        ),
-      ),
+      h("p", { class: "n scn-sub" }, `${civ.wcde.config.name}　${nowTxt}　・　集団 ${n0(pre.groups ?? Object.keys(civ.groups).length)}　人口 ${n0(pop0)}　定住 ${n0(pre.settlements ?? 0)}`),
+      h("div", { class: "scn-grid" },
+        scn("found", "建国して、その国を担当する", "ひとつの国の指導者として、歴史を歩む。", ["首都・国名・国旗・政体・為政者を決める", "役職と国策を整え、戦争と外交を指導する", "出来事の決断は、あなたが下す"], () => openWizard({ mode: "player", onDone: () => start(), onCancel: () => {} }), "play"),
+        scn("delegate", "世界に任せて始める", "国を担当せず、創造主として世界の歴史を見守る。", ["国々は自らの意思で興り、争い、滅びる", "必要なときだけ、災厄や介入で歴史に手を入れる", "あとから、好きな国を担当できる"], () => { run({ type: "founding.delegate" }); start(); }, "watch")),
       obs,
     ),
   ); // v6.4.0: 国名→政体→役職→為政者→首都→技術・ドクトリンの流れ（ウィザード）
@@ -170,6 +156,8 @@ function start() {
     },
     select,
     focusCell,
+    openTech,
+    openDoctrine,
     clock: () => renderTop(),
     gear: (k) => openGear(k),
     loaded: (w, warn) => {
@@ -306,37 +294,18 @@ function callout(p) {
     select(st.id);
     return;
   }
+  if (st) { S.cardId = st.id; showCard(st.id); } // 都市を押したときも、その国の情報は右の窓に出す
+  const STAGE = { city: "都市", town: "町", village: "村" };
   const body = st
-    ? [
-        h(
-          "h3",
-          {},
-          h("span", { class: "sw", style: `background:${colorOf(st.id)};display:inline-block;margin-right:6px` }),
-          st.name,
-        ),
-        h("div", { class: "sub" }, `${polityJa(st.polity)}・人口 ${n0(st.pop)}・安定度 ${pct(st.stability)}`),
-        h("div", { class: "sub" }, `為政者: ${st.leader?.name ?? "—"}`),
-        p.settlement
-          ? h("div", { class: "sub" }, `都市: ${p.settlement.name ?? "—"}（人口 ${n0(p.settlement.pop)}）`)
-          : null,
-        p.settlement && (mine || !controlled()) ? renameRow(p.settlement) : null,
-        h(
-          "div",
-          { class: "bt" },
-          btn("国のカード", () => select(st.id)),
-          mine
-            ? null
-            : btn(
-                "担当する",
-                () => {
-                  run({ type: "control.take", stateId: st.id });
-                  S.sel = st.id;
-                  render();
-                },
-                "p",
-              ),
-        ),
-      ]
+    ? p.settlement // v7.3.0: 都市の情報は吹き出し、国の情報は右の窓（国のカード）。吹き出しに国のボタンは置かない
+      ? [
+          h("h3", {}, p.settlement.name ?? "名もなき集落"),
+          h("div", { class: "sub" }, `${STAGE[p.settlement.stage] ?? "集落"}・人口 ${n0(p.settlement.pop)}`),
+          h("div", { class: "sub" }, h("span", { class: "sw", style: `background:${colorOf(st.id)};display:inline-block;margin-right:6px;width:10px;height:10px` }), `${st.name}${st.capitalGroupId && S.w.civ.groups[st.capitalGroupId]?.settlementId === p.settlement.id ? "の首都" : ""}`),
+          p.settlement.foundedAt != null ? h("div", { class: "sub" }, `創設から ${Math.max(0, Math.round((S.w.civ.monthIndex - p.settlement.foundedAt) / 12))} 年`) : null,
+          p.settlement && (mine || !controlled()) ? renameRow(p.settlement) : null,
+        ]
+      : null
     : [
         h("h3", {}, p.settlement?.name ?? "未所属の地"),
         h(
@@ -413,6 +382,17 @@ function announce() {
   clearTimeout(S.newsT);
   S.newsT = setTimeout(() => el.classList.remove("on"), 6000);
 }
+/** タイトルの中の国名を、その場でリンクにする。文中に見つからない国だけは、末尾に添える */
+function inlineLinks(title, ids) {
+  const states = ids.filter((i) => S.w.civ.states[i]).sort((x, y) => S.w.civ.states[y].name.length - S.w.civ.states[x].name.length);
+  let parts = [title], rest = [];
+  for (const id of states) {
+    const nm = S.w.civ.states[id].name; let hit = false, next = [];
+    for (const p of parts) { if (typeof p !== "string" || hit || !p.includes(nm)) { next.push(p); continue; } const k = p.indexOf(nm); hit = true; next.push(p.slice(0, k), link(id), p.slice(k + nm.length)); }
+    parts = next; if (!hit) rest.push(id);
+  }
+  return [...parts.filter((p) => p !== ""), ...(rest.length ? [" ", ...rest.flatMap((i) => [link(i), " "])] : [])];
+}
 function renderNews() {
   const m = $("#newsmodal"),
     q = newsOf(S.w.civ).queue;
@@ -429,8 +409,7 @@ function renderNews() {
       { class: "modalbox" },
       h("div", { class: "code", style: "justify-content:center" }, `重大ニュース（残り ${q.length} 件）`),
       h("div", { class: "n" }, `${n.date.year}年${n.date.month}月`),
-      h("h2", {}, n.title),
-      h("div", {}, ...n.entityIds.filter((i) => S.w.civ.states[i]).map((i) => [link(i), " "])),
+      h("h2", {}, ...inlineLinks(n.title, n.entityIds)), // v7.3.0: 国名は、文章の中のリンクにする（別の行に並べない）
       h(
         "div",
         { class: "rowb", style: "justify-content:center;margin-top:16px" },
@@ -491,6 +470,14 @@ function afterRun() {
 /** 変更のあった部分だけ更新する（Dirty Rendering）。時間だけが進んだときは時計だけ。新しい出来事があればニュース。戦争中・年の区切りは地図も */
 const dirtySig = (c) =>
   `${c.events.length}|${c.archive?.evBase ?? 0}|${c.activeWarIds.length}|${newsOf(c).queue.length}`;
+/** 左パネルを、ユーザーの操作を妨げないときだけ自動で作り直す（入力中・全面画面・1 秒以内は待つ） */
+function quietRefresh() {
+  if (S.w.civ.monthIndex === S.paintedMonth) return;
+  const a = document.activeElement, busy = a && $("#lp")?.contains(a) && ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName);
+  if (busy || S.full || S.screen || $("#fs")?.classList.contains("on") || performance.now() - (S.quietAt ?? 0) < 1000) return;
+  S.quietAt = performance.now(); S.paintedMonth = S.w.civ.monthIndex;
+  const keep = $("#lp").scrollTop; try { $("#lpin").replaceChildren(PANEL[modeOf()][S.hub]()); } catch { return; } $("#lp").scrollTop = keep;
+}
 function live() {
   if (!$("#v7")) return;
   const c = S.w.civ,
@@ -506,11 +493,11 @@ function live() {
     S.map.corps = corpsMarkers();
     S.map.draw();
   }
-  if (S.w.civ.monthIndex !== S.paintedMonth) $("#prefresh")?.classList.add("on");
+  quietRefresh(); // v7.3.0: 更新ボタンは廃止。月が進んだら、触っていないときに自動で更新する
 }
 /** ショートカット（入力欄・選択欄にいるときは効かせない）。一覧は歯車メニューの「ショートカット」 */
 function keys(e) {
-  if (!$("#v7") || !S.w || e.ctrlKey && e.key.toLowerCase() !== "k" || e.altKey || e.metaKey) return;
+  if (!$("#v7") || !S.w || e.ctrlKey && !["k", "s", "d"].includes(e.key.toLowerCase()) || e.altKey || e.metaKey) return;
   const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
   if (e.key === "Escape") {
     if (!$("#dg").classList.contains("on") && $("#fs").classList.contains("on")) return closeAny();
@@ -525,6 +512,10 @@ function keys(e) {
     $("#bs").click();
     return;
   }
+  if (e.ctrlKey && e.key.toLowerCase() === "s") { // v7.3.0: 保存ファイルを書き出す（設定の画面を開いて押す）
+    e.preventDefault(); openGear("settings"); setTimeout(() => document.querySelector("#save")?.click(), 80); return;
+  }
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); S.dev = !S.dev; S.hooks.panel?.(); return; } // 開発者向けの診断（設定の画面の最下部）
   if (typing || overlayOpen()) return;
   if (e.key === " ") {
     e.preventDefault();
@@ -535,7 +526,15 @@ function keys(e) {
   } else if (/^[1-4]$/.test(e.key)) {
     run({ type: "clock.setSpeed", speed: Number(e.key) });
     renderTop();
+  } else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") {
+    const T = timeOf(S.w.civ), d = e.key === "+" || e.key === "=" ? 1 : -1, v = Math.min(4, Math.max(1, (T.speed || S.lastSpeed || 1) + d));
+    run({ type: "clock.setSpeed", speed: v }); renderTop();
   } else if (e.key === "[" || e.key === "]") $("#ph").click();
+  else if (e.key === "?" || e.key === "/") openGear("shortcut");
+  else if (e.key === "!") document.querySelector("#urgent .v-ur")?.click();
+  else if (e.key.toLowerCase() === "l") $("#bl").click();
+  else if (e.key.toLowerCase() === "g") { const st = S.w.civ.states[S.w.civ.wcde.control?.stateId], cg = st && S.w.civ.groups[st.capitalGroupId]; if (cg) S.hooks.focusCell(cg.cell); }
+  else if ("qwerty".includes(e.key.toLowerCase()) && e.key.length === 1) $("#rail").querySelectorAll(".v-rb")[("qwerty").indexOf(e.key.toLowerCase())]?.click();
 }
 export function boot() {
   if (!document.getElementById("v6-root")) return;

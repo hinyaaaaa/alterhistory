@@ -19,6 +19,7 @@ import { pursueRegime } from "./transition.js";
 import { canonRegime } from "./regimes.js";
 import { changeName, changeRegime, changeFlag, changeLeader, setFinance } from "./identity.js";
 import { renameSettlement } from "../civ/settlements.js";
+import { setTactics } from "./war-tactics.js";
 import { ensureCorps, renameCorps, renameUnit, splitCorps, mergeCorps, transferUnits, convertUnit, appoint, dismiss, setOrder, commitWar, setComposition, appointChief, dismissChief } from "./corps.js";
 import { tickField, orderWing, orderAll, reinforce, setAuto } from "./battlefield.js";
 import { covertOp, nuclearStrike, nukeTargets } from "./special-ops.js";
@@ -113,6 +114,8 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   defineCommand("war.direct", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId], war = w.civ.wars[c.warId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!war) return { ok: false, error: "その戦争はありません" }; const r = directWar(w.sim.ctx, st, war, { posture: c.posture ?? null, commit: c.commit ?? null, focus: c.focus }); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
   // 動員と戦略を一度に決める入口（画面はこれだけ呼べばよい）。corpsIds＝出す部隊、posture/commit/focus＝戦略、orders＝自分で指揮する部隊（省略可）。
   //   orders に入れない動員部隊は「お任せ（auto）」のまま＝AI が、目標・戦略・ドクトリン・補給を見て自動で戦う
+  // v7.3.0: 戦術（技術で解禁された戦略を、戦争ごとに選ぶ。部隊ごとの指揮はしない）
+  defineCommand("war.setTactics", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId], war = w.civ.wars[c.warId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!war) return { ok: false, error: "その戦争はありません" }; const r = setTactics(w.sim.ctx, st, war, c.tactics ?? []); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
   defineCommand("war.mobilize", { authorities: [A.PLAYER], control: true, apply: (w, c) => {
     const st = w.civ.states[c.stateId], war = w.civ.wars[c.warId], ctx = w.sim.ctx; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!war) return { ok: false, error: "その戦争はありません" };
     let r = commitWar(ctx, st, { corpsIds: c.corpsIds ?? [], warId: c.warId }); if (!r.ok) return { ok: false, error: r.error ?? r.reason };

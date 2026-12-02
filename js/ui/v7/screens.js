@@ -11,6 +11,7 @@ import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
 import { pSettings } from "../v6/views-b.js";
 import { Btn, H3, Row, Mut } from "./ui.js";
 import { APP_VERSION_LABEL } from "../../version.js";
+import { CHANGELOG } from "../../changelog-data.js";
 
 const stateOf = (id) => civ().states[id];
 const close = () => { S.screen = null; };
@@ -27,9 +28,9 @@ export function screenSpec(sc = S.screen) {
 function specOf(sc, st) {
   const mine = st && controlled() === st.id;
   switch (sc.key) {
-    case "settings": return { key: "settings", title: "世界の設定・保存", build: () => legacy(h("div", {}, pSettings())), onClose: close };
-    case "shortcut": return { key: "shortcut", title: "ショートカット", build: () => shortcuts(), onClose: close };
-    case "about": return { key: "about", title: "版の情報", build: () => h("div", {}, H3("AlterHistory"), Mut(APP_VERSION_LABEL)), onClose: close };
+    case "settings": return { key: "settings", title: "設定", build: () => legacy(h("div", {}, pSettings())), onClose: close };
+    case "shortcut": return { key: "shortcut", title: "ショートカット一覧", build: () => shortcuts(), onClose: close };
+    case "about": return { key: "about", title: "バージョン情報", build: () => about(), onClose: close };
     case "nation": return { key: "nation", title: st.name, build: () => legacy(h("div", { class: "v-nation" }, stateDetail(stateOf(sc.id)))), onClose: () => { close(); S.detail = false; } };
     case "info": return { key: "info", title: `${st.name} の情報`, build: () => legacy(h("div", {}, tInfoV(stateOf(sc.id), mine))), onClose: close };
     case "tech": return { key: "tech", title: "技術", build: () => techScreen(stateOf(sc.id), mine, () => S.hooks.panel()), onClose: close };
@@ -50,7 +51,21 @@ export const openGear = (k) => {
   S.screen = { key: k === "save" ? "settings" : k };
   S.hooks.panel();
 };
-const KEYS = [["Space", "一時停止／再開"], ["1〜4", "速さを変える（月・3月・年・5年）"], ["Esc", "全面画面・確認を閉じる／カードを閉じる"], ["Ctrl+K", "検索を開く"], ["[ ]", "左パネルを畳む／開く"]];
+// v7.3.0: ショートカットは分野別に。main.js の keys() と同じ内容（ここだけ直すと食い違うので、両方を見ること）
+export const KEYS = [
+  ["時間", [["Space", "一時停止／再開"], ["1〜4", "速さを変える（月・3か月・年・5年）"], ["+ / −", "速さを 1 段ずつ上げる／下げる"]]],
+  ["画面", [["Esc", "全面画面・確認・吹き出しを閉じる"], ["[ ]", "左パネルを畳む／開く"], ["Ctrl+K", "検索を開く"], ["L", "地図の表示（層）を開く"], ["?", "このショートカット一覧を開く"], ["!", "「いま対応すること」の先頭へ飛ぶ"]]],
+  ["左パネル", [["Q W E R T Y", "左の入口を上から順に開く（担当国: 状況・内政・軍と戦争・外交・世界・年表）"]]],
+  ["地図", [["G", "担当国の首都へ移る"], ["クリック", "国を押す → 詳細・外交・宣戦／都市を押す → 吹き出し"], ["ホイール", "拡大・縮小（近づくと小さな都市の名前が出る）"]]],
+  ["保存", [["Ctrl+S", "保存ファイルを書き出す"], ["Ctrl+Shift+D", "開発者向けの診断を出す／隠す"]]],
+];
 function shortcuts() {
-  return h("div", { class: "v-shortcuts" }, ...KEYS.map(([k, d]) => Row({ title: d, small: k })));
+  return h("div", { class: "v-shortcuts" }, ...KEYS.map(([cat, rows]) => h("div", { class: "v-sc-group" }, H3(cat), ...rows.map(([k, d]) => Row({ title: d, small: k })))));
+}
+/** バージョン情報: 現在の版と、v1.0.0 からの全履歴（新しい順。要点は押すと開く） */
+function about() {
+  const cur = CHANGELOG[0];
+  return h("div", { class: "v-about" }, H3("AlterHistory"), Mut(APP_VERSION_LABEL), H3(`変更履歴（${CHANGELOG.length} 版）`),
+    ...CHANGELOG.map((e, i) => h("details", { class: "v-ver", ...(i === 0 ? { open: "" } : {}) }, h("summary", {}, h("b", {}, `v${e.v}`), ` ${e.name}`), e.sum ? h("p", { class: "n" }, e.sum) : null, e.items.length ? h("ul", {}, ...e.items.map((t) => h("li", {}, t))) : null)),
+    Mut("v1.x は、git の履歴（2026-09-22 の開発開始〜）から、あとから推定して付けた版番号です。"));
 }

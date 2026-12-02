@@ -34,17 +34,17 @@ await check("財政の値", () => { const r = V().act({ type: "state.setFinance"
 await check("指導者の交代（退位・強制）と政体変更", () => {
   const ctx2 = ctx, { leaderCandidates } = V().__id ?? {}; void leaderCandidates;
   const st = civ.states[mine.id], b0 = st.leader.name;
-  click($('[data-edit="leader"]')); const cards = $$("[data-cand]"); assert.ok(cards.length >= 4); click(cards[cards.length - 1]); click($("#ed-go"));
+  click($('[data-edit="leader"]')); const cards = $$("[data-cand]"); assert.ok(cards.length >= 1); /* v7.3.0: 候補は 1〜8 人 */ click(cards[cards.length - 1]); click($("#ed-go"));
   assert.notEqual(civ.states[mine.id].leader.name, b0, "非継承者の即時交代");
-  const b1 = civ.states[mine.id].leader.name; click($('[data-edit="leader"]')); click($('[data-mode="depose"]')); click($$("[data-cand]")[2]); const stab0 = civ.states[mine.id].stability; click($("#ed-go"));
+  const b1 = civ.states[mine.id].leader.name; click($('[data-edit="leader"]')); click($('[data-mode="depose"]')); click($$("[data-cand]").at(-1)); const stab0 = civ.states[mine.id].stability; click($("#ed-go"));
   assert.notEqual(civ.states[mine.id].leader.name, b1); assert.ok(civ.states[mine.id].stability < stab0 + 1e-9);
   click($('[data-edit="regime"]')); const rc = $$("[data-regime]"); if (rc.length) { const reg0 = regimeOf(civ.states[mine.id]); click(rc[0]); click($("#ed-go"));  console.log("regime", reg0, "->", regimeOf(civ.states[mine.id]), "options", rc.length); } else console.log("no regime options");
   for (let g = 0; g < 20 && (V().S.w.civ.wcde.decisions?.queue ?? []).length; g++) { const d = V().S.w.civ.wcde.decisions.queue[0]; V().act({ type: "decision.resolve", decisionId: d.id, option: d.options[d.options.length - 1].id }); } // v6.21.0: 出来事の決断（事件）が出ていたら、先に選ぶ（出来事の中身が変わったため、時間を進める前に決断が残ることがある）
   assert.ok(V().run({ type: "time.advance", months: 3 }).ok);
 });
-V().S.edit = null; V().S.tab = "domestic"; V().S.hooks.panel();
-await check("内政タブ: 財政・政策バッジ", () => { assert.equal($$(".frow").length, 5); assert.ok($$(".pslot").length >= 6); const empty = $$(".pslot").find((b) => !b.disabled); click(empty); assert.ok($$(".pcand").length >= 0); });
-V().S.tab = "diplomacy"; V().S.hooks.panel(); await check("外交タブ", () => { assert.ok($("#fb .dipl")); });
+V().S.edit = null; V().S.screen = null; V().S.hub = "domestic"; V().S.hooks.render(); /* v7.3.0: 国家ページのタブは廃止。内政は左パネルの入口 */
+await check("内政の入口: 財政・政策バッジ", () => { assert.ok($$('[id^="fin-"]').length >= 3, "財政の値（税・支出など）の操作"); assert.ok($$(".pslot").length >= 6); const empty = $$(".pslot").find((b) => !b.disabled); click(empty); assert.ok($$(".pcand").length >= 0); });
+V().S.hub = "diplo"; V().S.hooks.render(); await check("外交の入口", () => { assert.ok($("#lpin").children.length >= 1); });
 V().run({ type: "control.release" }); V().S.screen = null; V().S.hub = "intervene"; V().S.hooks.render(); await check("創造主タブに介入・反乱", () => { assert.ok($(".crtarget")); });
 await check("時間を進めても落ちない", () => { assert.ok(V().run({ type: "time.advance", months: 240 }).ok); });
 console.log("errors:", errors.slice(0, 5)); process.exit(failed ? 1 : 0);

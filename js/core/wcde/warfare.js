@@ -13,6 +13,7 @@ import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { distKm } from "../civ/states.js";
 import { neighborStates, endWar, adjustRel, warMaxMonths } from "../civ/diplomacy.js";
 import { stateCan } from "../civ/tech.js";
+import { tacticFx } from "./war-tactics.js";
 import { BIOMES } from "../civ/world-consts.js";
 import { effective } from "./domains/effective.js";
 import { nameFor, languageOfGroup } from "./domains/language.js";
@@ -247,8 +248,8 @@ export function navalEngage(ctx, w, camp, F, Dn, g, forced = null) {
 /** 会戦の前の戦力（攻める側 pA・守る側 pD。fight と同じ式。何も変えない）。決断の画面と、手番の判定が使う */
 export function battleOdds(ctx, w, { A, D, camp, g }) {
   const { civ, world } = ctx, ops = w.ops, mi = civ.monthIndex, sA = civ.states[A.stateId], sD = civ.states[D.stateId], terr = terrainBonus(world, g.cell), stage = stageOf(civ, g), fort = 1 + (stage ? (sD.defense ?? 0) + (stage === "city" ? 0.3 : stage === "town" ? 0.15 : 0.05) : 0);
-  const pA = landPower(civ, sA, A.size) * moraleF(A) * (0.5 + 0.5 * A.supply) * cmdMult(sA, A, "atk"), prep = ops.campaigns[D.campaignId]?.kind === "defense" ? 1.12 : ops.campaigns[D.campaignId]?.kind === "offensive" ? 0.75 : 0.9;
-  const pD = landPower(civ, sD, D.size, { defending: true }) * moraleF(D) * prep * (D.lastBattle >= mi - 2 ? 0.88 : 1) * cmdMult(sD, D, "def") * (1 + Math.max(0, terr - (fx(sA).adapt ?? 0))) * fort; return { pA, pD, terr, fort, stage };
+  const supA = Math.max(0.2, A.supply * (1 - tacticFx(w, sD, "sup", mi))), pA = landPower(civ, sA, A.size) * moraleF(A) * (0.5 + 0.5 * supA) * cmdMult(sA, A, "atk") * (1 + tacticFx(w, sA, "atk", mi)), prep = ops.campaigns[D.campaignId]?.kind === "defense" ? 1.12 : ops.campaigns[D.campaignId]?.kind === "offensive" ? 0.75 : 0.9;
+  const pD = landPower(civ, sD, D.size, { defending: true }) * moraleF(D) * prep * (D.lastBattle >= mi - 2 ? 0.88 : 1) * cmdMult(sD, D, "def") * (1 + tacticFx(w, sD, "def", mi)) * (1 + Math.max(0, terr - (fx(sA).adapt ?? 0))) * fort; return { pA, pD, terr, fort, stage };
 }
 export const warHelpers = { forcesOf, sideOf, other, members, holderSide, stageOf, capCell, terrainBonus, U };
 

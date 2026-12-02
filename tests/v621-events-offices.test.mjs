@@ -22,7 +22,7 @@ const own = (w, k = 0) => { const s = alive(w)[k]; assert.ok(dispatch(w, { type:
 
 console.log("=== 出来事の整理 ===");
 await check("どうでもよい出来事を減らした（旧版 240 → 190 未満。v7.1.0 で時代固有の 56 種を足して 250 未満）。消した出来事は、連鎖の行き先にもない", () => {
-  assert.ok(EVENTS.length < 250 && EVENTS.length > 150, String(EVENTS.length));
+  assert.ok(EVENTS.length < 300 && EVENTS.length > 150, String(EVENTS.length)); // v7.3.0: 小さな日常の出来事 30 種を足した
   for (const e of EVENTS) for (const c of e.ch) assert.ok(EVENT_BY_ID[c.id], `${e.id} → ${c.id}`);
   for (const id of ["court_poet", "twin_suns", "sports_festival", "heat_wave", "protest_note"]) assert.ok(!EVENT_BY_ID[id], id);
 });

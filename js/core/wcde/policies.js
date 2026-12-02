@@ -114,3 +114,19 @@ export function policyEffects(st) {
   for (const c of Object.keys(POLICY_CATS)) for (const x of F[c] ?? []) { const p = x && POLICIES[x.id]; if (!p) continue; o.count++; for (const [k, v] of Object.entries(p.fx)) o[k] = (o[k] ?? 0) + v; for (const [k, v] of Object.entries(p.fac)) o.fac[k] = (o.fac[k] ?? 0) + v; }
   const cap = { stab: 0.05, tax: 0.12, mil: 0.1, def: 0.1, cult: 0.1, tech: 0.1, dipl: 0.3, scout: 0.25 }; for (const k of Object.keys(cap)) o[k] = r4(clamp(o[k], -cap[k], cap[k])); for (const k of Object.keys(o.fac)) o.fac[k] = r4(clamp(o.fac[k], -0.12, 0.12)); return o;
 }
+
+/** v7.3.0: 相談役の提案。国の状況（国庫・安定度・戦争・技術）に合う国策を、空いている枠の分だけ 3 つまで挙げる。理由つき */
+const REASON = { tax: "国庫を厚くしたい", stab: "国内を落ち着かせたい", mil: "戦に備えたい", def: "守りを固めたい", dipl: "外交で有利に立ちたい", tech: "技術を伸ばしたい", scout: "目を行き届かせたい" };
+export function suggestPolicies(st, n = 3) {
+  const F = focusOf(st), taken = new Set(Object.values(F).flat().filter(Boolean).map((x) => x.id)), war = (st.warIds?.length ?? 0) > 0;
+  const poor = (st.treasury ?? 0) < (15 + (st.pop ?? 0) * 0.0003) * 6, W = { tax: poor ? 1.8 : 0.8, stab: (st.stability ?? 0.5) < 0.5 ? 2.2 : 0.7, mil: war ? 1.9 : 0.5, def: war ? 1.3 : 0.5, dipl: 0.7, tech: 0.9, scout: 0.4 };
+  const out = [];
+  for (const [id, p] of Object.entries(POLICIES)) {
+    if (taken.has(id) || policyGate(st, id, p.cat)) continue; const F2 = F[p.cat]; if (!F2 || !F2.some((x) => !x)) continue;
+    let best = null, sc = 0; for (const [k, v] of Object.entries(p.fx ?? {})) { const w = (W[k] ?? 0.4) * v * 100; sc += w; if (v > 0 && (!best || w > best[1])) best = [k, w]; }
+    for (const [k, v] of Object.entries(p.fac ?? {})) { const sup = st.politics?.factions?.[k]?.support ?? 0.5; sc += v * 100 * (sup < 0.4 ? 1.2 : 0.4); }
+    sc -= (p.cost ?? 1) * 0.6; out.push({ id, cat: p.cat, score: sc, reason: best ? REASON[best[0]] ?? "" : "" });
+  }
+  out.sort((a, b) => b.score - a.score); const res = [], cats = new Set(); for (const x of out) { if (cats.has(x.cat) && res.length < n - 1) continue; res.push(x); cats.add(x.cat); if (res.length >= n) break; }
+  return res;
+}

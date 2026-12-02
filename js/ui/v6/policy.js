@@ -1,7 +1,7 @@
 // v6.12.0: 国策（分野ごとの枠）と、役職の効果の要約。担当国は、枠に国策を入れて国の方針を決める（費用がかかり、同じ枠は 24 か月は替えられない）。
 import { h, btn, pct, n0, lb } from "./common.js";
 import { S, act } from "./store.js";
-import { POLICIES, POLICY_CATS, focusOf, policyCost, policyGate, SLOT_COOLDOWN } from "../../core/wcde/policies.js";
+import { POLICIES, POLICY_CATS, focusOf, policyCost, policyGate, SLOT_COOLDOWN, suggestPolicies } from "../../core/wcde/policies.js";
 import { officeEffects, officeUpkeep, officeInfo, DEBUFF_JA } from "../../core/wcde/regimes.js";
 import { stateFx } from "../../core/wcde/statefx.js";
 import { policyBadge, CAT_STYLE } from "./badges.js";
@@ -96,6 +96,10 @@ export function policyBox(st, mine) {
         ),
       ),
     );
+  if (mine) { // v7.3.0: 相談役の提案。枠を 1 つずつ開いて探さなくても、状況に合う国策を 3 つ示し、押すだけで決められる
+    const sg = suggestPolicies(st, 3);
+    if (sg.length) box.append(h("div", { class: "padv" }, h("b", { class: "padv-h" }, "相談役の提案"), h("small", {}, "いまの国の状況に合う国策"), ...sg.map((x) => { const p = POLICIES[x.id]; return h("button", { class: "padv-c", "data-advise": x.id, title: p.desc, onclick: () => { const slot = F[x.cat].findIndex((q) => !q); act({ type: "focus.set", stateId: st.id, category: x.cat, slot, policyId: x.id }); S.hooks.panel(); } }, policyBadge(x.id, x.cat, { size: 44 }), h("span", {}, h("b", {}, p.ja), h("small", {}, `${x.reason ? x.reason + "・" : ""}費用 ${policyCost(st, x.id)}`)), h("div", { class: "chips" }, ...fxChips(p.fx, p.fac).slice(0, 3))); })));
+  }
   const open = S.polPick?.id === st.id ? S.polPick : null,
     tip = (id, p) => `${p.ja}\n${p.desc}\n費用 ${policyCost(st, id)}`;
   for (const [cat, ja] of Object.entries(POLICY_CATS)) {

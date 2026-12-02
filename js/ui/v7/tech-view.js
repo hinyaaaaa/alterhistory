@@ -40,9 +40,8 @@ export function techScreen(st, mine, rerender) {
   if (V.field) { // 分野
     const f = FIELD_OF[V.field], list = byField(V.field);
     root.append(h("div", { class: "tv-head" }, h("button", { class: "tv-back", onclick: () => go({ field: null }) }, "‹ 分野一覧"), h("b", {}, `${f.glyph} ${f.ja}`), h("small", {}, `${done(list)} / ${list.length}`)));
-    const rows = new Map(); for (const t of list) { const k = Math.max(0, Math.min(12, t.stage)); (rows.get(k) ?? rows.set(k, []).get(k)).push(t); }
     const sel = TECH[S.tech] ? NODE_OF(S.tech) : null, pre = new Set(sel?.prereq ?? []), dep = new Set(sel ? TREE.filter((t) => t.prereq.includes(sel.id)).map((t) => t.id) : []);
-    for (const k of [...rows.keys()].sort((a, b) => a - b)) root.append(h("div", { class: "tv-era" }, h("div", { class: "tv-eh" }, STAGES[k]), chips(rows.get(k), status, adopted, { sel: S.tech, pre, dep })));
+    root.append(treeCanvas(list, status, { sel: S.tech, pre, dep })); // v7.3.0: 本物のツリー（左が古い時代 → 右が新しい時代。前提から線で結ぶ）
     return finish(root, st, status);
   }
   // 全体: 系統ごとの分野カード
@@ -59,6 +58,20 @@ export function techScreen(st, mine, rerender) {
   return finish(root, st, status);
 }
 const NODE_OF = (id) => TREE.find((t) => t.id === id);
+/** 分野のツリー。列＝時代の段、行＝同じ段の技術。前提の線は、同じ分野の中だけ引く（分野をまたぐ前提は詳細に出る） */
+function treeCanvas(list, status, hl) {
+  const NW = 158, NH = 30, CG = 70, RG = 10, TOP = 26, PAD = 14, cols = new Map(), pos = new Map(), ids = new Set(list.map((t) => t.id));
+  for (const t of list) { const k = Math.max(0, Math.min(12, t.stage)); (cols.get(k) ?? cols.set(k, []).get(k)).push(t); }
+  const keys = [...cols.keys()].sort((a, b) => a - b);
+  keys.forEach((k, ci) => { const arr = cols.get(k), bary = (t) => { const ps = t.prereq.filter((p) => pos.has(p)); return ps.length ? ps.reduce((a, p) => a + pos.get(p).row, 0) / ps.length : 1e9; }; arr.sort((a, b) => bary(a) - bary(b) || a.col - b.col || a.ja.localeCompare(b.ja)); arr.forEach((t, ri) => pos.set(t.id, { ci, row: ri })); });
+  const rowsMax = Math.max(1, ...keys.map((k) => cols.get(k).length)), W = PAD * 2 + keys.length * NW + (keys.length - 1) * CG, H = TOP + PAD * 2 + rowsMax * (NH + RG);
+  const xy = (id) => { const p = pos.get(id); return { x: PAD + p.ci * (NW + CG), y: TOP + PAD + p.row * (NH + RG) }; };
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"); svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("class", "tv-lines");
+  const hot = (a, b) => hl.sel && ((a === hl.sel && hl.dep.has(b)) || (b === hl.sel && hl.pre.has(a)));
+  for (const t of list) for (const p of t.prereq) { if (!ids.has(p)) continue; const A = xy(p), B = xy(t.id), x1 = A.x + NW, y1 = A.y + NH / 2, x2 = B.x, y2 = B.y + NH / 2, mx = (x1 + x2) / 2, path = document.createElementNS(NS, "path"); path.setAttribute("d", `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`); path.setAttribute("class", "tv-ln" + (hot(p, t.id) ? " hot" : "")); svg.append(path); }
+  const box = h("div", { class: "tv-tree" }, h("div", { class: "tv-canvas", style: `width:${W}px;height:${H}px` }, svg, ...keys.map((k, ci) => h("div", { class: "tv-eh", style: `left:${PAD + ci * (NW + CG)}px;top:4px;width:${NW}px` }, STAGES[k])), ...list.map((t) => { const { x, y } = xy(t.id), s = status(TECH[t.id] ?? { key: t.id }); return h("button", { class: `tv-chip ${s}${hl.sel === t.id ? " sel" : ""}${hl.pre?.has(t.id) ? " pre" : ""}${hl.dep?.has(t.id) ? " dep" : ""}`, "data-tech": t.id, title: `${t.ja}（${LAB[s]}）`, style: `left:${x}px;top:${y}px;width:${NW}px;height:${NH}px`, onclick: () => { S.tech = t.id; S.hooks.panel(); } }, `${MARK[s]} ${t.ja}`); })));
+  return box;
+}
 function chips(list, status, adopted, hl = {}) {
   return h("div", { class: "tv-chips" }, ...list.map((t) => { const s = status(TECH[t.id] ?? { key: t.id }); return h("button", { class: `tv-chip ${s}${hl.sel === t.id ? " sel" : ""}${hl.pre?.has(t.id) ? " pre" : ""}${hl.dep?.has(t.id) ? " dep" : ""}`, "data-tech": t.id, title: LAB[s], onclick: () => { S.tech = t.id; if (!V.field && !V.q) V.field = t.lane; S.hooks.panel(); } }, `${MARK[s]} ${t.ja}`); }));
 }

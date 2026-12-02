@@ -20,6 +20,7 @@ export function buildFrame(root, cv) {
     h("div", { class: "v-fl", id: "srch" }),
     h("div", { class: "v-fl", id: "cc" }),
     h("div", { id: "gearmenu" }),
+    h("div", { id: "urgent" }),
     h("div", { id: "toasts" }),
     h("section", { id: "fs" }, h("header", {}, h("h2", { id: "ft" }), h("button", { class: "v-btn g s", id: "full-close" }, "閉じる")), h("div", { id: "fb" }), h("footer", { id: "ff" })),
     h("div", { id: "dg" }, h("div", { class: "v-dc" }, h("div", { class: "v-dh" }, h("h2", { id: "dgt" }), h("button", { class: "v-btn g s", id: "dg-close" }, "×")), h("div", { class: "v-db v-scroll", id: "dgb" }), h("div", { class: "v-df", id: "dgf" }))),

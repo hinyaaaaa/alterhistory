@@ -2,6 +2,7 @@
 //   データは担当国家（st.corps）に 1 か所だけ持つ。軍団の兵力の合計は、国家の陸の兵力（st.army × 陸の割合）と一致するよう、毎月そろえる（総兵力の正本は国家のまま）。
 //   戦争の実行（作戦・会戦・包囲）は warfare.js が持つ。ここは「軍団の編成・人事・命令・移動・指揮官の能力」だけ。
 //   指揮官・副官は人物（名前・能力・特性）で、特性は小さなバフ・デバフ（上限 ±20%）。戦場の経験で能力が育つ。候補は自動で現れ、任命・解任できる。
+import { pname } from "./domains/naming.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { neighborGroups, byState } from "../civ/spatial.js";
 import { stateCan } from "../civ/tech.js";
@@ -34,7 +35,7 @@ const fkeysOf = (st) => Object.keys(st.politics?.factions ?? {});
 export const rankOf = (p) => { const R = SERVICES[p?.service ?? "land"].ranks, s = p?.skill ?? 0; return R[s < 0.4 ? 0 : s < 0.6 ? 1 : s < 0.8 ? 2 : 3]; };
 function genPerson(ctx, st, tag, { minSkill = 0.25, spread = 0.6, service = "land" } = {}) {
   const { civ } = ctx, S = st.corps, seed = hashSeed(civ.historySeed, "cp", st.id, tag, S.seq + 1), r = rngOf(seed), cap = civ.groups[st.capitalGroupId];
-  const name = ctx.nameGen?.person(civ, cap, r) ?? `将${S.seq + 1}`, n = r() < 0.55 ? 1 : r() < 0.6 ? 0 : 2, traits = [], pool = traitsFor(service);
+  const name = pname(ctx.nameGen, civ, cap, r) ?? `将${S.seq + 1}`, n = r() < 0.55 ? 1 : r() < 0.6 ? 0 : 2, traits = [], pool = traitsFor(service);
   while (traits.length < n) { const k = pool[Math.floor(r() * pool.length)]; if (!traits.includes(k)) traits.push(k); }
   const keys = fkeysOf(st); return { id: idOf(S, "pp"), name, service, skill: r2(minSkill + spread * r()), traits, xp: 0, age: 28 + Math.floor(r() * 25), backer: r() < 0.6 && keys.includes("military") ? "military" : keys.includes("nobility") ? "nobility" : "military", since: civ.monthIndex };
 }

@@ -108,6 +108,8 @@ export const nameGen = {
   stateParts: (civ, cap, via, rng, polity = "tribal") => { const l = languageOfGroup(cap); if (!l) return null; const base = stateBase(civ, rng, l, cap), sfx = landSuffix(civ, l); return { base, sfx, name: composeStateName(base, polity, via, civ.date.year, sfx), year: civ.date.year }; },
   state: (civ, cap, via, rng) => { const l = languageOfGroup(cap); return l ? nameFor(civ, rng, l, "state") + VIA[via].suffix : null; },
   person: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "person") : null; },
+  /** v7.3.0: 名字＋名前（半角スペース区切り）。時代 0（部族）は名前だけ。時代 2 以降は、まれに中の名がつく。名字は同じ言語の音から */
+  personFull: (civ, g, rng, era = 1) => { const l = languageOfGroup(g); if (!l) return null; const given = nameFor(civ, rng, l, "person"); if (era <= 0) return given; let sur = nameFor(civ, rng, l, "person"), n = 0; while (sur === given && n++ < 4) sur = nameFor(civ, rng, l, "person"); const mid = era >= 2 && rng() < 0.2 ? nameFor(civ, rng, l, "person") : null; return mid && mid !== given && mid !== sur ? `${sur} ${mid} ${given}` : `${sur} ${given}`; },
   /** v7.0.0: 集落（都市・町・村）の名。集団の言語の音から */
   place: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "place", { max: 5 }) : null; },
   /** 家名（〇〇家）。人名と同じ言語の音から */

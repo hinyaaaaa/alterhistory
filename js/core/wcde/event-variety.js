@@ -1,6 +1,7 @@
 // v6.21.0: 出来事の「舞台」と「事件名」。
 //   同じ出来事でも、起きた場所（その国の集落）と関わった人物（その土地の言語の名前）が毎回ちがう。見出しは固有の事件名（「ヴァルナ港の乱」「〇〇暗殺事件」など）。
 //   すべて決定的（同じ世界・同じ月・同じ国なら同じ名前）。担当国の決断には payload.v に入れて、選んだあとの年表でも同じ名前を使う。
+import { pname } from "./domains/naming.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { byState } from "../civ/spatial.js";
 import { placeName } from "./warfare.js";
@@ -97,7 +98,7 @@ export function varOf(ctx, st, ev) {
   const gAt = (k) => (COURT.has(ev.arch) || ev.cat === "dyn" ? cap ?? gs[0] : gs.length ? gs[Math.min(gs.length - 1, Math.floor(R(civ, st, ev, "g", k) * gs.length))] : cap);
   const g1 = gAt(1), g2 = R(civ, st, ev, "g2") < 0.5 ? g1 : gAt(2);
   const place0 = g1 ? placeName(ctx, g1) : st.name, place = place0 === "名もなき地" ? st.name : place0;
-  const who = (g, k) => ctx.nameGen?.person(civ, g, rngOf(hashSeed(civ.historySeed, "evp", st.id, ev.id, civ.monthIndex, k))) ?? `${st.name}の人`;
+  const who = (g, k) => pname(ctx.nameGen, civ, g, rngOf(hashSeed(civ.historySeed, "evp", st.id, ev.id, civ.monthIndex, k))) ?? `${st.name}の人`;
   const person = who(g2 ?? g1, 1);
   let person2 = who(g1, 2), n = 0; while (person2 === person && n++ < 3) person2 = who(g1, 2 + n);
   const incidents = INCIDENT_BY_ID[ev.id] ?? INCIDENT_BY_ARCH[ev.arch] ?? ["{place}事件"];

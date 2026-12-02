@@ -113,7 +113,7 @@ await check("戦争で軍団が部隊になる（担当国だけ）。予備の�
   assert.equal(cmd("corps.order", { corpsId: c0.id, kind: "march", targetGroupId: "nowhere" }).ok, false); assert.deepEqual(checkWcdeIntegrity(w.world, w.civ), []);
 });
 await check("決定性: 同じ操作は同じ世界になる（決断・軍団・国策を含む）", () => {
-  const run = () => { const w = fresh(), me = own(w), ctx = w.sim.ctx; live(w); ctx.decisions.succession(ctx, me); const d = pendingOf(w.civ)[0]; resolve(w, d, d.options[1].id); ensureCorps(ctx, me); const c = startWar(w, me); for (let i = 0; i < 12; i++) w.sim.advanceMonth(); return JSON.stringify([w.civ.states[me.id].leader, w.civ.states[me.id].corps, w.civ.wars[me.warIds[0]]?.score, w.civ.wcde.decisions]) + (c ? "w" : ""); };
+  const run = () => { const w = fresh(), me = own(w), ctx = w.sim.ctx; live(w); ctx.decisions.succession(ctx, me); const d = pendingOf(w.civ)[0]; resolve(w, d, (d.options[1] ?? d.options[0]).id); /* v7.3.0: 候補が 1 人のときは、選択肢も 1 つ（即位の確認） */ ensureCorps(ctx, me); const c = startWar(w, me); for (let i = 0; i < 12; i++) w.sim.advanceMonth(); return JSON.stringify([w.civ.states[me.id].leader, w.civ.states[me.id].corps, w.civ.wars[me.warIds[0]]?.score, w.civ.wcde.decisions]) + (c ? "w" : ""); };
   assert.equal(run(), run());
 });
 console.log(failed ? `\n${failed} 件失敗` : "\n全て成功"); process.exit(failed ? 1 : 0);

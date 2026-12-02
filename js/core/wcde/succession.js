@@ -2,10 +2,12 @@
 //   ・国ごとの継承法は、政体と文化（国の履歴の種）から決まる。政体が変わったら、その政体にふさわしい継承法へ引き直す（継承法だけを単独で変える操作はない）。
 //   ・候補は「全員が王の子」にならない: 嫡出・庶子・王の兄弟・甥・将軍・宰相・養子・外国から迎えた婿・聖職者・摂政の傀儡・簒奪者・選挙で推された貴族・部族長。
 //   ・candidates の形は decisions.js の継承の決断（enthrone に渡す形）と同じ: { id, relation, name, bornAt, ageYears, skill, legit, backer, kin, risk, minor }
+import { pname } from "./domains/naming.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { lifeScale } from "../civ/species.js";
 import { regimeOf, REGIMES } from "./regimes.js";
 import { leaderRng } from "./domains/naming.js";
+import { eraOf } from "./era.js";
 
 const r3 = (x) => Math.round(x * 1000) / 1000, clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 
@@ -59,6 +61,26 @@ const BY_REGIME = {
   oligarchic_republic: { election: 4 }, direct_democracy: { election: 4 }, merchant_republic: { election: 4 }, confederation: { election: 4 }, parliamentary: { election: 4 }, presidential: { election: 4 }, adv_direct_democracy: { election: 4 }, technocracy: { election: 3, party: 1 },
   anarchist: { election: 4 }, junta: { usurpation: 3, party: 1 }, one_party: { party: 4 }, socialist: { party: 4 }, totalitarian: { party: 3, usurpation: 1.4 },
 };
+
+// v7.3.0: 時代に合った肩書き・候補の人数
+/** 続柄の表示名（時代 0 部族 / 1 古代 / 2 古典〜中世 / 3 近世 / 4 産業 / 5 現代） */
+const LABEL_BY_ERA = {
+  general: (e) => (e === 0 ? "戦士長" : "将軍"), vizier: (e) => (e <= 3 ? "宰相" : "大臣"), cleric: (e) => (e === 0 ? "祭司" : "聖職者"),
+  council: (e) => (e === 0 ? "長老" : e <= 2 ? "評議員" : "議員"), noble: (e) => (e === 0 ? "有力な氏族長" : "貴族の推す人物"),
+  usurper: (e) => (e === 0 ? "野心ある戦士" : "野心ある有力者"), son_in_law: (e) => (e === 0 ? "他の部族から迎えた婿" : "外国から迎えた婿"), adopted: (e) => (e === 0 ? "養い子" : "養子"),
+};
+const relLabel = (rel, era) => LABEL_BY_ERA[rel]?.(era) ?? RELATIONS[rel][0];
+/** その時代にありえない続柄 */
+const NOT_BEFORE = { vizier: 1, merchant: 1, secretary: 4, son_in_law: 0 };
+const eraOk = (rel, era) => era >= (NOT_BEFORE[rel] ?? 0);
+/** 同じ続柄を何人も出せるもの（合議の候補など） */
+const MULTI = new Set(["council", "noble", "khan", "general", "merchant", "cleric", "vizier", "secretary", "usurper"]);
+/** 継承法ごとの候補の人数 [最小, 最大]。世襲は少なく、合議・選挙は多い */
+const COUNT = { primogeniture: [1, 3], salic: [1, 3], cognatic: [1, 4], ultimogeniture: [1, 3], partible: [2, 4], tanistry: [2, 5], fratricidal: [2, 5], elective: [3, 8], kurultai: [3, 8], designation: [1, 2], uterine: [1, 3], usurpation: [2, 5], election: [3, 9], party: [2, 6] };
+function candCount(st, law, u, hasHeir) {
+  let [lo, hi] = COUNT[law] ?? [1, 4]; if (hasHeir) return u("hn") < 0.78 ? 1 : 2; if (["elective", "kurultai", "election", "party"].includes(law) && (st.pop ?? 0) > 200000) hi = Math.min(10, hi + 1);
+  return lo + Math.min(hi - lo, Math.floor(Math.pow(u("cn"), 1.35) * (hi - lo + 1)));
+}
 const pickWeighted = (table, u) => { const ents = Object.entries(table), tot = ents.reduce((a, [, w]) => a + w, 0); let x = u * tot; for (const [k, w] of ents) { x -= w; if (x <= 0) return k; } return ents[ents.length - 1][0]; };
 
 /** 国の継承法。政体が変わったら引き直す（st.succLaw = { regime, law }。政体変更に付随して変わる） */
@@ -70,20 +92,20 @@ export function lawOf(civ, st) {
 export const lawJa = (civ, st) => SUCCESSION_LAWS[lawOf(civ, st)].ja;
 
 /** 継承候補（決定的。同じ月・同じ国なら同じ顔ぶれ）。{ law, list } を返す。list は継承者（指名）→法に沿った続柄の順 */
-export function successionList(ctx, st, n = 4) {
-  const { civ } = ctx, mi = civ.monthIndex, ls = lifeScale(civ, st), law = lawOf(civ, st), L = SUCCESSION_LAWS[law], fkeys = Object.keys(st.politics?.factions ?? {}), has = (k) => fkeys.includes(k);
-  const u = (...k) => (hashSeed(civ.historySeed, "sl", st.id, mi, ...k) % 1000003) / 1000003, person = (k) => ctx.nameGen?.person(civ, civ.groups[st.capitalGroupId], leaderRng(civ, st, `sc${k}${mi}`)) ?? `${st.name}の人${k}`;
+export function successionList(ctx, st, n = null) {
+  const { civ } = ctx, mi = civ.monthIndex, ls = lifeScale(civ, st), law = lawOf(civ, st), L = SUCCESSION_LAWS[law], era = eraOf(st), fkeys = Object.keys(st.politics?.factions ?? {}), has = (k) => fkeys.includes(k);
+  const u = (...k) => (hashSeed(civ.historySeed, "sl", st.id, mi, ...k) % 1000003) / 1000003, person = (k) => pname(ctx.nameGen, civ, civ.groups[st.capitalGroupId], leaderRng(civ, st, `sc${k}${mi}`)) ?? `${st.name}の人${k}`;
   const ageM = (y) => Math.round(y * 12 * ls), heirFig = st.heirFigureId ? civ.figures?.[st.heirFigureId] : null, list = [], used = new Set();
   const make = (rel, k) => {
     const [ja, legit0, backer0, kin, a0, a1, s0, s1] = RELATIONS[rel], age = Math.round(a0 + (a1 - a0) * u("age", rel, k)), fav = (L.rels[rel] ?? 0) >= 2 ? 0.12 : 0, backer = backer0 === "clergy" && !has("clergy") ? "nobility" : backer0 === "clans" && !has("clans") ? "nobility" : backer0 === "bureaucrats" && !has("bureaucrats") ? "nobility" : backer0 === "merchants" && !has("merchants") ? "nobility" : backer0;
     const legit = r3(clamp(legit0 + fav + (kin ? 0 : -0.02) + (u("lg", rel) - 0.5) * 0.12)), risk = r3(clamp(L.risk + (["brother", "nephew", "uterine", "bastard", "usurper"].includes(rel) ? 0.1 : 0) + (legit < 0.4 ? 0.12 : 0) - 0.04 * (legit > 0.65 ? 1 : 0), 0, 0.8));
-    return { id: rel, relation: ja, name: person(k), bornAt: mi - ageM(age), ageYears: age, skill: r3(s0 + s1 * u("sk", rel, k)), legit, backer, kin, risk, minor: age < 16 && ["son", "daughter", "youngest", "nephew", "uterine"].includes(rel), foreign: rel === "son_in_law" };
+    return { id: used.has(rel) ? `${rel}_${k}` : rel, relation: relLabel(rel, era), name: person(k), bornAt: mi - ageM(age), ageYears: age, skill: r3(s0 + s1 * u("sk", rel, k)), legit, backer, kin, risk, minor: age < 16 && ["son", "daughter", "youngest", "nephew", "uterine"].includes(rel), foreign: rel === "son_in_law" };
   };
   if (heirFig && !["elective", "election", "party", "usurpation", "kurultai"].includes(law)) { const age = Math.max(1, Math.round((mi - heirFig.bornAt) / 12 / ls)); list.push({ id: "heir", relation: "指名された継承者", name: heirFig.name, bornAt: heirFig.bornAt, ageYears: age, skill: r3(0.35 + 0.5 * u("heir")), legit: 0.9, backer: "nobility", kin: true, risk: 0.02, minor: age < 16 }); used.add("heir"); }
-  const rels = Object.entries(L.rels).filter(([r]) => !(r === "bastard" && u("bs") < 0.3)); let k = 0;
-  while (list.length < n && rels.length) { const tot = rels.reduce((a, [, w]) => a + w, 0); let x = u("pk", k) * tot, i = 0; for (; i < rels.length; i++) { x -= rels[i][1]; if (x <= 0) break; } const [rel] = rels.splice(Math.min(i, rels.length - 1), 1)[0]; list.push(make(rel, ++k)); }
-  if (!list.some((c) => !c.minor)) list.push(make(L.rels.general ? "general" : "brother", 9)); // 成人の候補がいなければ、摂政の傀儡にならない者を 1 人加える
-  return { law, lawJa: L.ja, blurb: L.blurb, partition: !!L.partition, list: list.slice(0, 5) };
+  const hereditaryHeir = list.length > 0; n ??= candCount(st, law, u, hereditaryHeir); const rels = Object.entries(L.rels).filter(([r]) => eraOk(r, era) && !(r === "bastard" && u("bs") < 0.3)); let k = 0, guard = 0;
+  while (list.length < n && rels.length && guard++ < 40) { const tot = rels.reduce((a, [, w]) => a + w, 0); let x = u("pk", k) * tot, i = 0; for (; i < rels.length; i++) { x -= rels[i][1]; if (x <= 0) break; } const idx = Math.min(i, rels.length - 1), [rel, w] = rels[idx]; if (MULTI.has(rel)) rels[idx][1] = w * 0.55; else rels.splice(idx, 1); const c = make(rel, ++k); used.add(rel); list.push(c); }
+  if (!list.some((c) => !c.minor)) list.push(make(L.rels.general && eraOk("general", era) ? "general" : "brother", 9)); // 成人の候補がいなければ、摂政の傀儡にならない者を 1 人加える
+  return { law, lawJa: L.ja, blurb: L.blurb, partition: !!L.partition, list: list.slice(0, 10) };
 }
 
 /** 国の出来事の待ち行列（連鎖・継承の火種）。events.js が毎月見る */

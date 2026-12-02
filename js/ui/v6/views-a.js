@@ -260,49 +260,17 @@ export function pNations() {
   return box;
 }
 export function stateDetail(st) {
-  const c = civ(),
-    mine = controlled() === st.id,
-    tabs = [
-      ["info", "情報"],
-      ["domestic", "内政"],
-      ["military", "軍事"],
-      ["diplomacy", "外交"],
-      ["tech", "技術ツリー"],
-      ["doctrine", "軍事ドクトリン"],
-    ];
-  if (!["info", "domestic", "military", "diplomacy", "tech", "doctrine"].includes(S.tab)) S.tab = "info";
-  const body = {
-    info: tInfoV,
-    domestic: tDomesticV,
-    military: tMilitaryV,
-    diplomacy: tDiplomacyV,
-    tech: tTech,
-    doctrine: tDoctrine,
-  }[S.tab](st, mine);
+  // v7.3.0: 6 つのタブをやめた。サイドバー（地図を見たまま短く操作）と全画面（広さが要る作業）を使い分ける。
+  //   この全画面は「国の情報」だけ。内政・軍・外交は左パネルの入口へ、技術ツリーとドクトリンはそれぞれの全画面へ飛ぶ。
+  const c = civ(), mine = controlled() === st.id, hub = (k) => () => { S.screen = null; S.hub = k; S.hooks.render(); };
+  const go = (ja, fn, id) => h("button", { class: "b", id, onclick: fn }, ja);
   return h(
     "div",
     { class: "rs" },
     nationHero(c.states[st.id], mine),
-    h(
-      "div",
-      { class: "tabs" },
-      ...tabs.map(([k, ja]) =>
-        h(
-          "b",
-          {
-            class: S.tab === k ? "on" : "",
-            "data-tab": k,
-            onclick: () => {
-              S.tab = k;
-              S.hooks.panel();
-            },
-          },
-          ja,
-        ),
-      ),
-    ),
+    h("div", { class: "nav-go" }, h("small", {}, "ほかの画面へ"), ...(mine ? [go("内政（役職・国策・財政）", hub("domestic"), "go-domestic"), go("軍と戦争", hub("war"), "go-war"), go("外交", hub("diplo"), "go-diplo")] : []), go("技術ツリー", () => S.hooks.openTech?.(st.id), "go-tech"), go("軍事ドクトリン", () => S.hooks.openDoctrine?.(st.id), "go-doctrine")),
     S.notice ? why(S.notice) : null,
-    body,
+    tInfoV(st, mine),
   );
 }
 /* ---------- 官制・役職（v6.4.0）: 担当国（と創造主）は、いつでも組み替えられる ---------- */
@@ -346,71 +314,15 @@ export function officesBox(st, mine) {
   const cur = new Set(offs.length ? offs.map((o) => o.id) : defaultOffices(rg)),
     set = S.offEdit?.id === st.id ? S.offEdit.set : cur;
   S.offEdit = { id: st.id, set };
-  box.append(
-    h(
-      "details",
-      { class: "dt", id: "off-edit" },
-      h("summary", {}, "役職を組み替える（いつでも・費用なし）"),
-      h(
-        "p",
-        { class: "n" },
-        "役職は好きなだけ置けます。置くほど維持費がかかり、多すぎると官僚が肥大して安定と民衆の支持が下がります。",
-      ),
-      ...Object.entries(OFFICE_DOMAIN_JA).map(([dom, dja]) => {
-        const ids = R.offices.filter((id) => OFFICES[id][1] === dom);
-        return ids.length
-          ? h(
-              "div",
-              { class: "odom" },
-              h("small", {}, dja),
-              h(
-                "div",
-                { class: "wchips" },
-                ...ids.map((id) =>
-                  h(
-                    "label",
-                    {
-                      class: "b",
-                      style: "display:flex;gap:4px;align-items:center",
-                      title: officeChips(id)
-                        .map((x) => x.textContent)
-                        .join(" "),
-                    },
-                    h("input", {
-                      type: "checkbox",
-                      "data-office": id,
-                      checked: set.has(id),
-                      disabled: id === R.ruler,
-                      onchange: (e) => {
-                        e.target.checked ? set.add(id) : set.delete(id);
-                      },
-                    }),
-                    officeJa(id),
-                  ),
-                ),
-              ),
-            )
-          : null;
-      }),
-      btn(
-        "この役職に改める",
-        () => {
-          const list = R.offices.filter((x) => set.has(x));
-          if (list.length < MIN_OFFICES || list.length > MAX_OFFICES) {
-            S.notice = `役職は ${MIN_OFFICES}〜${MAX_OFFICES} 件にしてください`;
-            S.hooks.panel();
-            return;
-          }
-          if (mine) act({ type: "state.setOffices", offices: list });
-          else creator({ type: "state.setOffices", stateId: st.id, offices: list });
-          S.offEdit = null;
-          S.hooks.render();
-        },
-        "p",
-        { id: "off-apply" },
-      ),
-    ),
-  );
+  // v7.3.0: 役職は、押して置く／外す（その場で反映・費用なし）。選ぶ前に、効果と維持の重さが見える。畳まない
+  const apply = (next) => {
+    const list = R.offices.filter((x) => next.has(x));
+    if (list.length < MIN_OFFICES || list.length > MAX_OFFICES) { S.notice = `役職は ${MIN_OFFICES}〜${MAX_OFFICES} 件にしてください（いま ${list.length} 件）`; S.hooks.panel(); return; }
+    S.notice = null; if (mine) act({ type: "state.setOffices", offices: list }); else creator({ type: "state.setOffices", stateId: st.id, offices: list });
+    S.offEdit = null; S.hooks.panel();
+  };
+  box.append(h("div", { class: "oedit", id: "off-edit" }, h("b", { class: "oe-h" }, "役職を置く・外す"), h("small", {}, `押すとすぐ反映されます（費用なし）。置くほど維持費がかかり、多すぎると官僚が肥大して安定が下がります。いま ${cur.size} 件（${MIN_OFFICES}〜${MAX_OFFICES} 件）`),
+    ...Object.entries(OFFICE_DOMAIN_JA).map(([dom, dja]) => { const ids = R.offices.filter((id) => OFFICES[id][1] === dom); return ids.length ? h("div", { class: "odom" }, h("small", {}, dja), h("div", { class: "ochips" }, ...ids.map((id) => h("button", { class: "ochip" + (set.has(id) ? " on" : ""), "data-office": id, disabled: id === R.ruler, title: officeChips(id).map((x) => x.textContent).join(" "), onclick: () => { const next = new Set(set); next.has(id) ? next.delete(id) : next.add(id); apply(next); } }, h("b", {}, (set.has(id) ? "● " : "○ ") + officeJa(id)), h("small", {}, officeChips(id).map((x) => x.textContent).slice(0, 2).join("・") || "—")))) ) : null; })));
   return box;
 }
 /* ---------- 反乱・革命（v6.4.0）: 型を選び、中心地を地図で選ぶ。規模は WCDE が決める ---------- */

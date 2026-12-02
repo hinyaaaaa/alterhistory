@@ -8,6 +8,7 @@ import { newsOf } from "../../core/wcde/clock.js";
 import { DECISION_JA } from "../../core/wcde/decisions.js";
 import { battleScreen, stopBattle } from "./battle.js";
 import { TRAITS } from "../../core/wcde/corps.js";
+import { skillFxText } from "../../core/wcde/regimes.js";
 const $ = (s) => document.querySelector(s);
 const GLYPH = { assault: "突", hold: "守", flank: "回", withdraw: "退" };
 const SEAL = {
@@ -45,10 +46,10 @@ const optBtn = (d, o, extra = "") =>
   );
 
 function successionCards(d) {
-  const st = S.w.civ.states[d.stateId];
+  const st = S.w.civ.states[d.stateId], solo = d.options.filter((o) => d.payload[o.id]?.cand).length === 1; // v7.3.0: 候補が 1 人なら即位の確認だけ（多いときは格子で並べる）
   return h(
     "div",
-    { class: "cands" },
+    { class: "cands" + (solo ? " solo" : d.options.length > 6 ? " many" : "") },
     ...d.options.map((o) => {
       const pl = d.payload[o.id],
         c = pl?.cand,
@@ -72,6 +73,7 @@ function successionCards(d) {
             h("span", {}, "正統性"),
             bar(c.legit, "#d8b45a"),
           ),
+          h("small", { class: "fxl" }, `国への効き　${skillFxText(c.skill)}`),
           h("small", { style: `color:${col}` }, `${FACTION_JA[c.backer] ?? c.backer}が支持`),
           rg
             ? h(

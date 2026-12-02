@@ -1,6 +1,8 @@
 // v6.17.0: 国名・政体・指導者・国旗・財政値の変更（担当国／創造主がいつでも行える。代償つき）。
 //   代償は「規模」で決まり、同じ種類の変更が続くほど重くなる（累積）。正統性の低下は時間とともに薄れる（shocks.js）。
 //   国名＝正統性が一時的に下がる／政体＝安定度が大きく下がり勢力が離反（段差・系統で規模が変わる）／指導者＝勢力の支持を失う（退位・強制・暗殺で違う）。
+import { eraOf } from "./era.js";
+import { pname } from "./domains/naming.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 import { lifeScale } from "../civ/species.js";
@@ -52,11 +54,18 @@ export function changeFlag(ctx, st, spec) {
   const f = normalizeFlag(spec), cost = changeCost(st, mi, "flag"); st.flag = f; addShock(st, mi, "flag", cost.legit, cost.years); eventOf(ctx, st, "state_flag_changed", `${st.name}は国旗を改めた`, {}); return { ok: true, cost };
 }
 /** 指導者の候補（決定的。同じ月・同じ国なら同じ顔ぶれ）。継承者がいれば先頭に出る */
-export function leaderCandidates(ctx, st, n = 4, salt = "") {
-  const { civ } = ctx, mi = civ.monthIndex, rnd = rngOf(hashSeed(st.id, mi, "lcand", salt)), pick = (a) => a[Math.floor(rnd() * a.length)], g = civ.groups[st.capitalGroupId], her = REGIMES[regimeOf(st)].heredity, origins = her ? ORIGINS_HEREDITARY : ORIGINS_OTHER, keys = Object.keys(LEADER_TRAITS), out = [];
+/** v7.3.0: 為政者の候補。時代（部族〜現代）と政体の世襲／非世襲に合わせる。人数は 1〜8 人で変わる（有力な世継ぎがいれば 1 人）。年齢は出自に合わせる */
+export const ORIGIN_AGE = [[/の子/, 18, 38], [/弟/, 24, 55], [/甥/, 18, 40], [/養/, 18, 36], [/戦士長|将軍|軍人/, 32, 58], [/宰相|大臣|官僚|書記官|党の幹部/, 38, 62], [/長老/, 50, 72], [/祭司|呪術師|神官|聖職者/, 34, 68], [/商人|豪族|弁論家|議員/, 30, 62], [/推挙|氏族/, 28, 60]];
+export function originsFor(her, era, title) {
+  if (her) { const T = title || "王"; return era === 0 ? [`${T}の子`, `${T}の弟`, `${T}の甥`, "戦士長", "祭司"] : ["の子（嫡出）", "の子（庶子）", "の弟", "の甥", era >= 1 ? "将軍" : "戦士長", era >= 1 ? "宰相" : "祭司", "養子", "聖職者"].map((x) => (x.startsWith("の") ? T + x : x)); }
+  return era === 0 ? ["長老", "戦士長", "呪術師", "氏族の推挙"] : era <= 2 ? ["将軍", "長老", "商人", "書記官", "弁論家", "神官", "民会の推挙"] : era <= 3 ? ["将軍", "有力な商人", "書記官", "弁論家", "議員", "民会の推挙"] : ["軍人", "官僚", "議員", "弁護士", "党の幹部"];
+}
+export function leaderCandidates(ctx, st, n = null, salt = "") {
+  const { civ } = ctx, mi = civ.monthIndex, rnd = rngOf(hashSeed(st.id, mi, "lcand", salt)), pick = (a) => a[Math.floor(rnd() * a.length)], g = civ.groups[st.capitalGroupId], her = REGIMES[regimeOf(st)].heredity, era = eraOf(st), origins = originsFor(her, era, st.leader?.title && /王|皇帝|族長|首長|君主/.test(st.leader.title) ? st.leader.title.replace(/(の|・).*/, "") : her ? "王" : ""), keys = Object.keys(LEADER_TRAITS), out = [];
   const heir = st.heirFigureId ? civ.figures?.[st.heirFigureId] : null; if (heir && heir.diedAt == null) out.push({ name: heir.name, look: Math.floor(rnd() * 12), age: Math.max(14, Math.round((mi - heir.bornAt) / 12)), traits: [pick(keys)], origin: "継承者", heir: true });
+  n ??= out.length ? 1 + (rnd() < 0.3 ? 1 : 0) : her ? 2 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 5);
   const lang = languageOfGroup(g);
-  while (out.length < n) { const tr = []; while (tr.length < 2) { const k = pick(keys); if (!tr.includes(k)) tr.push(k); } const nm = ctx.nameGen?.person?.(civ, g, rnd) ?? (lang && civ.languages[lang] ? nameFor(civ, rnd, lang, "person") : null) ?? "名もなき人"; out.push({ name: nm, look: Math.floor(rnd() * 12), age: 18 + Math.floor(rnd() * 36), traits: tr, origin: pick(origins) }); }
+  while (out.length < n) { const tr = []; while (tr.length < 2) { const k = pick(keys); if (!tr.includes(k)) tr.push(k); } const nm = pname(ctx.nameGen, civ, g, rnd) ?? (lang && civ.languages[lang] ? nameFor(civ, rnd, lang, "person") : null) ?? "名もなき人", origin = pick(origins), ar = ORIGIN_AGE.find(([re]) => re.test(origin)) ?? [/./, 26, 56]; out.push({ name: nm, look: Math.floor(rnd() * 12), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin }); }
   return out;
 }
 /** 指導者の交代。mode: abdicate（退位を促す＝同じ家系）／depose（強制＝新しい王朝）／assassinated（暗殺。出来事側が呼ぶ） */

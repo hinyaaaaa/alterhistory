@@ -64,13 +64,21 @@ export function pDiploC() {
   return box;
 }
 export { pChron as pChronC };
-/** 介入: 国への介入・反乱・革命、国をつくる、災厄、時代の追加など */
+/** 介入（創造主の操作盤）。v7.3.0: 縦に長い 1 枚をやめ、「国／世界／災厄」の 3 区画。国の区画は、対象を選ぶと、そこで使う操作だけが並ぶ */
 export function pIntervene() {
-  const c = civ(), box = h("div", {}, H2("06", "介入")), al = aliveStates().sort((x, y) => y.pop - x.pop);
-  const pick = h("select", { id: "cr-state", class: "v-in", onchange: (e) => { S.crSel = e.target.value; S.hooks.panel(); } }, ...al.slice(0, 160).map((s) => h("option", { value: s.id, selected: s.id === (S.crSel ?? S.sel) }, s.name)));
-  const st = c.states[S.crSel ?? pick.value];
-  box.append(H3("国への介入・反乱・革命"), h("div", { class: "v-fd" }, pick), h("div", { class: "v-acts", style: "margin-top:0;margin-bottom:10px" }, Btn("その国を開く", () => pick.value && S.hooks.select(pick.value), "g", { size: "s" }), Btn("担当する", () => { if (pick.value) { run({ type: "control.take", stateId: pick.value }); S.sel = pick.value; S.hooks.render(); } }, "g", { size: "s", id: "take-pick" })));
-  if (st?.alive) box.append(legacy(h("div", { class: "crtarget" }, creatorBox(st), uprisingBox(st))));
-  box.append(H3("国をつくる"), Btn("国をつくる", () => openWizard({ mode: "creator", onDone: (r) => { S.sel = r.stateId; notify("ok", "新しい国が生まれました"); S.hooks.render(); } }), "", { wide: true, id: "cr-found2" }), H3("災厄・時代・暦"), legacy(catastropheBox()));
+  const c = civ(), box = h("div", {}, H2("06", "介入")), al = aliveStates().sort((x, y) => y.pop - x.pop), tab = S.crTab ?? "state";
+  box.append(Tabs([["state", "国"], ["world", "世界"], ["disaster", "災厄"]], tab, (k) => { S.crTab = k; S.hooks.panel(); }));
+  if (tab === "state") {
+    const pick = h("select", { id: "cr-state", class: "v-in", onchange: (e) => { S.crSel = e.target.value; S.hooks.panel(); } }, ...al.slice(0, 160).map((s) => h("option", { value: s.id, selected: s.id === (S.crSel ?? S.sel) }, s.name)));
+    const st = c.states[S.crSel ?? pick.value];
+    box.append(H3("対象の国"), h("div", { class: "v-fd" }, pick));
+    if (st?.alive) {
+      box.append(Row({ color: colorOf(st.id), title: st.name, sub: `${regimeJa(st)}・人口 ${n0(st.pop)}・安定 ${Math.round(st.stability * 100)}`, small: st.player ? "担当中" : "" }), h("div", { class: "v-acts", style: "margin-top:6px;margin-bottom:10px" }, Btn("その国を開く", () => S.hooks.select(st.id), "g", { size: "s" }), Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hooks.render(); }, "g", { size: "s", id: "take-pick" })));
+      const sub = S.crSub ?? "adjust";
+      box.append(Tabs([["adjust", "数値の補正"], ["revolt", "反乱・革命"]], sub, (k) => { S.crSub = k; S.hooks.panel(); }), legacy(h("div", { class: "crtarget" }, sub === "adjust" ? creatorBox(st) : uprisingBox(st))));
+    } else box.append(Mut("対象の国がありません。"));
+  } else if (tab === "world") {
+    box.append(H3("国をつくる", "好きな場所に、新しい国を興す"), Btn("国をつくる", () => openWizard({ mode: "creator", onDone: (r) => { S.sel = r.stateId; notify("ok", "新しい国が生まれました"); S.hooks.render(); } }), "", { wide: true, id: "cr-found2" }));
+  } else box.append(H3("災厄・時代・暦"), legacy(catastropheBox()));
   return box;
 }

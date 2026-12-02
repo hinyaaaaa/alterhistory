@@ -2,6 +2,7 @@
 //   流れ: 国名 → 政体（15 種）→ 役職（政体ごとに複数選択。あとでいつでも変更可）→ 為政者の顔と名前 → 首都（国家のない都市／新しい都市）→ 技術・軍事ドクトリン（WCDE の制限の範囲）。
 //   領域は首都の周りの「国家のない集団」から WCDE が決める（ユーザーは決めない）。
 //   先史が終わると phase=founding で止まり、担当して始める（フローA）か、世界に任せて始める（フローB・創造主）。
+import { pname } from "./domains/naming.js";
 import { groupCaps, adoptable, TECH } from "../civ/tech.js";
 import { evaluateFormation, formState, VIA } from "../civ/states.js";
 import { spatialOf, invalidateMonthCaches } from "../civ/spatial.js";
@@ -109,7 +110,7 @@ export function doctrineChoices(w, techKeys = []) {
 }
 
 /* ---------- 為政者・役職の担当者 ---------- */
-const personName = (ctx, civ, cap, rng) => ctx.nameGen?.person?.(civ, cap, rng) ?? "名もなき人";
+const personName = (ctx, civ, cap, rng) => pname(ctx.nameGen, civ, cap, rng) ?? "名もなき人";
 /** 役職の担当者を決める（元首は為政者）。決定的（シミュレーションの乱数を使わない） */
 export function assignOffices(ctx, st, ids, { keep = null } = {}) {
   const { civ } = ctx, cap = civ.groups[st.capitalGroupId] ?? Object.values(civ.groups).find((g) => g.stateId === st.id), r = REGIMES[regimeOf(st)], old = new Map((keep ?? st.offices ?? []).map((o) => [o.id, o]));

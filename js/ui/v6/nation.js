@@ -114,36 +114,16 @@ const pips = (n, max = 4, col = "#d0605a") =>
     ),
   );
 /** 代償の見積りを、数字と点で見せる */
-export const costChips = (cost) =>
+export // v7.3.0: 変更の代償は、「何が・どれだけ・いつまで」を文で示す（アイコンと数字だけにしない）
+const costChips = (cost) =>
   h(
     "div",
-    { class: "costs" },
-    cost.legit
-      ? h(
-          "span",
-          { class: "cc", title: "正統性が下がる（時間とともに戻る）" },
-          icon("crown", 16, "#a58bd0"),
-          `−${Math.round(cost.legit * 100)}%`,
-          h("small", {}, `${cost.years}年で戻る`),
-        )
-      : null,
-    cost.stab
-      ? h(
-          "span",
-          { class: "cc", title: "安定度が下がる" },
-          icon("shield", 16, "#d0605a"),
-          `−${Math.round(cost.stab * 100)}%`,
-        )
-      : null,
-    cost.fac
-      ? h(
-          "span",
-          { class: "cc", title: "勢力の支持が下がる" },
-          icon("pop", 16, "#d8b45a"),
-          `−${Math.round(cost.fac * 100)}%`,
-        )
-      : null,
-    cost.count ? h("span", { class: "cc rep", title: "直近 60 年の同じ種類の変更" }, `${cost.count}回目`) : null,
+    { class: "costs costs2" },
+    h("b", { class: "cs-h" }, "この変更の代償"),
+    cost.legit ? h("div", { class: "cs-r" }, icon("crown", 16, "#a58bd0"), h("span", {}, "正統性"), h("b", {}, `−${Math.max(1, Math.round(cost.legit * 100))}%`), h("small", {}, `${cost.years} 年かけて元に戻る`)) : null,
+    cost.stab ? h("div", { class: "cs-r" }, icon("shield", 16, "#d0605a"), h("span", {}, "安定度"), h("b", {}, `−${Math.max(1, Math.round(cost.stab * 100))}%`), h("small", {}, "しばらく国が揺れる")) : null,
+    cost.fac ? h("div", { class: "cs-r" }, icon("pop", 16, "#d8b45a"), h("span", {}, "有力者の支持"), h("b", {}, `−${Math.max(1, Math.round(cost.fac * 100))}%`), h("small", {}, "貴族・聖職者に響きやすい")) : null,
+    cost.count ? h("div", { class: "cs-r rep" }, h("small", {}, `直近 60 年で ${cost.count} 回目の変更。重ねるほど代償が重くなる`)) : null,
   );
 const edBtn = (st, kind, can, label) =>
   can
@@ -275,14 +255,8 @@ function factionsView(st) {
     ),
   );
   const wrap = h("div", { class: "facview", id: "factions" }, lb("支持勢力", "FACTIONS"));
-  if (her) wrap.append(h("div", { class: "rtw" }, roundtable(rows), legend));
-  else {
-    const hm = hemi(
-      rows.map(([k, v]) => [k, v.influence]),
-      rows.map(([k]) => FACTION_COL[k] ?? "#6fa8c9"),
-    );
-    wrap.append(h("div", { class: "rtw" }, hm, legend));
-  }
+  void roundtable; void hemi; void her; // v7.3.0: 円卓の図と棒の二重表示をやめ、勢力ごとの棒 1 本にした
+  wrap.append(legend);
   return wrap;
 }
 export function tInfoV(st, mine) {
@@ -351,7 +325,7 @@ export function tInfoV(st, mine) {
         { class: "shocks", title: "国名・政体・指導者・国旗の変更の代償" },
         icon("crown", 16, "#a58bd0"),
         ...sh.map((x) =>
-          h("span", { class: "chip bad" }, `正統性 −${Math.max(1, Math.round(x.legit * 100))}%・あと${x.left}年`),
+          h("span", { class: "chip bad", title: "時間とともに薄れる" }, h("b", {}, { name: "国名の変更", regime: "体制の変更", leader: "指導者の交代", flag: "国旗の変更", capital: "遷都" }[x.kind] ?? "変更"), `　正統性 −${Math.max(1, Math.round(x.legit * 100))}%　あと ${x.left} 年で消える`),
         ),
       ),
     );
@@ -544,78 +518,19 @@ function regimeEd(st, mine, ctx, mi, E) {
   );
 }
 function leaderEd(st, mine, ctx, mi, E) {
+  // v7.3.0: 交代の方法は、何が起きるかを文で示す。強制で退けるとき、継承者は候補に出ない（王朝が代わる）。候補は政体と時代で変わる
   E.mode ??= "abdicate";
-  const cands = leaderCandidates(ctx, st, 4, String(E.salt ?? 0)),
-    cur = E.pick != null ? cands[E.pick] : null,
-    cost = changeCost(st, mi, "leader", { mode: E.mode });
+  const her = REGIMES[regimeOf(st)].heredity, all = leaderCandidates(ctx, st, null, String(E.salt ?? 0)), cands = E.mode === "depose" ? all.filter((x) => !x.heir) : all,
+    cur = E.pick != null ? cands[E.pick] : null, cost = changeCost(st, mi, "leader", { mode: E.mode });
+  const MODE = { abdicate: [her ? "退位を促す" : "円満に交代する", her ? "同じ家系の中で、穏やかに代替わりする。反発は小さい" : "任期や信任の中で交代する。反発は小さい"], depose: ["強制的に退ける", her ? "力で退位させる。新しい王朝になり、反発と傷が大きい" : "解任して入れ替える。反発と傷が大きい"] };
   return h(
     "div",
     { class: "edpage" },
-    h(
-      "div",
-      { class: "modes" },
-      ...["abdicate", "depose"].map((m) =>
-        h(
-          "button",
-          {
-            class: "mode" + (E.mode === m ? " on" : ""),
-            "data-mode": m,
-            onclick: () => {
-              E.mode = m;
-              redo();
-            },
-          },
-          LEADER_MODES[m],
-        ),
-      ),
-    ),
-    h(
-      "div",
-      { class: "wcands" },
-      ...cands.map((cd, i) =>
-        h(
-          "button",
-          {
-            class: "wcand" + (E.pick === i ? " on" : ""),
-            "data-cand": i,
-            onclick: () => {
-              E.pick = i;
-              redo();
-            },
-          },
-          face(cd.name, st.id, cd.look),
-          h("b", {}, cd.name),
-          h("small", {}, `${cd.age}歳・${cd.origin}`),
-          h("div", { class: "chips" }, ...cd.traits.map((k) => h("span", { class: "chip" }, LEADER_TRAITS[k] ?? k))),
-        ),
-      ),
-      dieBtn(
-        () => {
-          E.salt = (E.salt ?? 0) + 1;
-          E.pick = null;
-          redo();
-        },
-        { id: "ed-dice-cands", class: "die big" },
-      ),
-    ),
+    h("div", { class: "modes modes2" }, ...["abdicate", "depose"].map((m) => h("button", { class: "mode" + (E.mode === m ? " on" : ""), "data-mode": m, onclick: () => { E.mode = m; E.pick = null; redo(); } }, h("b", {}, MODE[m][0]), h("small", {}, MODE[m][1])))),
+    h("div", { class: "wcands" }, ...cands.map((cd, i) => h("button", { class: "wcand" + (E.pick === i ? " on" : ""), "data-cand": i, onclick: () => { E.pick = i; redo(); } }, face(cd.name, st.id, cd.look), h("b", {}, cd.name), h("small", {}, `${cd.age}歳・${cd.origin}`), h("div", { class: "chips" }, ...cd.traits.map((k) => h("span", { class: "chip" }, LEADER_TRAITS[k] ?? k)))))),
+    h("div", { class: "rowb", style: "justify-content:flex-start;margin:6px 0" }, btn("別の候補を探す", () => { E.salt = (E.salt ?? 0) + 1; E.pick = null; redo(); }, "g", { id: "ed-dice-cands" })),
     costChips(cost),
-    h(
-      "div",
-      { class: "rowb" },
-      btn(
-        "替える",
-        () => {
-          const r = doit(mine, { type: "state.changeLeader", stateId: st.id, mode: E.mode, cand: cur });
-          if (r.ok) {
-            S.edit = null;
-            S.full = null;
-            S.hooks.render();
-          }
-        },
-        "p",
-        { id: "ed-go", disabled: !cur },
-      ),
-    ),
+    h("div", { class: "rowb" }, btn("替える", () => { const r = doit(mine, { type: "state.changeLeader", stateId: st.id, mode: E.mode, cand: cur }); if (r.ok) { S.edit = null; S.full = null; S.hooks.render(); } }, "p", { id: "ed-go", disabled: !cur })),
   );
 }
 const COLS = Object.keys(FLAG_COLORS);

@@ -102,7 +102,7 @@ export function officeEffects(st, mi = null) {
   const o = { stab: 0, tax: 0, mil: 0, cult: 0, tech: 0, dipl: 0, scout: 0, fac: {}, units: 0, count: 0, comfort: 0, extra: 0, domains: 0 }, doms = new Set();
   for (const x of st.offices ?? []) { const i = officeInfo(x.id); if (!i) continue; o.count++; o.units += i.tier; if (i.dom !== "ruler") doms.add(i.dom); for (const [k, v] of Object.entries(i.fx)) o[k] += v; for (const [k, v] of Object.entries(i.fac)) o.fac[k] = (o.fac[k] ?? 0) + v; }
   o.domains = doms.size; if (o.count) { o.comfort = clampN(5 + Math.round(2 * Math.log2((st.pop ?? 0) / 5000 + 1)), 5, 20); o.extra = Math.max(0, o.count - o.comfort); o.stab -= Math.min(0.05, 0.003 * o.extra); o.fac.commoners = (o.fac.commoners ?? 0) - Math.min(0.08, 0.004 * o.extra); }
-  const L = st.leader, reg = L?.regent && (mi == null || L.regent.until > mi) ? L.regent : null, skill = reg ? reg.skill : L?.skill, ld = typeof skill === "number" ? skill - 0.5 : 0; o.stab += ld * 0.05; o.tax += ld * 0.06; o.mil += ld * 0.05;
+  const L = st.leader, reg = L?.regent && (mi == null || L.regent.until > mi) ? L.regent : null, skill = reg ? reg.skill : L?.skill, ld = typeof skill === "number" ? skill - 0.5 : 0; o.stab += ld * 0.05; o.tax += ld * 0.06; o.mil += ld * 0.05; o.tech += ld * 0.04; o.dipl += ld * 0.2; // v7.3.0: 指導者の能力は、技術・外交にも効く
   o.stab = r4(clampN(o.stab, -0.06, 0.06)); o.tax = r4(clampN(o.tax, -0.12, 0.12)); o.mil = r4(clampN(o.mil, -0.08, 0.08)); o.cult = r4(clampN(o.cult, -0.1, 0.1)); o.tech = r4(clampN(o.tech, -0.1, 0.1)); o.dipl = r4(clampN(o.dipl, -0.3, 0.3)); o.scout = r4(clampN(o.scout, -0.25, 0.25)); for (const k of Object.keys(o.fac)) o.fac[k] = r4(clampN(o.fac[k], -0.12, 0.12));
   return o;
 }
@@ -111,3 +111,6 @@ export const officeUpkeep = (st) => (officeEffects(st).units * (st.pop ?? 0) * 0
 /** 旧来の呼び出し口: 役職の効果のうち、安定度（文化は半分）。担当者がいない国家は 0 */
 export function officeFx(st) { const e = officeEffects(st); return { stability: r4(e.stab + 0.5 * e.cult), domains: e.domains }; }
 export const OFFICE_STABILITY = (st) => officeFx(st).stability;
+
+/** 指導者の能力が国に与える効き（継承の候補札に出す）。officeEffects の式と同じ */
+export const skillFxText = (skill) => { const ld = (typeof skill === "number" ? skill : 0.5) - 0.5, f = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`; return `安定${f(ld * 0.05)}・税収${f(ld * 0.06)}・軍${f(ld * 0.05)}・技術${f(ld * 0.04)}`; };

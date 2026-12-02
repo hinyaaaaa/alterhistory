@@ -91,3 +91,164 @@
 #fb .wmcv, #fb .wmsvg { width: 100%; height: auto; max-height: 330px; }
 #fb .minimap { max-height: 220px; }
 .warbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* v7.3.0: 決断の窓。継承の候補は、人数に応じて 1 人（確認）・格子・多数（内側でスクロール）。窓が細くならない */
+#decmodal .decbox { width: min(780px, 94vw); max-width: none; }
+#decmodal .cands { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); max-height: 58vh; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(157,180,192,.25) transparent; }
+#decmodal .cands.solo { grid-template-columns: 1fr; }
+#decmodal .cands.solo .cand { padding: 16px; }
+#decmodal .cand { align-items: flex-start; }
+#decmodal .cand .fxl { color: var(--mu, #8aa0ab); font-size: 12px; }
+#decmodal .cand .cb { grid-template-columns: 3.2em 1fr; }
+#decmodal .decopt small { line-height: 1.5; }
+
+/* v7.3.0: 講和・講和会議の机（左: 領土の分割／右: そのほかの条件と見込み） */
+.v-peace { display: flex; flex-direction: column; gap: 14px; height: 100%; min-height: 0; }
+.v-pgrid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; min-height: 0; flex: 1; }
+.v-pl, .v-pr { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.v-land { max-height: 52vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(157,180,192,.25) transparent; }
+.v-row-btns { display: flex; gap: 8px; }
+.v-pbar { display: flex; justify-content: flex-end; }
+.v-pact { display: flex; gap: 10px; }
+.v-bad { color: #e08a7a; margin: 4px 0; }
+@media (max-width: 900px) { .v-pgrid { grid-template-columns: 1fr; } }
+.v-ver summary { cursor: pointer; padding: 6px 0; } .v-ver ul { margin: 4px 0 10px 18px; color: var(--mu, #8aa0ab); font-size: 13px; line-height: 1.7; }
+.v-sc-group { margin-bottom: 14px; }
+
+/* v7.3.0: 建国の流れは、後ろの地図が透ける全画面（他の全面画面と同じ）。読み込みの画面は真っ黒にしない */
+.v7 .wiz, .wiz { background: transparent; }
+.v7 .wizhead, .v7 .wizfoot { background: rgba(9, 14, 18, 0.55); }
+.wgh { grid-column: 1 / -1; margin-top: 8px; }
+.wgrid .wcard { min-height: 96px; }
+.wslot { margin: 6px 0 10px; } .wslot .wlabel { margin-bottom: 4px; font-size: 12px; color: var(--mu, #8aa0ab); }
+.titlebg { background: linear-gradient(#22344a 0%, #3c4b57 52%, #2c3a33 53%, #141b19 100%); }
+
+/* v7.3.0: 地図は、左パネルの右側の領域に収める（パネルの下に隠れない）。畳むと全幅 */
+#stage canvas#map { inset: 0 0 0 calc(var(--rail-w) + var(--lp-w)); width: auto; height: 100%; transition: left var(--t-panel) var(--ease); }
+body.min #stage canvas#map { left: var(--rail-w); }
+@media (max-width: 760px) { #stage canvas#map { left: var(--rail-w); } }
+
+/* v7.3.0: いま対応すること（右下）。通知はその上に積む */
+#urgent { position: fixed; right: 16px; bottom: 16px; z-index: 30; width: 292px; display: none; flex-direction: column; gap: 6px; padding: 10px; background: rgba(12, 18, 22, .88); backdrop-filter: blur(8px); border: 1px solid var(--lh, rgba(157,180,192,.25)); }
+#urgent.on { display: flex; }
+#urgent .v-uh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--mu, #8aa0ab); letter-spacing: .08em; }
+#urgent .v-uh b { color: var(--tx, #e8eef2); font-weight: 600; }
+#urgent .v-ur { display: flex; gap: 10px; align-items: stretch; text-align: left; background: rgba(255,255,255,.04); border: 0; color: inherit; font: inherit; padding: 8px 10px; cursor: pointer; }
+#urgent .v-ur:hover { background: rgba(255,255,255,.09); }
+#urgent .v-ur i { width: 3px; background: var(--c, #d8b45a); flex: none; }
+#urgent .v-ur b { display: block; font-size: 13px; font-weight: 600; } #urgent .v-ur small { color: var(--mu, #8aa0ab); font-size: 11.5px; }
+#toasts { bottom: calc(16px + var(--urgent-h, 0px)) !important; }
+
+/* v7.3.0: 更新ボタンは廃止（自動で更新） */
+#prefresh { display: none !important; }
+
+/* v7.3.0: 国の情報の全画面は、タブをやめて「ほかの画面へ」の行だけ */
+.rs .nav-go { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 14px; }
+.rs .nav-go small { color: var(--mu, #8aa0ab); margin-right: 4px; }
+
+/* v7.3.0: 国の情報の見た目。重荷（正統性の傷）を原因つきで・スクロールバーは細く、触れたときだけ */
+.shocks { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.shocks .shk-h { color: var(--mu, #8aa0ab); }
+.shocks .chip.bad { background: rgba(224,128,111,.12); border: 1px solid rgba(224,128,111,.4); color: #f0b3a6; padding: 4px 10px; }
+.shocks .chip.bad b { color: #ffd0c4; font-weight: 600; }
+#fb, #lp, .v-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+#fb:hover, #lp:hover, .v-scroll:hover { scrollbar-color: rgba(157,180,192,.28) transparent; }
+#fb::-webkit-scrollbar, #lp::-webkit-scrollbar, .v-scroll::-webkit-scrollbar { width: 6px; }
+#fb::-webkit-scrollbar-thumb, #lp::-webkit-scrollbar-thumb, .v-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+#fb:hover::-webkit-scrollbar-thumb, #lp:hover::-webkit-scrollbar-thumb, .v-scroll:hover::-webkit-scrollbar-thumb { background: rgba(157,180,192,.28); }
+
+/* v7.3.0: 技術の本物のツリー（左→右が古い→新しい） */
+.tv-tree { overflow: auto; max-height: 62vh; border: 1px solid rgba(157,180,192,.16); background: rgba(10,15,19,.45); margin: 8px 0; scrollbar-width: thin; }
+.tv-canvas { position: relative; }
+.tv-canvas .tv-chip { position: absolute; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 0 8px; line-height: 30px; font-size: 12.5px; }
+.tv-canvas .tv-eh { position: absolute; font-size: 11px; color: var(--mu, #8aa0ab); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tv-ln { fill: none; stroke: rgba(157,180,192,.28); stroke-width: 1.2; }
+.tv-ln.hot { stroke: #d8b45a; stroke-width: 2; }
+
+/* v7.3.0: 軍団の一覧。現員／規定と、増減ボタン */
+.corpsrow .cr-q { position: relative; height: 6px; background: rgba(255,255,255,.08); margin: 6px 0 4px; display: flex; align-items: center; }
+.corpsrow .cr-q i { display: block; height: 100%; background: #d8b45a; }
+.corpsrow .cr-b { position: absolute; right: 0; top: -9px; display: flex; gap: 4px; }
+.corpsrow .cr-b em { font-style: normal; width: 22px; height: 22px; line-height: 20px; text-align: center; border: 1px solid rgba(157,180,192,.35); background: rgba(10,15,19,.8); cursor: pointer; }
+.corpsrow .cr-b em:hover { background: #d8b45a; color: #111; }
+.corpsrow .cr-n { font-variant-numeric: tabular-nums; }
+
+/* v7.3.0: 国策の「相談役の提案」 */
+.padv { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; padding: 10px; border: 1px solid rgba(216,180,90,.35); background: rgba(216,180,90,.06); }
+.padv-h { color: #e8c971; } .padv > small { color: var(--mu, #8aa0ab); margin-bottom: 2px; }
+.padv-c { display: grid; grid-template-columns: 44px 1fr; gap: 4px 10px; align-items: center; text-align: left; background: rgba(255,255,255,.04); border: 0; color: inherit; font: inherit; padding: 8px; cursor: pointer; }
+.padv-c:hover { background: rgba(216,180,90,.14); } .padv-c .chips { grid-column: 2; } .padv-c b { display: block; } .padv-c small { color: var(--mu, #8aa0ab); }
+
+/* v7.3.0: 戦争の画面。操作（方針・規模・戦術・講和）は下に固定。経緯の行は、戦いなら押せる */
+.wardetail .wctl { position: sticky; bottom: 0; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 12px 0 6px; margin-top: 12px; background: linear-gradient(to top, rgba(9,14,18,.96) 70%, rgba(9,14,18,0)); }
+.wardetail .wc-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.wardetail .wc-row > b { color: var(--mu, #8aa0ab); font-weight: 600; font-size: 12.5px; }
+.wardetail .wc-t { display: flex; gap: 6px; flex-wrap: wrap; }
+.wardetail .fl.go { cursor: pointer; } .wardetail .fl.go:hover { background: rgba(255,255,255,.06); }
+.wardetail .lb small { margin-left: 10px; color: var(--mu, #8aa0ab); font-weight: 400; }
+.v-chip.off { opacity: .45; cursor: not-allowed; }
+.v-dr .v-fd { display: flex !important; flex-direction: row !important; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.v-dr .v-fd > span:first-child { width: 3.2em; color: var(--mu, #8aa0ab); font-size: 12.5px; }
+.v-dr .v-fd .v-chip { width: auto; }
+
+.wardetail .wctl { background: rgba(9,14,18,.97); border-top: 1px solid rgba(157,180,192,.2); }
+.wardetail .wm { display: grid; grid-template-columns: 3em 1fr; align-items: center; gap: 8px; } .wardetail .wm small { white-space: nowrap; writing-mode: horizontal-tb; }
+body.fso #urgent { display: none !important; }
+
+/* v7.3.0: 建国の入口（シナリオ選択） */
+.scnbox { max-width: 1040px !important; }
+.scn-sub { margin-bottom: 18px; color: var(--mu, #8aa0ab); }
+.scn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 8px 0 22px; }
+.scn { text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 26px 26px 20px; min-height: 270px; display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(157,180,192,.28); background: linear-gradient(160deg, rgba(20,28,34,.92), rgba(12,18,22,.92)); position: relative; transition: transform .15s, border-color .15s, background .15s; }
+.scn small { letter-spacing: .3em; color: var(--mu, #8aa0ab); font-size: 11px; }
+.scn h2 { margin: 0; font: 600 22px var(--mi, serif); }
+.scn .lead { margin: 2px 0 10px; color: #cbd8de; }
+.scn ul { margin: 0; padding-left: 18px; color: var(--mu, #8aa0ab); line-height: 1.9; font-size: 13.5px; }
+.scn .go { margin-top: auto; align-self: flex-end; color: #e8c971; letter-spacing: .1em; }
+.scn:hover { transform: translateY(-3px); border-color: #d8b45a; background: linear-gradient(160deg, rgba(34,42,40,.96), rgba(18,24,24,.96)); }
+.scn.play { border-top: 3px solid #d8b45a; } .scn.watch { border-top: 3px solid #6fa8c9; }
+@media (max-width: 800px) { .scn-grid { grid-template-columns: 1fr; } }
+
+/* v7.3.0: 変更の代償と、指導者の交代の方法 */
+.costs2 { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; padding: 12px 14px; border: 1px solid rgba(224,128,111,.35); background: rgba(224,128,111,.06); }
+.costs2 .cs-h { color: #f0b3a6; font-weight: 600; }
+.costs2 .cs-r { display: grid; grid-template-columns: 20px 8em 4.5em 1fr; gap: 8px; align-items: center; }
+.costs2 .cs-r b { color: #ffd0c4; } .costs2 .cs-r small { color: var(--mu, #8aa0ab); }
+.costs2 .cs-r.rep { display: block; }
+.modes2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 12px; }
+.modes2 .mode { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
+.modes2 .mode small { color: var(--mu, #8aa0ab); font-size: 12px; line-height: 1.6; }
+
+/* v7.3.0: 通知を整える（影・消えるまでの細い帯・重大は赤い縁） */
+.v-ts { background: linear-gradient(135deg, rgba(20,28,34,.96), rgba(12,18,22,.96)); box-shadow: 0 8px 26px rgba(0,0,0,.45); overflow: hidden; }
+.v-ts:not(.k)::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: rgba(216,180,90,.55); transform-origin: left; animation: v-ts-t 6s linear forwards; }
+.v-ts.ok:not(.k)::after { background: rgba(111,168,201,.55); }
+@keyframes v-ts-t { to { transform: scaleX(0); } }
+.v-ts small { text-transform: none; font-size: 11px; }
+
+/* v7.3.0: ドクトリンは、上から下へ垂れる系統の木（選んだ系統の色） */
+.docgrid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 28px; margin: 14px 0; align-items: start; }
+.doctree { display: flex; flex-direction: column; gap: 0; position: relative; padding: 4px 0; }
+.dt-n { position: relative; display: flex; align-items: center; gap: 14px; text-align: left; background: rgba(14,20,26,.7); border: 1px solid rgba(157,180,192,.18); color: inherit; font: inherit; padding: 8px 12px; margin-bottom: 18px; cursor: pointer; }
+.dt-n .dt-t b { display: block; font-weight: 600; } .dt-n .dt-t small { color: var(--mu, #8aa0ab); }
+.dt-n .dt-l { position: absolute; left: 31px; top: 100%; width: 2px; height: 18px; background: rgba(157,180,192,.25); }
+.dt-n.taken { border-color: var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 26%, transparent), rgba(14,20,26,.7)); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 30%, transparent); }
+.dt-n.taken .dt-l { background: var(--c); }
+.dt-n.ready { border-color: color-mix(in srgb, var(--c) 70%, #fff 0%); }
+.dt-n.ready .dt-t b { color: #fff; } .dt-n.locked { opacity: .55; }
+.dt-n.sel { outline: 2px solid var(--c); outline-offset: 2px; }
+.docdet2 { position: sticky; top: 8px; padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, #0c1216), #0c1216); display: flex; flex-direction: column; gap: 12px; }
+.docdet2 .dh { display: flex; gap: 14px; align-items: center; } .docdet2 .dh b { display: block; font: 600 20px var(--mi, serif); } .docdet2 .dh-k { color: var(--c); letter-spacing: .12em; display: block; }
+.docdet2 .dtech { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .docdet2 .dtech small { color: var(--mu, #8aa0ab); margin-right: 4px; }
+@media (max-width: 860px) { .docgrid { grid-template-columns: 1fr; } .docdet2 { position: static; } }
+body:has(#fs.on) #urgent { display: none !important; }
+
+/* v7.3.0: 役職の置く・外す（その場で反映） */
+.oedit { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid rgba(157,180,192,.2); background: rgba(10,15,19,.5); }
+.oedit .oe-h { font-size: 14px; } .oedit > small { color: var(--mu, #8aa0ab); line-height: 1.6; }
+.oedit .odom > small { color: var(--mu, #8aa0ab); display: block; margin: 6px 0 4px; }
+.oedit .ochips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.ochip { text-align: left; background: rgba(255,255,255,.04); border: 1px solid rgba(157,180,192,.2); color: inherit; font: inherit; padding: 7px 9px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.ochip small { color: var(--mu, #8aa0ab); font-size: 11.5px; } .ochip:hover { background: rgba(255,255,255,.09); }
+.ochip.on { border-color: #d8b45a; background: rgba(216,180,90,.12); } .ochip:disabled { opacity: .6; cursor: default; }

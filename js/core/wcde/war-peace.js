@@ -37,7 +37,7 @@ const overlaps = (a, b) => a.target === b.target && (a.kind === b.kind && ["anne
 /** 入札の並びから、要求ごとの実際の費用を数える（先に入れた要求と重なるほど高い）。{ costs: [], total: {id: 国ごとの合計} } */
 export function priceBids(ctx, w, bids) {
   const costs = [], per = {};
-  bids.forEach((d, i) => { let c = demandBaseCost(ctx, w, d); const earlier = bids.slice(0, i).filter((e) => !e.dropped && overlaps(d, e)).length; c *= Math.pow(1.2, earlier); if (goalsOf(w, d.by).some((g) => GOAL_KINDS[g.kind].unlocks.includes(d.kind) && g.target === d.target)) c *= 0.8; c = r1(c); costs.push(c); per[d.by] = (per[d.by] ?? 0) + c; });
+  bids.forEach((d, i) => { let c = demandBaseCost(ctx, w, d); const earlier = bids.slice(0, i).filter((e) => !e.dropped && overlaps(d, e)).length; c *= Math.pow(1.2, earlier); if (goalsOf(w, d.by).some((g) => GOAL_KINDS[g.kind].unlocks.includes(d.kind) && g.target === d.target)) c *= 0.8; else if (ctx.civ.states[d.by]?.player) c *= 1.5; /* v7.3.0: 戦争目的の外の要求は出せるが、戦争スコアを 5 割増しで使う */ c = r1(c); costs.push(c); per[d.by] = (per[d.by] ?? 0) + c; });
   return { costs, per };
 }
 
@@ -81,7 +81,7 @@ export function evaluateDemandPeace(ctx, w, proposer, other, demands = []) {
   const hard = (ja) => ({ accept: false, score: -9, pct: 1, factors: [...f, { ja, v: -9 }], reasons: [ja], hard: true });
   for (const d of mine) {
     if ((d.kind === "annex" || d.kind === "vassalize") && !cap && rec.vpPct < 30) return hard(`まだ戦える（占領された勝利点 ${rec.vpPct}%）のに、国を失う条件は呑めない`);
-    let b = BURDEN[d.kind] ?? 1; if (d.kind === "cede" || d.kind === "liberate") { const t = civ.states[d.target]; b *= 1 + 3 * groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t); } if (d.kind === "reparations") { const t = civ.states[d.target]; b *= clamp((d.amount ?? 0) / (Math.max(0, t.treasury) + 1), 0, 2); }
+    let b = (BURDEN[d.kind] ?? 1) * (demandAllowed(w, d.by, d.kind, d.target) ? 1 : 1.6); /* v7.3.0: 戦争目的の外の要求は、拒まれやすい */ if (d.kind === "cede" || d.kind === "liberate") { const t = civ.states[d.target]; b *= 1 + 3 * groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t); } if (d.kind === "reparations") { const t = civ.states[d.target]; b *= clamp((d.amount ?? 0) / (Math.max(0, t.treasury) + 1), 0, 2); }
     add(`要求「${DEMAND_KINDS[d.kind].ja}」の重さ`, -b);
   }
   for (const d of gift) add(`こちらが譲る「${DEMAND_KINDS[d.kind].ja}」`, 0.3);
@@ -93,7 +93,7 @@ export function evaluateDemandPeace(ctx, w, proposer, other, demands = []) {
 export function predictPeace(ctx, warId, proposerId, terms = {}) {
   const civ = ctx.civ, w = civ.wars[warId], proposer = civ.states[proposerId]; if (!w || !proposer?.alive) return { ok: false, error: "戦争か国が見つからない" };
   const mySide = sideOf(w, proposerId); if (!mySide) return { ok: false, error: "参戦国ではない" }; const foeId = terms.withId && sideOf(w, terms.withId) === otherSide(mySide) ? terms.withId : leaderOf(w, otherSide(mySide)), other = civ.states[foeId];
-  const demands = (terms.demands ?? []).map((d) => ({ ...d, by: proposerId, target: d.target ?? foeId })); const bad = demands.map((d) => checkDemand(ctx, w, d)).find(Boolean); const ev = evaluateDemandPeace(ctx, w, proposer, other, demands);
+  const demands = (terms.demands ?? []).map((d) => ({ ...d, by: proposerId, target: d.target ?? foeId })); const bad = demands.map((d) => checkDemand(ctx, w, d, { strict: false })).find(Boolean); const ev = evaluateDemandPeace(ctx, w, proposer, other, demands);
   return { ok: true, acceptPct: ev.pct, accept: ev.accept, reasons: ev.reasons, factors: ev.factors, invalid: bad ?? null, withId: foeId };
 }
 /** 外部向け: 宣戦の予測（何も変えない）。同盟・盟約・従属国の参戦見込み（%）、民意と正統性の変化、想定される期間 */
@@ -187,7 +187,7 @@ const previewDemands = (ctx, w) => { const C = w.conf; const { costs } = priceBi
 /** 入札（担当国）。{ ok, cost, error } */
 export function bid(ctx, w, byId, demand) {
   const C = confOf(w); if (!C || w.phase !== "conference") return { ok: false, error: "いま講和会議は開かれていない" }; if (!C.winnerSide || !w.sides[C.winnerSide].includes(byId)) return { ok: false, error: "勝者の側の国だけが要求できる" };
-  const d = { ...demand, by: byId, seq: ++C.seq }; const bad = checkDemand(ctx, w, d); if (bad) return { ok: false, error: bad };
+  const d = { ...demand, by: byId, seq: ++C.seq }; const bad = checkDemand(ctx, w, d, { strict: false }); if (bad) return { ok: false, error: bad };
   const trial = [...C.bids, d], { costs, per } = priceBids(ctx, w, trial); if ((per[byId] ?? 0) > (C.scores[byId] ?? 0) + 1e-9) return { ok: false, error: `戦争スコアが足りない（必要 ${r1(per[byId])} / 持ち点 ${C.scores[byId] ?? 0}）` };
   C.bids.push(d); return { ok: true, cost: costs[costs.length - 1], seq: d.seq, left: r1((C.scores[byId] ?? 0) - (per[byId] ?? 0)) };
 }
@@ -214,7 +214,7 @@ export function stepConference(ctx, w) {
 export function proposeWithDemands(ctx, proposer, w, terms = {}) {
   const civ = ctx.civ; ensureWarV7(w); const mySide = sideOf(w, proposer.id); if (!mySide || w.status !== "active" || w.phase !== "active") return { ok: false, error: "講和の提案はできない（戦争が進行中の局面ではない）" };
   const foeId = terms.withId && sideOf(w, terms.withId) === otherSide(mySide) ? terms.withId : leaderOf(w, otherSide(mySide)), other = civ.states[foeId]; if (!other?.alive) return { ok: false, error: "相手が存在しない" };
-  const demands = (terms.demands ?? []).map((d, i) => ({ ...d, by: proposer.id, target: d.target ?? foeId, seq: i + 1 })); for (const d of demands) { const bad = checkDemand(ctx, w, d); if (bad) return { ok: false, error: bad }; }
+  const demands = (terms.demands ?? []).map((d, i) => ({ ...d, by: proposer.id, target: d.target ?? foeId, seq: i + 1 })); for (const d of demands) { const bad = checkDemand(ctx, w, d, { strict: false }); if (bad) return { ok: false, error: bad }; }
   const ev = evaluateDemandPeace(ctx, w, proposer, other, demands); const principal = proposer.id === w.aggressor || proposer.id === w.defender;
   if (!principal && demands.length) return { ok: false, error: "同盟側の参戦国の単独講和では、要求は出せない（白紙講和だけ）" };
   if (!ev.accept) { recordProposal(ctx, { kind: "peace", warId: w.id, from: proposer.id, to: foeId, terms: { kind: "demands", n: demands.length }, status: "rejected" }); return { ok: true, accepted: false, pct: ev.pct, reasons: ev.reasons }; }

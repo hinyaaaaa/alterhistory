@@ -59,7 +59,7 @@ export function retitle(st, polity, year = null) {
 //   王朝が替わったとき、世数を数え直すか続けるかも文化で決まる。
 const REGNAL = new Set(["chiefdom", "kingdom", "empire", "theocracy"]);
 const stripOrd = (n) => String(n).replace(/[0-9０-９]+世$/, "");
-export const baseOfLeader = (n) => stripOrd(n).replace(/・.+$/, "");
+export const baseOfLeader = (n) => stripOrd(n).replace(/・.+$/, "").split(" ").pop(); // v7.3.0: 君主の呼び名は、名字を除いた名前（「ノテイ ガガトナ」→「ガガトナ」→「ガガトナ2世」）
 export const regnalTypeOf = (st) => { const k = hashSeed(String(st.nameLang ?? st.id), "regnal") % 100; return k < 55 ? "own" : k < 82 ? "throne" : "titled"; };
 export const restartsOnDynasty = (st) => hashSeed(String(st.nameLang ?? st.id), "dynrestart") % 100 < 35;
 /** 君主の名乗り。fresh は本名。gen は新しい名を作る関数（即位名・通称の素材。無ければ本名から）。返り値: { name（呼び名）, birth（本名）, type } */
@@ -116,3 +116,7 @@ export function siteDescriptors(f) {
 /** 宗教の名から「〇〇教」までを取り出す（分派の名は「〇〇教〇〇派」。分派がさらに分かれても、元の教の名に付ける） */
 export function religionRoot(name) { const n = String(name ?? ""), i = n.indexOf("教"); return i >= 0 ? n.slice(0, i + 1) : n; }
 export const sectName = (parentName, sect) => `${religionRoot(parentName)}${sect}派`;
+
+import { eraOf as eraOfState } from "../era.js";
+/** v7.3.0: 人名の生成（名字＋名前）。時代は、その集団が知っている技術から決まる。nameGen が personFull を持たなければ名前だけ */
+export const pname = (ng, civ, g, rng) => { if (!ng) return null; if (!ng.personFull) return ng.person?.(civ, g, rng) ?? null; let era = 1; try { era = eraOfState({ techAdopted: g?.tech?.known ?? {} }); } catch { /* 既定 */ } return ng.personFull(civ, g, rng, era); };

@@ -29,7 +29,7 @@ export function sourceHash() {
   return h.digest("hex");
 }
 
-const common = { bundle: true, format: "iife", target: "es2020", logLevel: "silent" };
+const common = { bundle: true, format: "iife", target: "es2020", logLevel: "silent", minify: true, legalComments: "none" }; // v7.3.0: 配布物は最小化（軽量化）。名前は消さない設定なので、window.__v6 などの入口はそのまま
 
 /** 3 本をビルドして { ファイル名: 内容 } を返す（write=true のときだけ書き出す） */
 export async function buildAll({ write = true } = {}) {

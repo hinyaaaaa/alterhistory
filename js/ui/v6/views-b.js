@@ -1,5 +1,4 @@
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
-import { paceOf, PACE_MODES } from "../../core/wcde/pace.js";
 import { h, lb, stat, btn, holdBtn, table, pct, n0, r2, colorOf, polityJa, vlist, sv } from "./common.js";
 import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
 import { lineageTree, nestedLineage, miniLineage } from "./trees.js";
@@ -339,7 +338,7 @@ export function pCreator() {
   );
   return box;
 }
-/** 創造主の災厄（世界全体だけ）。人口の損失と、復活までの年数を決める。100% なら旧世界が滅び、先史時代から世界が再び始まる。長押しで実行 */
+/** 創造主の災厄（世界全体だけ）。人口の損失と、復活までの年数を決める。100% でも世界は作り直さない（人口は 1〜2% 残り、国は崩れ、技術は忘れられ、そこから国が再び興る）。長押しで実行 */
 export function catastropheBox() {
   const c = civ(),
     nm = h("input", { id: "cat-name", placeholder: "災厄の名前（任意）", style: "width:100%" }),
@@ -351,7 +350,7 @@ export function catastropheBox() {
     sync = (from) => {
       const v = Math.max(1, Math.min(100, Number(from.value) || 1));
       mor.value = sl.value = v;
-      warn.textContent = v >= 100 ? "旧世界は完全に滅び、先史時代から世界が始まり直します" : "";
+      warn.textContent = v >= 100 ? "人口は 1〜2% まで減り、すべての国が順に崩壊し、多くの技術が忘れられます。歴史と遺跡は残り、生き残りから技術がぽつぽつと戻り、新しい国が生まれます" : "";
     };
   mor.addEventListener("input", () => sync(mor));
   sl.addEventListener("input", () => sync(sl));
@@ -470,13 +469,10 @@ export function pSettings() {
       }),
     );
   });
-  const paceNow = paceOf(c).mode;
-  const paceBox = h("div", { class: "rowb", id: "pace-box" }, h("small", {}, "決断の出し方"), ...Object.entries(PACE_MODES).map(([k, ja]) => btn(ja, () => { act({ type: "pace.set", mode: k }); S.hooks.panel(); }, paceNow === k ? "p" : "", { id: `pace-${k}` })), h("small", {}, "静か＝重い決断だけ／標準＝軽い決断は間隔を空ける／すべて＝旧来どおり"));
   return h(
     "div",
     {},
-    ...head("SETTINGS", "世界設定・出力"),
-    paceBox,
+    ...head("SETTINGS", "世界・保存"),
     table(
       ["項目", "値"],
       [
@@ -484,8 +480,6 @@ export function pSettings() {
         ["現在", formatWorldDate(S.w)],
         ["先史の長さ", `${n0(cf.prehistory?.years ?? 0)} 年`],
         ["時間の速度", SPEEDS.find((s) => s.id === T.speed)?.label],
-        ["アプリの版", APP_VERSION_LABEL],
-        ["ビルド", APP_BUILD_ID],
         ...(errs.length ? [["整合性の検査", `${errs.length} 件の問題`]] : []),
       ],
     ),
@@ -519,7 +513,8 @@ export function pSettings() {
     ),
     msg,
     ...S.fileWarn.map((x) => h("p", { class: "warn" }, x)),
-    perfPanel(),
+    S.dev ? perfPanel() : null, // v7.3.0: 診断は開発者向け（Ctrl+Shift+D で出す）
+    S.dev ? h("p", { class: "n" }, `${APP_VERSION_LABEL}／ビルド ${APP_BUILD_ID}`) : null,
     null,
   );
 }

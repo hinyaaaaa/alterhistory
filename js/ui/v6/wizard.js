@@ -2,6 +2,9 @@
 //   首都 → 国名 → 国旗 → 政体 → 役職 → 為政者 → 軍事ドクトリン → 確認。首都を最初に決める（文化・言語が決まり、命名がそこから始まる）。
 //   各欄の右にサイコロ。振るたびに、その場所の言語から作った名前・国旗・候補が変わる。上の「すべて振る」で一括して決める。
 //   mode: "player"（担当して建国）／"creator"（創造主が国家を作る）／"rebel"（反乱で国家をつくる。首都は反乱の中心地）／"reform"（革命・クーデターが成功したときの新体制）
+import { originsFor, ORIGIN_AGE } from "../../core/wcde/identity.js";
+import { eraOf } from "../../core/wcde/era.js";
+import { pname } from "../../core/wcde/domains/naming.js";
 import { POLITY_GROUPS } from "../../core/wcde/polity30.js";
 import { h, btn, face, n0, sv } from "./common.js";
 import { S, act, creator } from "./store.js";
@@ -172,22 +175,18 @@ export function openWizard(opts) {
     );
   };
   const rollCands = () => {
-    const g = langGroup(),
-      her = D.regime ? REGIMES[D.regime].heredity : true,
-      origins = her ? ORIGINS_HEREDITARY : ORIGINS_OTHER;
-    D.cands = Array.from({ length: 5 }, () => {
+    // v7.3.0: 時代（その集団の技術）と政体に合う出自・年齢。人数は 3〜7 人で変わる（毎回 5 人ではない）
+    const g = langGroup(), her = D.regime ? REGIMES[D.regime].heredity : true;
+    let era = 0; try { era = eraOf({ techAdopted: g?.tech?.known ?? {} }); } catch { /* 既定は部族 */ }
+    const origins = originsFor(her, era, REGIMES[D.regime]?.rulerTitle ?? ""), n = 3 + Math.floor(rnd() * 5);
+    D.cands = Array.from({ length: n }, () => {
       const tr = [];
       while (tr.length < 2) {
         const k = pickOf(TRAIT_KEYS);
         if (!tr.includes(k)) tr.push(k);
       }
-      return {
-        name: nameGen?.person?.(civ, g, rnd) ?? "名もなき人",
-        look: Math.floor(rnd() * LOOKS),
-        age: 18 + Math.floor(rnd() * 36),
-        traits: tr,
-        origin: pickOf(origins),
-      };
+      const origin = pickOf(origins), ar = ORIGIN_AGE.find(([re]) => re.test(origin)) ?? [/./, 26, 56];
+      return { name: pname(nameGen, civ, g, rnd) ?? "名もなき人", look: Math.floor(rnd() * LOOKS), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin };
     });
   };
   const takeCand = (c) => {
@@ -360,10 +359,12 @@ export function openWizard(opts) {
           ),
         ),
       );
+      const SLOT_JA = f.field.c.length === 1 ? ["地の色"] : ["地の色（1 つ目）", "地の色（2 つ目）", "地の色（3 つ目）"];
       const slots = f.field.c.map((cur, idx) =>
         h(
           "div",
           { class: "wslot" },
+          h("div", { class: "wlabel" }, SLOT_JA[idx] ?? "地の色"),
           swatch(cur, (k) => {
             const c = f.field.c.slice();
             c[idx] = k;
@@ -377,6 +378,7 @@ export function openWizard(opts) {
         ? h(
             "div",
             { class: "wslot" },
+            h("div", { class: "wlabel" }, "図形の色"),
             swatch(f.charge.c, (k) => {
               D.flag = { ...f, charge: { ...f.charge, c: k } };
               paint();
@@ -522,30 +524,12 @@ export function openWizard(opts) {
       diceField(
         inp,
         () => {
-          D.leader.name = nameGen?.person?.(civ, langGroup(), rnd) ?? D.leader.name;
+          D.leader.name = pname(nameGen, civ, langGroup(), rnd) ?? D.leader.name;
           inp.value = D.leader.name;
           renderFoot();
           renderPreview();
         },
         "wz-dice-leader",
-      ),
-      h(
-        "div",
-        { class: "wfaces" },
-        ...Array.from({ length: LOOKS }, (_, k) =>
-          h(
-            "button",
-            {
-              class: "wface" + (D.leader.look === k ? " on" : ""),
-              "data-look": k,
-              onclick: () => {
-                D.leader.look = k;
-                render();
-              },
-            },
-            face(D.leader.name || "—", "new", k),
-          ),
-        ),
       ),
     );
   };
@@ -823,22 +807,6 @@ export function openWizard(opts) {
         { class: "wizrow" },
         h("h1", {}, STEP_TITLE[k] ?? ""),
         previewBox,
-        mode !== "reform"
-          ? h(
-              "button",
-              {
-                class: "b rollall",
-                id: "wz-dice-all",
-                onclick: () => {
-                  rollAll();
-                  i = steps.length - 1;
-                  render();
-                },
-              },
-              dieIcon(),
-              h("span", {}, "すべて振る"),
-            )
-          : null,
       ),
       h(
         "div",
@@ -856,6 +824,13 @@ export function openWizard(opts) {
     renderPreview();
     body.replaceChildren(body$[k]());
     renderFoot();
+    captureBg();
+  }
+  /** v7.3.0: 後ろに世界地図が透ける（首都の段で描いた地図を、ぼかして背景に使う）。ほかの全面画面と同じ「透明な板」 */
+  function captureBg() {
+    if (root.style.getPropertyValue("--wizmap")) return;
+    const grab = () => { const cv = body.querySelector("#wz-map"); if (!cv || !cv.width || root.style.getPropertyValue("--wizmap")) return; try { root.style.setProperty("--wizmap", `url(${cv.toDataURL("image/jpeg", 0.6)})`); } catch { /* 取れなければ、既定の背景のまま */ } };
+    setTimeout(grab, 350); setTimeout(grab, 1400);
   }
   root._test = { pick: (p) => map?.onPick?.(p), D }; // 試験用の入口（画面の操作と同じ経路）
   render();

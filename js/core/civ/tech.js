@@ -55,6 +55,12 @@ export const capsOfTech = (civ, t) => ovr(civ, t.key)?.caps ?? t.caps;
 export const refreshCand = (g, civ = null) => (g.tech.cand = TECHS.filter((t) => g.tech.known[t.key] == null && prereqOf(civ, t).every((p) => g.tech.known[p] != null)).map((t) => t.key));
 const learn = (g, key, mi, civ) => { g.tech.known[key] = mi; refreshCand(g, civ); delete g.tech.prog[key]; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 1; };
 const forget = (g, key, civ) => { delete g.tech.known[key]; refreshCand(g, civ); g.tech.lost[key] = true; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 0; };
+/** v7.3.0: 大災厄の生き残り。人口が減った集団は、規模の要る技術を保てずに忘れる（前提を失った技術も連鎖して）。失われた技術は、のちに約 3 倍速く再発見される */
+export function catastropheForget(civ, g) {
+  const known = g.tech.known; let again = true, n = 0;
+  while (again) { again = false; for (const k of Object.keys(known)) { const t = TECH[k]; if (!t) continue; if ((t.minPop ?? 0) > g.pop * 1.2 || !prereqOf(civ, t).every((p) => known[p] != null)) { delete known[k]; g.tech.lost[k] = true; if (BASE_KNOWLEDGE[k]) g.knowledge[BASE_KNOWLEDGE[k]] = 0; n++; again = true; } } }
+  if (n) refreshCand(g, civ); return n;
+}
 /** 成立条件（規模・定住・地理）を満たすか。前提と未知は別に見る */
 export const conditionsMet = (w, g, t) => g.pop >= t.minPop && (!t.settled || !!g.settlementId) && (!t.cond || t.cond(w, g));
 /** 伝播（接触・交易・教育・併合）で学べるか（v6.8.0）。規模と定住だけを見る。資源・地形の条件（cond）は、独立した発生にだけ課す（技術は知れば、資源のない土地にも伝わる。旧版は同じ集団の領域に粘土と銅・錫が両方ないと青銅が成り立たず、鉄・産業へ続く系統が丸ごと止まった） */

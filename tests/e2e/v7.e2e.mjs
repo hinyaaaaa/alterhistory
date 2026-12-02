@@ -15,7 +15,7 @@ for (const hub of ["world", "nations", "war", "diplo", "chron", "intervene"]) { 
 assert.equal(await page.locator('[data-hub="domestic"]').count(), 0, "創造主に内政の入口は置かない");
 /* 国々の表 → 行を押すと国のカード → 担当する */
 await page.click('[data-hub="nations"]'); await page.waitForTimeout(150); await page.click(".v-tbl tr.r >> nth=0"); await page.waitForSelector("#cc.on"); assert.ok((await page.textContent("#cc")).length > 20, "国のカード");
-await page.click("#card-detail"); await page.waitForSelector("#fs.on"); assert.ok(await page.locator('#fs [data-tab="tech"]').count() >= 1, "国の詳細に技術ツリーのタブ"); await page.click("#full-close"); await page.waitForTimeout(150);
+await page.click("#card-detail"); await page.waitForSelector("#fs.on"); assert.ok(await page.locator("#fs #go-tech").count() >= 1, "国の詳細に、技術ツリーへ移るボタン（v7.3.0: タブは廃止）"); await page.click("#full-close"); await page.waitForTimeout(150);
 await page.click("#take"); await page.waitForTimeout(300);
 /* 担当国の 6 入口 */
 assert.equal(await page.locator("#rail .v-rb").count(), 6);
@@ -27,12 +27,14 @@ await page.evaluate(() => { const i = document.querySelector("#fin-tolerance"); 
 const after = await page.evaluate(() => window.__v6.S.w.civ.states[window.__v6.S.sel].policy.tolerance); assert.ok(after !== before || before === Number(await page.getAttribute("#fin-tolerance", "max")), "滑り棒で財政が変わる");
 /* 宣戦（目的つき）→ 動員と戦略 → 講和。画面の動線で行う */
 await page.evaluate(() => { const S = window.__v6.S, me = S.w.civ.states[S.sel], o = Object.values(S.w.civ.states).find((x) => x.alive && x.id !== S.sel && !(me.relations?.[x.id] >= 20)); S.hooks.select(o.id); });
-await page.click("#card-war"); await page.waitForSelector("#declare-go"); await page.click('[data-goal="territory"]'); await page.waitForTimeout(200); assert.ok((await page.textContent("#fb")).includes("出す部隊"), "宣戦画面");
+await page.click("#card-war"); await page.waitForSelector("#declare-go"); await page.click('[data-goal="territory"]'); await page.waitForTimeout(200); assert.ok((await page.textContent("#fb")).includes("方針と規模"), "宣戦画面（v7.3.0: 出す部隊の欄は廃止）");
 await page.click("#declare-go"); await page.waitForTimeout(500);
 assert.equal(await page.evaluate(() => Object.values(window.__v6.S.w.civ.wars).filter((w) => w.status === "active").length), 1, "宣戦で戦争が始まる");
-await page.click("#war-mobilize"); await page.waitForSelector("#mob-go"); await page.click("#mob-go"); await page.waitForTimeout(300);
-await page.click("#war-peace"); await page.waitForSelector("#peace-go"); assert.ok((await page.textContent("#fb")).includes("受け入れる見込み"), "講和画面"); await page.click("#peace-go"); await page.waitForTimeout(400);
-assert.equal(await page.evaluate(() => Object.values(window.__v6.S.w.civ.wars).filter((w) => w.status === "active").length), 0, "講和で戦争が終わる");
+/* v7.3.0: 動員の画面は廃止（宣戦で、方針・規模・戦術を決める）。戦争の画面は下に操作が固定される */
+await page.waitForTimeout(300); assert.ok((await page.locator("#war-peace, #war-conf").count()) >= 1, "戦争の画面に講和の入口");
+await page.click("#war-peace"); await page.waitForSelector("#peace-go"); assert.ok((await page.textContent("#fb")).includes("領土の分割"), "講和画面（v7.3.0: 領土の分割の机）"); await page.click("#peace-go"); await page.waitForTimeout(500);
+/* v7.3.0: 白紙講和は、戦況によっては拒まれる（そのとき画面は閉じず、理由が通知に出る）。受け入れられたなら戦争は終わる */
+{ const left = await page.evaluate(() => Object.values(window.__v6.S.w.civ.wars).filter((w) => w.status === "active").length), toast = await page.textContent("#toasts").catch(() => ""); assert.ok(left === 0 || /受け入れられなかった/.test(toast), `講和で戦争が終わるか、拒まれた理由が出る（残り ${left}・${toast.slice(0, 60)}）`); }
 await page.evaluate(() => { window.__v6.S.war = null; window.__v6.S.screen = null; window.__v6.render(); });
 await page.click('[data-hub="domestic"]'); await page.waitForTimeout(200);
 /* 全面画面 */

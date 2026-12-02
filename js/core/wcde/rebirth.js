@@ -19,7 +19,17 @@ export function planRecovery(civ, id, baselines, months) {
   const mi = civ.monthIndex; for (const [gid, b] of baselines) { const g = civ.groups[gid]; if (!g || g.pop >= b * 0.98) continue; const jit = Math.round((U(civ, id, gid, "j") * 2 - 1) * JITTER_YEARS * 12); g.rec = { id, base: b, from: g.pop, at: mi, end: mi + Math.max(12, months + jit) }; }
   (civ.wcde.recov ??= []).push({ id, end: mi + months + JITTER_YEARS * 12 + 12 });
 }
+/** v7.3.0: 100% の災厄のあと、生き残った国を 1〜10 年のうちに順に崩壊させる予定を組む（一斉には消さない）。人口が少ない国ほど早い */
+export function scheduleCollapse(ctx, tag) {
+  const { civ } = ctx, mi = civ.monthIndex, Q = (civ.wcde.collapseQ ??= []); let n = 0;
+  for (const st of Object.values(civ.states).sort((a, b) => (a.id < b.id ? -1 : 1))) { if (!st.alive) continue; const small = clamp((st.pop ?? 0) / 20000); Q.push({ at: mi + 3 + Math.floor((0.3 + 0.7 * small) * U(civ, tag, st.id, "cq") * 120), id: st.id }); n++; }
+  return n;
+}
+function stepCollapseQueue(ctx) {
+  const { civ } = ctx, Q = civ.wcde.collapseQ; if (!Q?.length) return; const mi = civ.monthIndex; civ.wcde.collapseQ = Q.filter((q) => { if (q.at > mi) return true; const st = civ.states[q.id]; if (st?.alive) dissolveState(ctx, st, "大災厄のあと、国を保てずに崩壊した"); return false; });
+}
 export function stepRecovery(ctx) {
+  stepCollapseQueue(ctx);
   const { civ } = ctx, R = civ.wcde.recov; if (!R?.length) return; const mi = civ.monthIndex; civ.wcde.recov = R.filter((r) => r.end >= mi); if (!civ.wcde.recov.length) { for (const g of Object.values(civ.groups)) delete g.rec; return; }
   for (const g of Object.values(civ.groups)) { const r = g.rec; if (!r) continue; const t = clamp((mi - r.at) / Math.max(1, r.end - r.at)), s = t * t * (3 - 2 * t), target = r.from + (r.base - r.from) * s;
     if (g.pop < target) g.pop = target; g.capMult = clamp(Math.max(0.25, target / Math.max(1, r.base) + 0.04)); g.capUntil = Math.max(g.capUntil ?? 0, mi + 2); if (t >= 1) { delete g.rec; g.capMult = 1; } }

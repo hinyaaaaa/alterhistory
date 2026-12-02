@@ -32,7 +32,26 @@ export const entryOf = () => {
 
 /* ---------- 上部バー ---------- */
 const metric = (label, value, unit, d) => h("div", { class: "v-m" }, h("span", {}, label), h("b", {}, value, unit ? h("small", {}, unit) : null, d));
+/* ---------- いま対応すること（右下）。国の存亡に関わることだけ。押すとその画面へ飛ぶ ---------- */
+export function urgentOf(st) {
+  const c = civ(), out = [], mi = c.monthIndex;
+  if (!st) return out;
+  for (const wid of st.warIds ?? []) { const w = c.wars[wid]; if (!w || w.status !== "active") continue; const foe = [...w.sides.a, ...w.sides.d].filter((x) => x !== st.id)[0]; out.push({ c: "var(--dn)", t: `${stateName(foe)}との戦争`, s: w.phase === "conference" ? "講和会議が開かれている" : "戦争が続いている", go: () => { S.hub = "war"; S.war = w.id; S.hooks.render(); } }); }
+  if (st.arc && st.arc.kind !== "election") out.push({ c: "var(--dn)", t: `${{ revolution: "革命", coup: "軍の掌握", reform: "制度改革" }[st.arc.kind] ?? "政変"}の${st.arc.stage === "crisis" ? "山場" : "前兆"}`, s: "政体が揺らいでいる", go: () => { S.hub = "domestic"; S.hooks.render(); } });
+  for (const pre of Object.values(st.evPre ?? {}).sort((a, b) => a.at - b.at).slice(0, 2)) out.push({ c: "var(--wa)", t: pre.text, s: `前触れ・あと ${Math.max(1, pre.at - mi)} か月ほど`, go: () => { S.hub = "status"; S.hooks.render(); } });
+  if (st.stability < 0.25) out.push({ c: "var(--dn)", t: "国が崩れかけている", s: `安定度 ${Math.round(st.stability * 100)}`, go: () => { S.hub = "domestic"; S.hooks.render(); } });
+  if (st.treasury < 0 && (st.pop ?? 0) > 0) out.push({ c: "var(--wa)", t: "国庫が赤字", s: "放置すると軍と官僚が離れる", go: () => { S.hub = "domestic"; S.hooks.render(); } });
+  return out;
+}
+export function renderUrgent() {
+  const box = $("#urgent"); if (!box) return;
+  const st = me(), list = st ? urgentOf(st) : [];
+  if (!list.length) { box.classList.remove("on"); box.replaceChildren(); document.documentElement.style.setProperty("--urgent-h", "0px"); return; }
+  box.replaceChildren(h("div", { class: "v-uh" }, h("b", {}, "いま対応すること"), h("span", {}, list.length > 3 ? `ほか ${list.length - 3} 件` : "")), ...list.slice(0, 3).map((x) => h("button", { class: "v-ur", onclick: x.go, style: `--c:${x.c}` }, h("i", {}), h("span", {}, h("b", {}, x.t), h("small", {}, x.s)))));
+  box.classList.add("on"); document.documentElement.style.setProperty("--urgent-h", `${box.offsetHeight + 12}px`);
+}
 export function renderTop() {
+  try { renderUrgent(); } catch { /* 表示の補助。失敗しても本体を止めない */ }
   const w = S.w, c = w.civ, st = me(), T = timeOf(c), top = $("#top");
   if (!top) return;
   let left;
@@ -164,7 +183,7 @@ export function showCard(id) {
       Btn("詳細", () => openNationFull(st.id), "g", { size: "s", id: "card-detail" }),
       mine ? Btn("国の情報を編集", () => openInfoEdit(st.id), "g", { size: "s" }) : Btn("外交", () => { S.hub = "diplo"; S.hooks.render(); }, "g", { size: "s" }),
       !mine && cm && st.alive ? Btn("宣戦", () => confirmWar(cm.id, st.id, () => S.hooks.render()), "d", { size: "s", id: "card-war" }) : null,
-      !mine && st.alive ? Btn(creatorMode ? "担当する" : "担当を移す", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "", { size: "s", id: "take" }) : null,
+      !mine && st.alive && creatorMode ? Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "", { size: "s", id: "take" }) : null, // v7.3.0: 担当を移す（担当国モード）は廃止。創造主のときだけ「担当する」
       mine ? Btn("担当を解除", () => toCreator(), "g", { size: "s", id: "release" }) : null),
   );
   box.classList.add("on");
@@ -181,7 +200,7 @@ export function toggleGear() {
   const g = $("#gearmenu");
   if (g.classList.contains("on")) return g.classList.remove("on");
   g.replaceChildren(
-    ...[["settings", "世界の設定"], ["save", "保存・読み込み・書き出し"], ["shortcut", "ショートカット"], ["about", "版の情報"]].map(([k, ja]) => Row({ title: ja, onclick: () => { g.classList.remove("on"); S.hooks.gear?.(k); } })),
+    ...[["settings", "設定"], ["shortcut", "ショートカット一覧"], ["about", "バージョン情報"]].map(([k, ja]) => Row({ title: ja, onclick: () => { g.classList.remove("on"); S.hooks.gear?.(k); } })),
   );
   g.classList.add("on");
 }

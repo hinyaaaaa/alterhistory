@@ -436,6 +436,8 @@ function corpsDetail(cp, view, st) {
 }
 
 /** 左のパネル: 軍の概要と軍団の一覧。行を押すと全面タブで詳細 */
+/** 規定人数: その軍の総兵力を、各軍団の重みで分けた人数（v7.3.0。自動の編成では、現員は規定に追いつく） */
+const quota = (list, cp) => { const tot = list.reduce((a, x) => a + (x.size ?? 0), 0), w = list.reduce((a, x) => a + (x.weight ?? 1), 0) || 1; return Math.round((tot * (cp.weight ?? 1)) / w); };
 export function pMilitary() {
   const c = civ(),
     cs = controlled(),
@@ -576,7 +578,10 @@ export function pMilitary() {
             h(
               "div",
               { class: "crb" },
-              h("div", { class: "cr1" }, h("b", {}, cp.name), h("span", {}, `${n0(cp.size)} 人`)),
+              h("div", { class: "cr1" }, h("b", {}, cp.name), h("span", { class: "cr-n", title: "現員 ／ 規定（国の総兵力を、各軍団の重みで分けた人数）" }, `${n0(cp.size)} ／ ${n0(quota(fl, cp))} 人`)),
+              h("div", { class: "cr-q" }, h("i", { style: `width:${Math.min(100, Math.round((cp.size / Math.max(1, quota(fl, cp))) * 100))}%` }), h("span", { class: "cr-b" },
+                h("em", { role: "button", title: "規定を減らす（重みを下げる）", onclick: (e) => { e.stopPropagation(); act({ type: "corps.setComposition", stateId: st.id, corpsId: cp.id, mode: "auto", weight: Math.max(0.2, Math.round(((cp.weight ?? 1) - 0.25) * 100) / 100) }); S.hooks.panel(); } }, "−"),
+                h("em", { role: "button", title: "規定を増やす（重みを上げる）", onclick: (e) => { e.stopPropagation(); act({ type: "corps.setComposition", stateId: st.id, corpsId: cp.id, mode: "auto", weight: Math.min(5, Math.round(((cp.weight ?? 1) + 0.25) * 100) / 100) }); S.hooks.panel(); } }, "＋"))),
               h(
                 "div",
                 { class: "cr2" },

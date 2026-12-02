@@ -29,6 +29,8 @@ export const distKm = (w, a, b) => { const c = w.cell; const x = Math.sin(c.lat[
 export function formState(ctx, { via, groupIds, predecessor = null, player = false, cause = null, threat = null, name = null, polity = null, capitalGroupId = null }) {
   const { world, civ, ids, rng } = ctx, gs = groupIds.map((i) => civ.groups[i]).filter(Boolean);
   if (!gs.length) return null;
+  { const D = civ.wcde?.darkAge, mi0 = civ.monthIndex; if (D && !player && mi0 < D.until) { // v7.3.0: 大災厄（100%）のあとの「暗い時代」。新しい国は、ぽつぽつとしか生まれない（時間とともに生まれやすくなる）
+    const t = (mi0 - D.from) / Math.max(1, D.until - D.from), p = 0.03 + 0.55 * t * t; if ((hashSeed(civ.historySeed, "dark", gs[0].id, mi0 >> 3) % 1000) / 1000 >= p) return null; } }
   const cap = (capitalGroupId && gs.find((g) => g.id === capitalGroupId)) || gs.reduce((a, b) => (b.pop > a.pop ? b : a)), id = ids.next("state"), h = hashSeed(id);
   const pol = gatedPolity(civ, cap, polity ?? (via === "religious_polity" ? "theocracy" : via === "city_state" ? "chiefdom" : "tribal")), np = name ? null : ctx.nameGen?.stateParts?.(civ, cap, via, rng, pol) ?? null;
   const st = { id, name: name ?? np?.name ?? ctx.nameGen?.state(civ, cap, via, rng) ?? makeNameJa(rng) + VIA[via].suffix, nameBase: np?.base ?? null, nameSfx: np?.sfx ?? "", titleYear: np?.year ?? null, via, formedAt: civ.monthIndex, capitalGroupId: cap.id, nameLang: name ? null : (ctx.nameLangOf?.(cap) ?? null), /* 国名の由来の言語（建国時。首都はのちに変わるので、現在の首都の言語とは別に残す） */ alive: true, player, dissolvedAt: null, predecessor, polity: pol, stability: 0.7, pop: 0, settlements: 0, treasury: 50, army: 0,

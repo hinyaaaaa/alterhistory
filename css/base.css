@@ -1626,6 +1626,8 @@ button.b.big {
   flex-direction: column;
   padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
 }
+.wiz::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--wizmap, linear-gradient(160deg, #1b2a38, #0d1418)) center / cover; filter: blur(9px) brightness(0.5) saturate(0.9); transform: scale(1.04); }
+.wiz { isolation: isolate; }
 .wizhead {
   padding: 14px 22px 6px;
   border-bottom: 1px solid var(--line);

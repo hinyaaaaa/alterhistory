@@ -5,6 +5,7 @@ import { S, act, creator, stateName, aliveStates, controlled } from "../v6/store
 import { colorOf, polityJa, FACTION_JA, FACTION_COL } from "../v6/common.js";
 import { civ, me, legacy, relOf, REL_NAME, REL_COL, REL_TAG, CAT, chronicle } from "./panels-common.js";
 import { sample, prevOf } from "./series.js";
+import { iterRecords } from "../../core/civ/archive.js";
 import { effective } from "../../core/wcde/domains/effective.js";
 import { FINANCE } from "../../core/wcde/identity.js";
 import { regimeJa } from "../../core/wcde/regimes.js";
@@ -63,6 +64,13 @@ export function pStatus() {
     chg("安定度", Math.round(cur.stability * 100), Delta(pv ? dd("stability") * 100 : null, { digits: 0 }), pv ? `前月 ${Math.round(pv.stability * 100)}` : "", ser("stability"), [], "#e0806f"),
     chg("国庫", n0(cur.treasury), Delta(dd("treasury"), { digits: 0 }), pv ? `前月 ${n0(pv.treasury)}` : "", ser("treasury"), [], "#9db4c0"),
   );
+  { // v7.3.0: 起きた出来事も、ここに出す（通知だけにしない）。直近 3 か月の、この国に関わる記録
+    const mi = c.monthIndex, evs = [], KINDS = new Set(["event_precursor"]);
+    for (const r of iterRecords(c, { from: mi - 3 })) { if (!r?.title || !(r.participants ?? []).some((p) => p.entityId === st.id)) continue; evs.push(r); }
+    evs.sort((x, y) => (y.date?.year ?? 0) * 12 + (y.date?.month ?? 0) - ((x.date?.year ?? 0) * 12 + (x.date?.month ?? 0))); void KINDS;
+    box.append(H3("最近の出来事", evs.length ? null : "なし"));
+    for (const r of evs.slice(0, 6)) box.append(Row({ color: r.kind === "event_precursor" ? "var(--wa)" : "var(--br)", title: r.title, small: r.date ? `${r.date.year}年${r.date.month ?? ""}月` : "" }));
+  }
   const P = st.politics;
   if (P) {
     const tot = totalSupport(P), rows = Object.entries(P.factions ?? {}).sort((x, y) => y[1].influence - x[1].influence), inf = rows.reduce((q, [, v]) => q + v.influence, 0) || 1;
@@ -86,6 +94,10 @@ export function pDomestic() {
     box.append(Slider({ label: F.ja, min: F.min, max: F.max, step: F.step, value: st.policy[key], fmt: (v) => Math.round(v * 100) + "%", id: "fin-" + key, onchange: (v) => { act({ type: "state.setFinance", stateId: st.id, key, value: v }); S.hooks.panel(); } }));
   }
   box.append(h("div", { class: "v-card", style: "display:flex;justify-content:space-between;align-items:baseline" }, h("span", { class: "v-mut" }, "月の収入（税＋交易）"), h("b", { class: "v-num", style: "font-size:22px;color:var(--ok)" }, "+" + n0(money))));
+  { // v7.3.0: 軍の状態（装備・練度・軍事能力・要塞）は、軍の画面ではなく内政に置く（国の体力の一部）
+    const e = (k) => effective(c, st, k), rows = [["装備", e("equipLevel"), "#d8b45a"], ["練度", e("readiness"), "#9fbf8a"], ["軍事能力", Math.min(1, Math.max(0, 0.5 + (st.milBonus ?? 0))), "#d0605a"], ["要塞", Math.min(1, st.defense ?? 0), "#8fb3b0"]];
+    box.append(H3("軍の状態", "技術・財政・ドクトリンで決まる"), h("div", { class: "v-card v-milst" }, ...rows.map(([k, v, col]) => h("div", { class: "v-sr" }, h("span", {}, k), Gauge(Math.max(0, Math.min(1, v)), col), h("b", {}, Math.round(v * 100))))));
+  }
   box.append(H3("技術と軍事ドクトリン"), h("div", { class: "v-acts", style: "margin-top:0" }, Btn("技術ツリー", () => openTech(st.id), "g", { size: "s", id: "open-tech" }), Btn("軍事ドクトリン", () => openDoctrine(st.id), "g", { size: "s", id: "open-doctrine" })));
   box.append(H3("役職・政策"), legacy(h("div", {}, officesBox(st, true), st.alive ? policyBox(st, true) : null)));
   return box;
