@@ -9,6 +9,12 @@ export const CIV_CHUNK = "civ.state";
 
 /** 歴史の乱数（地理の決定性とは別。historySeed を保存すれば再現できるが、既定は新しい乱数） */
 export function hashSeed(...parts) { let h = 2166136261 >>> 0; for (const p of parts) { const s = String(p); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= 0xff; h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
+/** hashSeed の途中経過。hashStep(hashStep(2166136261, a), b) === hashSeed(a, b)。共通の前半を 1 回だけ計算して使い回すための部品 */
+export const HASH_INIT = 2166136261 >>> 0;
+export function hashStep(h, p) { const s = String(p); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= 0xff; return Math.imul(h, 16777619) >>> 0; }
+const HID = new Map();
+/** 集団・国家 ID のハッシュ（文字列を毎月走査しない。hashSeed(id) と同じ値） */
+export function hid(id) { let h = HID.get(id); if (h === undefined) { h = hashSeed(id); if (HID.size > 200000) HID.clear(); HID.set(id, h); } return h; }
 export function rngOf(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /**

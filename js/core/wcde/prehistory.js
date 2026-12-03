@@ -14,7 +14,7 @@ import { POP, groupCapacity, reachable, cellCapacity, spawnGroup, territoryOf, v
 import { updateRoads } from "../civ/roads.js";
 import { makeSettlement, maxSitesFor, siteIdsOf, nameSettlement, urbanPop } from "../civ/settlements.js"; // v7.0.0: 複数拠点・序列・名前
 import { nameGen as placeNameGen } from "./domains/language.js";
-import { TECHS, TECH, refreshCand, emergenceRate, pEmerge, u01, accel } from "../civ/tech.js";
+import { TECHS, TECH, refreshCand, candAfterLearn, emergenceRate, pEmerge, u01, accel } from "../civ/tech.js";
 import { calibrateStart } from "../civ/calibration.js";
 import { initEco, stepEco, ecoMult } from "./domains/ecosystem.js";
 import { SPECIES, speciesOf } from "../civ/species.js";
@@ -82,7 +82,7 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
   const KB = { agriculture: "agriculture", pastoralism: "herding", seafaring: "seafaring" };
   let pending = [];
   const learn = (g, key, mi) => {
-    const t = TECH[key]; g.tech.known[key] = mi; delete g.tech.prog[key]; refreshCand(g); if (KB[key]) g.knowledge[KB[key]] = 1;
+    const t = TECH[key]; g.tech.known[key] = mi; delete g.tech.prog[key]; if (g.tech.cand) candAfterLearn(g, null, key); else refreshCand(g); if (KB[key]) g.knowledge[KB[key]] = 1;
     const prior = civ.techWorld[key], rec = (civ.techWorld[key] ??= { discoveries: [], first: mi, independent: 0, spread: 0, byChannel: {}, firstGroupId: g.id });
     rec.independent++; if (!prior) { stats.firstTech[key] = mi; rec.firstEventId = note("tech_discovered", `${t.name}を初めて発見`, [{ entityId: g.id, role: "discoverer" }], g).eventId; }
     pending.push({ g, key, d: 0 });
@@ -95,7 +95,7 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
       for (const oid of neighborsOf(g)) {
         const o = civ.groups[oid]; if (!o || o.tech.known[key] != null || !t.prereq.every((p) => o.tech.known[p] != null) || o.pop < t.minPop || (key === "seafaring" && ce.coastDist[o.cell] > 1)) continue;
         if (rng() >= SPREAD_P + (o.cohorts[0].cultureId === dom.cultureId ? 0.15 : 0)) continue;
-        o.tech.known[key] = mi; delete o.tech.prog[key]; refreshCand(o); if (KB[key]) o.knowledge[KB[key]] = 1; stats.transfers = (stats.transfers ?? 0) + 1; { const rec = civ.techWorld[key]; if (rec) { rec.spread++; rec.byChannel.contact = (rec.byChannel.contact ?? 0) + 1; } }
+        o.tech.known[key] = mi; delete o.tech.prog[key]; if (o.tech.cand) candAfterLearn(o, null, key); else refreshCand(o); if (KB[key]) o.knowledge[KB[key]] = 1; stats.transfers = (stats.transfers ?? 0) + 1; { const rec = civ.techWorld[key]; if (rec) { rec.spread++; rec.byChannel.contact = (rec.byChannel.contact ?? 0) + 1; } }
         if (d + 1 < SPREAD_HOPS) q.push({ g: o, key, d: d + 1 }); else pending.push({ g: o, key, d: 0 });
       }
     }

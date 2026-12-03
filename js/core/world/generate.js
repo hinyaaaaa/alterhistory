@@ -3,12 +3,15 @@
 import { generateWorld, validateWorld, worldHash } from "./worldgen.js";
 import { activePlugin, pluginStamp } from "./plugins.js";
 import { pickSite, planSettlements, planSites, siteScore } from "./sites.js";
+import { buildProvinceWorld } from "./province.js";
 
 const hide = (world, key, value) => { Object.defineProperty(world, key, { value, enumerable: false, writable: true, configurable: true }); return value; }; // 保存・複製・ハッシュに入らない付属物
 const note = (world, msg) => { (world.pluginReport ?? hide(world, "pluginReport", { notes: [], used: pluginStamp() })).notes.push(msg); };
 /** 世界に、使うプラグインの記録（pluginReport）と都市プラグイン（cityPlugin。civ 層が foundSettlement で使う）を付ける */
 const attach = (world) => { hide(world, "pluginReport", { notes: world.pluginReport?.notes ?? [], used: pluginStamp() }); hide(world, "cityPlugin", activePlugin("city") ?? null); if (!world.siteTools) hide(world, "siteTools", { pickSite, planSettlements, planSites, siteScore }); return world; };
 export function generateWorldPluggable(specInput, options = {}) {
+  // v7.4.0: 細かいセル（resolution.fineCells）で地形を作り、州（resolution.targetCells）に集約する。歴史の計算は州の世界で行い、細かい世界は world.fine に残る
+  if (specInput?.resolution?.fineCells > 0) { const fine = generateWorld({ ...specInput, resolution: { ...specInput.resolution, targetCells: specInput.resolution.fineCells, fineCells: undefined } }, options); return attach(buildProvinceWorld(fine, { provinces: specInput.resolution.targetCells })); }
   const T = activePlugin("terrain"); if (!T) return attach(generateWorld(specInput, options));
   let world = null;
   if (typeof T.generate === "function") {

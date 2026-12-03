@@ -9,7 +9,7 @@ import { makeEvent } from "./events.js";
 import { dominant } from "./cohorts.js";
 import { neighborGroups } from "./spatial.js";
 import { BIOMES, RES, LAND_WATER } from "./world-consts.js";
-import { hashSeed } from "./civ-state.js";
+import { HASH_INIT, hashStep, hid, hashSeed } from "./civ-state.js";
 import { lateBoost } from "./calibration.js";
 import { TREE, NODE, LANE, LANES, validateTree, layoutGrid, COLS } from "./techtree.js";
 import { groupStage } from "./settlements.js"; // v7.0.0
@@ -43,7 +43,9 @@ const BASE_KNOWLEDGE = { agriculture: "agriculture", pastoralism: "herding", sea
 const REDISCOVER = 3.3;               // 失われた技術は、再発見が約 3 倍速い
 const POP_REF = 600000;               // 世界人口の効果の基準（Kremer 型。上限 1.5 倍）
 const REF_GROUPS = 1300;             // 発生率の基準となる集団数（E の調整はこの規模で行った）
-const PERIOD = 3;                     // 評価は 3 か月ごと（集団ごとにずらす）
+const STALE = 6; // 近隣の索引を使い回す月数
+const PERIOD = 12;
+const P_CONTACT = 1 - Math.pow(1 - 0.09, PERIOD / 3), P_LOSS = 1 - Math.pow(1 - 0.003, PERIOD / 3); // 旧: 3 か月に 9% / 0.3%                     // v7.4.0: 評価は 12 か月ごと（集団ごとにずらす）。旧版は 3 か月ごと。確率は期間の長さに合わせて掛け直すので、世界の進み方は変わらない
 
 // ---- 創造主による技術の編集（civ.techOverrides）。通常の AI・プレイヤーの経路ではなく、創造主の命令だけが書く
 const ovr = (civ, key) => civ?.techOverrides?.[key] ?? null;
@@ -52,8 +54,21 @@ export const fxOf = (civ, t) => ovr(civ, t.key)?.fx ?? t.fx;
 export const capsOfTech = (civ, t) => ovr(civ, t.key)?.caps ?? t.caps;
 
 /** 次に学べる技術（前提がそろい、まだ知らないもの）。知識が変わったときだけ作り直す */
-export const refreshCand = (g, civ = null) => (g.tech.cand = TECHS.filter((t) => g.tech.known[t.key] == null && prereqOf(civ, t).every((p) => g.tech.known[p] != null)).map((t) => t.key));
-const learn = (g, key, mi, civ) => { g.tech.known[key] = mi; refreshCand(g, civ); delete g.tech.prog[key]; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 1; };
+// v7.4.0 軽量化: 候補は「必要人口の小さい順」に並べる（人口が足りない所で打ち切れる）。学んだときは、その技術を前提にする技術だけを調べ直す（全 500 件の走査をしない）
+const RANK = Object.fromEntries([...TECHS].sort((a, b) => (a.minPop ?? 0) - (b.minPop ?? 0) || a.col - b.col).map((t, i) => [t.key, i]));
+const DEPS = (() => { const m = {}; for (const t of TECHS) for (const p of t.prereq) (m[p] ??= []).push(t.key); return m; })();
+export const refreshCand = (g, civ = null) => (g.tech.cand = TECHS.filter((t) => g.tech.known[t.key] == null && prereqOf(civ, t).every((p) => g.tech.known[p] != null)).map((t) => t.key).sort((a, b) => RANK[a] - RANK[b]));
+const TIDX = Object.fromEntries(TECHS.map((t, i) => [t.key, i]));
+/** g がまだ知らず前提がそろっている技術のうち、from が知っていて g に伝わりうるもの（TECHS の並び順）。全 568 項目を走査しない */
+const learnableFrom = (g, from, civ) => { if (!g.tech.cand) refreshCand(g, civ); const out = []; for (const k of g.tech.cand) if (from.tech.known[k] != null && spreadable(g, TECH[k])) out.push(TECH[k]); return out.sort((a, b) => TIDX[a.key] - TIDX[b.key]); };
+export const candAfterLearn = (g, civ, key) => {
+  if (!g.tech.cand || civ?.techOverrides) return refreshCand(g, civ);
+  const known = g.tech.known, next = g.tech.cand.filter((k) => k !== key); let added = false;
+  for (const d of DEPS[key] ?? []) if (known[d] == null && !next.includes(d) && TECH[d].prereq.every((p) => known[p] != null)) { next.push(d); added = true; }
+  if (added) next.sort((a, b) => RANK[a] - RANK[b]);
+  return (g.tech.cand = next);
+};
+const learn = (g, key, mi, civ) => { g.tech.known[key] = mi; candAfterLearn(g, civ, key); delete g.tech.prog[key]; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 1; };
 const forget = (g, key, civ) => { delete g.tech.known[key]; refreshCand(g, civ); g.tech.lost[key] = true; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 0; };
 /** v7.3.0: 大災厄の生き残り。人口が減った集団は、規模の要る技術を保てずに忘れる（前提を失った技術も連鎖して）。失われた技術は、のちに約 3 倍速く再発見される */
 export function catastropheForget(civ, g) {
@@ -82,14 +97,20 @@ const stateLearn = (civ, st) => { const c = lbCache.get(st); if (c && civ.monthI
 const learnFx = (g, civ, st) => knownStats(g, civ).l + (st ? stateLearn(civ, st) * 0.5 : 0);
 const stageMult = { village: 1, town: 1.3, city: 1.8 };
 /** 独立発生率（年）。env: { accel, contact, rivals }。条件（minPop・定住・地理）を満たさなければ 0 */
-export function emergenceRate(world, civ, g, t, env) {
-  if (!conditionsMet(world, g, t)) return 0;
-  const st = g.stateId ? civ.states[g.stateId] : null, base = 1 / (t.E * (g.tech.lost[t.key] ? 1 / REDISCOVER : 1));
-  const popF = Math.min(2.5, Math.sqrt(g.pop / Math.max(60, t.minPop || 60))), known = knownStats(g, civ).n;
+/** 集団ごとに一定の係数（技術によらない部分）。評価 1 回につき 1 回だけ作り、候補すべてに使い回す */
+export function emergenceBase(civ, g, env) {
+  const st = g.stateId ? civ.states[g.stateId] : null, known = knownStats(g, civ).n;
   const knowF = 0.7 + 0.5 * Math.min(1, known / 30), contactF = 1 + 0.2 * Math.min(4, env.contact ?? 0);
   const urbanF = g.settlementId ? stageMult[groupStage(civ, g)] ?? 1 : 0.85, econF = (st ? 1.2 : 1) * (1 + (st?.econ?.techBoost ?? 0)), learnF = 1 + learnFx(g, civ, st);
   const compF = 1 + (st?.warIds?.length ? 0.12 : 0) + 0.06 * Math.min(3, env.rivals ?? 0);
-  return base * popF * knowF * contactF * urbanF * econF * learnF * compF * env.accel * (env.norm ?? 1) * lateBoostOf(civ, t); // v6.8.0: 目標の年を過ぎた技術は発生しやすい
+  return knowF * contactF * urbanF * econF * learnF * compF * env.accel * (env.norm ?? 1);
+}
+/** 技術ごとの係数（必要人口・失われた技術の再発見・目標年） */
+export const emergenceTech = (civ, g, t) => (1 / (t.E * (g.tech.lost[t.key] ? 1 / REDISCOVER : 1))) * Math.min(2.5, Math.sqrt(g.pop / Math.max(60, t.minPop || 60))) * lateBoostOf(civ, t);
+/** 独立発生率（年）。env: { accel, contact, rivals }。条件（minPop・定住・地理）を満たさなければ 0 */
+export function emergenceRate(world, civ, g, t, env) {
+  if (!conditionsMet(world, g, t)) return 0;
+  return emergenceBase(civ, g, env) * emergenceTech(civ, g, t);
 }
 /** 期間 years の間に、一度でも発生する確率 */
 export const pEmerge = (rate, years) => 1 - Math.exp(-rate * years);
@@ -108,24 +129,26 @@ export function stepTech(ctx) {
   const { world, civ, ids } = ctx, mi = civ.monthIndex, period = Math.floor(mi / PERIOD), yrs = PERIOD / 12; let worldPop = 0, nG = 0; for (const id in civ.groups) { worldPop += civ.groups[id].pop; nG++; }
   const A = accel(civ, worldPop), norm = Math.min(6, REF_GROUPS / Math.max(150, nG)); // 世界の技術の速さは、集団の数（解像度・細分化）に依らない
   for (const id in civ.groups) {
-    const g = civ.groups[id]; if ((hashSeed(id) + mi) % PERIOD !== 0) continue; const k = g.tech.known, d = dominant(g), st = g.stateId ? civ.states[g.stateId] : null;
+    const g = civ.groups[id]; if ((hid(id) + mi) % PERIOD !== 0) continue; const k = g.tech.known, d = dominant(g), st = g.stateId ? civ.states[g.stateId] : null;
     if (!g.tech.cand) refreshCand(g, civ);
-    const ns = [...neighborGroups(ctx, g)], env = { accel: A, norm, contact: (() => { const mine = knownStats(g, civ).n; let c = 0; for (const o of ns) { const og = civ.groups[o]; if (og?.tech.known && knownStats(og, civ).n >= mine) c++; } return c; })(), rivals: st ? new Set(ns.map((o) => civ.groups[o]?.stateId).filter((s) => s && s !== st.id)).size : 0 };
+    const ns = [...neighborGroups(ctx, g, STALE)], env = { accel: A, norm, contact: (() => { const mine = knownStats(g, civ).n; let c = 0; for (const o of ns) { const og = civ.groups[o]; if (og?.tech.known && knownStats(og, civ).n >= mine) c++; } return c; })(), rivals: st ? new Set(ns.map((o) => civ.groups[o]?.stateId).filter((s) => s && s !== st.id)).size : 0 };
     // 1) 独立した発生
+    const eb = g.tech.cand.length ? emergenceBase(civ, g, env) : 0, pre = hashStep(hashStep(hashStep(hashStep(HASH_INIT, civ.historySeed), "tech"), period), id);
     for (const key of [...g.tech.cand]) {
-      const t = TECH[key], rate = emergenceRate(world, civ, g, t, env); if (rate <= 0 || u01(civ, "tech", period, id, key) >= pEmerge(rate, yrs)) continue;
+      const t = TECH[key]; if ((t.minPop ?? 0) > g.pop) break; // 候補は必要人口の昇順
+      if (!conditionsMet(world, g, t)) continue; const rate = eb * emergenceTech(civ, g, t); if (rate <= 0 || hashStep(pre, key) / 4294967296 >= pEmerge(rate, yrs)) continue;
       const r = resolve(civ, g, key, mi, "independent");
       if (r.first || r.wasLost) makeEvent(civ, ids, { kind: r.wasLost ? "tech_rediscovered" : "tech_discovered", title: `${t.name}を${r.wasLost ? "再発見" : "初めて発見"}`, participants: [{ entityId: g.id, role: "discoverer" }], location: { cell: g.cell }, effects: [{ targetId: g.id, property: `tech.${t.key}`, before: null, after: mi }] });
     }
     // 2) 近隣からの伝播（接触）。同じ文化・同じ国家は伝わりやすい。件数だけ数え、個々の伝播は歴史資料にしない
-    if (ns.length && u01(civ, "contact", period, id) < 0.09) {
+    if (ns.length && u01(civ, "contact", period, id) < P_CONTACT) {
       const o = civ.groups[ns[Math.floor(u01(civ, "contactpick", period, id) * ns.length)]];
-      if (o) { const cand = TECHS.filter((t) => o.tech.known[t.key] != null && k[t.key] == null && prereqOf(civ, t).every((p) => k[p] != null) && spreadable(g, t)); if (cand.length) { const t = cand[Math.floor(u01(civ, "contacttech", period, id) * cand.length)], same = (dominant(o).cultureId === d.cultureId ? 0.15 : 0) + (o.stateId && o.stateId === g.stateId ? 0.2 : 0); if (u01(civ, "contactacc", period, id) < 0.25 + same) resolve(civ, g, t.key, mi, "contact"); } }
+      if (o) { const cand = learnableFrom(g, o, civ); if (cand.length) { const t = cand[Math.floor(u01(civ, "contacttech", period, id) * cand.length)], same = (dominant(o).cultureId === d.cultureId ? 0.15 : 0) + (o.stateId && o.stateId === g.stateId ? 0.2 : 0); if (u01(civ, "contactacc", period, id) < 0.25 + same) resolve(civ, g, t.key, mi, "contact"); } }
     }
     // 3) 教育制度（国家が記録・文字・印刷・公教育を制度化していると、首都の集団の知識が国内へ広がる）。年に 1 回
-    if (st && mi % 12 === (hashSeed(id) % 12) && st.capitalGroupId !== id) { const cap = civ.groups[st.capitalGroupId], boost = learnBonus(civ, st); if (cap && boost > 0) { const cand = TECHS.filter((t) => cap.tech.known[t.key] != null && k[t.key] == null && prereqOf(civ, t).every((p) => k[p] != null) && spreadable(g, t)); if (cand.length && u01(civ, "teach", mi, id) < Math.min(0.6, boost * 2)) resolve(civ, g, cand[Math.floor(u01(civ, "teachpick", mi, id) * cand.length)].key, mi, "teaching"); } }
+    if (st && st.capitalGroupId !== id) { const cap = civ.groups[st.capitalGroupId], boost = learnBonus(civ, st); if (cap && boost > 0) { const cand = learnableFrom(g, cap, civ); if (cand.length && u01(civ, "teach", mi, id) < Math.min(0.6, boost * 2)) resolve(civ, g, cand[Math.floor(u01(civ, "teachpick", mi, id) * cand.length)].key, mi, "teaching"); } }
     // 4) 喪失（人口が必要規模の半分を割ると、まれに知識が途切れる）。上位が先に失われる
-    if (u01(civ, "loss", period, id) < 0.003) for (const t of TECHS) if (k[t.key] != null && t.minPop > 0 && g.pop < t.minPop * 0.5) {
+    if (u01(civ, "loss", period, id) < P_LOSS) for (const t of TECHS) if (k[t.key] != null && t.minPop > 0 && g.pop < t.minPop * 0.5) {
       if (TECHS.some((u) => k[u.key] != null && prereqOf(civ, u).includes(t.key) && u.col >= t.col)) continue;
       forget(g, t.key, civ); if (g.id === st?.capitalGroupId) makeEvent(civ, ids, { kind: "tech_lost", title: `${t.name}の知識が失われた`, participants: [{ entityId: g.id, role: "holder" }], location: { cell: g.cell }, effects: [{ targetId: g.id, property: `tech.${t.key}`, before: mi, after: null }] }); break;
     }
@@ -140,7 +163,7 @@ function customAdoption(civ, mi) {
   for (const sid in by) {
     const st = civ.states[sid]; if (!st?.alive) continue; const gs = by[sid]; let total = 0; const have = {}; for (const g of gs) { total += g.pop; for (const key in g.tech.known) have[key] = (have[key] ?? 0) + g.pop; }
     const keys = Object.keys(have).filter((k) => TECH[k] && TECH[k].cost > 0 && st.techAdopted[k] == null && have[k] >= total * CUSTOM_COVER).sort((a, b) => TECH[a].col - TECH[b].col);
-    for (const k of keys) { if (TECH[k].prereq.every((p) => st.techAdopted[p] != null || !TECH[p])) st.techAdopted[k] = mi; }
+    for (const k of keys) { if (TECH[k].prereq.every((p) => st.techAdopted[p] != null || !TECH[p])) st.techAdopted[k] = mi; } touchAdopted(st);
   }
 }
 /** 教育・記録の制度（国家が採用した技術の learn 効果の合計）。国内への伝播の強さ */
@@ -150,7 +173,7 @@ function tradeTransfer(ctx) {
   const { world, civ } = ctx, mi = civ.monthIndex;
   for (const tid of civ.activeTreatyIds) {
     const tr = civ.treaties[tid]; if (!tr || tr.type !== "trade") continue; const a = civ.states[tr.a], b = civ.states[tr.b]; if (!a?.alive || !b?.alive) continue;
-    for (const [from, to, tag] of [[a, b, "ab"], [b, a, "ba"]]) { const gf = civ.groups[from.capitalGroupId], gt = civ.groups[to.capitalGroupId]; if (!gf || !gt) continue; const cand = TECHS.filter((t) => gf.tech.known[t.key] != null && gt.tech.known[t.key] == null && prereqOf(civ, t).every((p) => gt.tech.known[p] != null) && spreadable(gt, t));
+    for (const [from, to, tag] of [[a, b, "ab"], [b, a, "ba"]]) { const gf = civ.groups[from.capitalGroupId], gt = civ.groups[to.capitalGroupId]; if (!gf || !gt) continue; const cand = learnableFrom(gt, gf, civ);
       if (cand.length && u01(civ, "trade", mi, tid, tag) < 0.25) resolve(civ, gt, cand[Math.floor(u01(civ, "tradepick", mi, tid, tag) * cand.length)].key, mi, "trade"); }
   }
 }
@@ -167,7 +190,24 @@ export function techCoverage(groups, key) { let tot = 0, have = 0; for (const g 
 /** 国家が採用できる技術（所属集団の人口の3割以上が知っていて、まだ採用していない。前提も採用済みか、少なくとも広く知られている） */
 /** v7.1.0: 採用に要る国内の普及。旧版は 3 割で、5627 年の世界でも多くの国が現代技術を採れなかった（採用数の中央値 45／173）。首都の集団が知っていれば、普及に関わらず採れる（中央が学びを持ち込む） */
 export const ADOPT_COVER = 0.15;
+const sumCache = new WeakMap(), adCache = new WeakMap(), AV = Symbol("adoptedVersion");
+/** 採用済み技術（st.techAdopted）を書き換えたら呼ぶ。派生データ（効果の和・採用可能な一覧・caps）の使い回しを無効にする。
+ *  版は保存されない（Symbol）。techAdopted を丸ごと別の物に替えたときは、物が変わるので自動で無効になる */
+export const touchAdopted = (st) => { const o = st?.techAdopted; if (o) Object.defineProperty(o, AV, { value: (o[AV] ?? 0) + 1, writable: true, configurable: true, enumerable: false }); };
+const verKey = (civ, o) => (o[AV] ?? 0) + (civ?.techOverrides ? 0.5 : 0);
+/** 採用済みの技術の fx[field] の和（国家ごと・採用が変わらない間は使い回す。v7.4.0 軽量化） */
+export function adoptedFx(civ, st, field) {
+  const o = st.techAdopted, ver = verKey(civ, o); let c = sumCache.get(o);
+  if (!c || c.ver !== ver) { c = { ver, v: {} }; sumCache.set(o, c); }
+  let v = c.v[field]; if (v === undefined) { v = 0; for (const k in o) { const t = TECH[k]; if (t) v += fxOf(civ, t)[field] ?? 0; } c.v[field] = v; }
+  return v;
+}
 export function adoptable(ctx, state, groups) {
+  const mi = ctx.civ.monthIndex, o = state.techAdopted, ver = verKey(ctx.civ, o), c = adCache.get(o); // 普及の割合は数か月では変わらないので、12 か月使い回す
+  if (c && mi - c.mi < 12 && mi >= c.mi) return c.ver === ver ? c.list : c.list.filter((t) => o[t.key] == null); // 採用が進んでいても、一覧から採用済みを除くだけで済む
+  const list = adoptableNow(ctx, state, groups); adCache.set(o, { ver, mi, list }); return list;
+}
+function adoptableNow(ctx, state, groups) {
   let total = 0; const have = {}; for (const g of groups) { total += g.pop; for (const key in g.tech.known) have[key] = (have[key] ?? 0) + g.pop; }
   const cap = state.capitalGroupId ? groups.find((g) => g.id === state.capitalGroupId) : null;
   return TECHS.filter((t) => t.cost > 0 && state.techAdopted[t.key] == null && ((have[t.key] ?? 0) >= total * ADOPT_COVER || (cap && cap.tech.known[t.key] != null))).sort((a, b) => a.tier - b.tier || (a.key < b.key ? -1 : 1));
@@ -176,12 +216,12 @@ export function adoptable(ctx, state, groups) {
 // ---- 利用（できること）。行動のボタンの表示条件と、ドメイン側の検証が、同じ caps から導かれる
 const capCache = new WeakMap();
 /** 国家が持つ caps（採用済みの技術の解禁の和集合）。採用の数が変わらない限り使い回す（派生データ） */
-export function capsOf(civ, st) { const n = Object.keys(st.techAdopted).length, c = capCache.get(st); if (c && c.n === n && c.o === (civ?.techOverrides ? 1 : 0)) return c.set; const set = new Set(); for (const k in st.techAdopted) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } capCache.set(st, { n, o: civ?.techOverrides ? 1 : 0, set }); return set; }
+export function capsOf(civ, st) { const o = st.techAdopted, ver = verKey(civ, o), c = capCache.get(o); if (c && c.ver === ver) return c.set; const set = new Set(); for (const k in o) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } capCache.set(o, { ver, set }); return set; }
 export const stateCan = (civ, st, cap) => capsOf(civ, st).has(cap);
 /** 集団が知っている技術から見た caps（国家の成立前・国家の外の集団。例: 建国の政体の選択肢） */
 export function groupCaps(civ, g) { const set = new Set(); for (const k in g.tech.known) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } return set; }
 /** その caps を解禁する技術（理由の表示用） */
-export const techsFor = (cap) => TECHS.filter((t) => t.caps.includes(cap));
+const TF = new Map(); export const techsFor = (cap) => { let r = TF.get(cap); if (!r) { r = TECHS.filter((t) => t.caps.includes(cap)); TF.set(cap, r); } return r; }; // TECHS は不変なので使い回す
 /** 行動ごとの必要な caps。AI・プレイヤー・UI が同じ表から検証する */
 export const ACTION_CAP = Object.freeze({ found_city: "action:found_city", build_fortification: "action:build_fortification", impose_sanctions: "action:impose_sanctions", covert_op: "action:covert_op", nuclear_program: "action:nuclear_program" });
 export const TREATY_CAP = Object.freeze({ nonaggression: "treaty:nonaggression", alliance: "treaty:alliance", trade: "treaty:trade" });
@@ -192,7 +232,7 @@ export function gateReason(civ, st, cap) { if (!cap || stateCan(civ, st, cap)) r
 // ---- 技術の効果。採用した技術の fx の和。前提を欠く（喪失など）ときは、その割合だけ劣化する（即座には消さない）
 /** 機能の度合い（0〜1）: 前提の技術が国内でどれだけ保たれているか。通常は 1 */
 export function techFunction(civ, st, key, groups = null) { const t = TECH[key]; if (!t || !t.prereq.length) return 1; let f = 1; for (const p of prereqOf(civ, t)) { if (st.techAdopted[p] != null) continue; const cov = groups ? techCoverage(groups, p) : 0.5; f = Math.min(f, 0.35 + 0.65 * cov); } return f; }
-export function fxSum(civ, st, field, groups = null) { let s = 0; for (const k in st.techAdopted) { const t = TECH[k]; if (!t) continue; const v = fxOf(civ, t)[field]; if (v) s += v * (groups ? techFunction(civ, st, k, groups) : 1); } return s; }
+export function fxSum(civ, st, field, groups = null) { if (!groups) return adoptedFx(civ, st, field); let s = 0; for (const k in st.techAdopted) { const t = TECH[k]; if (!t) continue; const v = fxOf(civ, t)[field]; if (v) s += v * (groups ? techFunction(civ, st, k, groups) : 1); } return s; }
 export function fxSumGroup(civ, g, field) { let s = 0; for (const k in g.tech.known) { const t = TECH[k]; if (!t) continue; const v = fxOf(civ, t)[field]; if (v) s += v; } return s; }
 
 /** 創造主の編集の影響（変更前に表示する）: その技術に依存する技術・保有している集団数・採用している国家数 */

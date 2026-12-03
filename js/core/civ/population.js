@@ -1,7 +1,7 @@
 // v5 M1: 人口集団・生業・集落・移住（月次）。純粋ロジック（DOM・時刻・Math.random 非依存。乱数は ctx.rng）。
 // 方針: 月次で全セル（25万）を走査しない。集団（数十〜数千）とその領域（自セル＋隣接）だけを評価する。
 // プレイヤーの集団は自動で移住・定住・生業転換をしない。条件が整うと「提案」（civ.proposals）を出し、命令で実行する。
-import { newGroup, sortedGroupIds } from "./civ-state.js";
+import { newGroup, sortedGroupIds, hid } from "./civ-state.js";
 import { makeEvent } from "./events.js";
 import { settleChildState } from "./borders.js";
 import { densityMult } from "./techfx.js";
@@ -102,8 +102,8 @@ export const pastoralSuited = (world, c) => { const b = world.cell.biome[c]; ret
 /** 月ごとの転換の確率（NPC。プレイヤーは確率でなく、条件が整えば提案）。海辺の漁撈・遊牧は農耕へ移りにくい */
 export const SHIFT_P = Object.freeze({ forageToAgri: 0.02, forageToPastoral: 0.03, fishingToAgri: 0.003, pastoralToAgri: 0.002 });
 /** 転換先（なければ null）。乱数は rng()（プレイヤーは null のとき条件だけで判定する） */
-export function subsistenceShift(world, g, rng) {
-  const k = g.knowledge, cur = g.subsistence, roll = (p) => (g.player ? true : rng() < p);
+export function subsistenceShift(world, g, rng, dt = 1) {
+  const k = g.knowledge, cur = g.subsistence, roll = (p) => (g.player ? true : rng() < (dt === 1 ? p : 1 - Math.pow(1 - p, dt))); // dt か月分をまとめて判定
   if (cur !== "agriculture" && k.agriculture >= 1 && agriSuited(world, g.cell)) { const p = cur === "forage" ? SHIFT_P.forageToAgri : cur === "fishing" ? SHIFT_P.fishingToAgri : SHIFT_P.pastoralToAgri; if (roll(p)) return "agriculture"; }
   if (cur === "forage" && k.herding >= 1 && pastoralSuited(world, g.cell) && roll(SHIFT_P.forageToPastoral)) return "pastoral";
   return null;
@@ -139,17 +139,24 @@ export function foundSettlement(world, civ, ids, g, cause = null) {
 export function foundSatellite(ctx, g, occ) {
   const { world, civ, ids } = ctx, off = world.mesh.neighborOffsets, nb = world.mesh.neighborIds; g.lastSiteAt = civ.monthIndex;
   const seen = new Set([g.cell]), q = [g.cell], depth = new Map([[g.cell, 0]]); for (let h = 0; h < q.length; h++) { const x = q[h]; if (depth.get(x) >= 2) continue; for (let k = off[x]; k < off[x + 1]; k++) { const j = nb[k]; if (!seen.has(j)) { seen.add(j); depth.set(j, depth.get(x) + 1); q.push(j); } } }
-  const taken = new Set(Object.values(civ.settlements).map((x) => x.cell)), P = world.cityPlugin ?? null;
+  if (ctx._takenMonth !== civ.monthIndex) { ctx._taken = new Set(Object.values(civ.settlements).map((x) => x.cell)); ctx._takenMonth = civ.monthIndex; } const taken = ctx._taken, P = world.cityPlugin ?? null; // 月に 1 回だけ作る（集団ごとに全集落を走査しない）
   const base = world.siteTools?.pickSite; if (!base) return null;
   const score = typeof P?.siteScore === "function" ? (w, c, b) => { try { const v = P.siteScore(w, c, { civ, group: g, base: b }); return Number.isFinite(v) ? v : b; } catch { return b; } } : undefined;
   const c = base(world, q, taken, score); if (c < 0) return null;
   const mine = siteIdsOf(civ, g).map((id) => civ.settlements[id]), minW = mine.reduce((a, x) => Math.min(a, x.weight ?? 1), 1);
   const s = makeSettlement(civ, ids, { groupId: g.id, cell: c, pop: 0, foundedAt: civ.monthIndex, weight: Math.max(0.03, minW * 0.6), score: world.siteTools.siteScore ? world.siteTools.siteScore(world, c) : 0 });
-  g.settlementIds = [...siteIdsOf(civ, g), s.id]; if (occ) occ.set(c, occ.get(c) ?? 1);
+  g.settlementIds = [...siteIdsOf(civ, g), s.id]; taken.add(c); if (occ) occ.set(c, occ.get(c) ?? 1);
   makeEvent(civ, ids, { kind: "settlement_founded", title: "新しい集落の成立", participants: [{ entityId: g.id, role: "founder" }, { entityId: s.id, role: "settlement" }], location: { cell: c }, why: "集団が増え、周りに新しい集落を開いた", facts: { settlementId: s.id, groupId: g.id } });
   return s;
 }
 
+const POP_SLICE = 12;
+/** 評価の月ではない月の最小限の処理（移動の到着・定住の月数・集落の更新） */
+function stepLight(ctx, g, id, occ) {
+  const { world, civ, ids } = ctx, mi = civ.monthIndex;
+  g.settledMonths = g.order ? 0 : g.settledMonths + 1;
+  if (g.order?.type === "move" && mi >= g.order.arriveAt) { g.cell = g.order.to; g.cells = null; g.order = null; g.settledMonths = 0; g.settlementId = null; makeEvent(civ, ids, { kind: "group_moved", title: "集団の移動完了", participants: [{ entityId: g.id, role: "mover" }], location: { cell: g.cell } }); }
+}
 /**
  * 月次の人口更新（tick の economy_pop フェーズ）。ctx: { world, civ, ids, rng, growthMult?: (cell)=>number }
  * 返り値は無い。変更は civ（集団・集落・イベント・提案）へ直接書く。
@@ -157,25 +164,29 @@ export function foundSatellite(ctx, g, occ) {
 export function stepPopulation(ctx) {
   if (ctx.civ.monthIndex % 12 === 5) updateRoads(ctx.world, ctx.civ); // v7.0.0: 新しい集落を街道・航路へつなぐ（年 1 回）
   const { world, civ, ids, rng } = ctx, occ = occupancy(world, civ), mi = civ.monthIndex;
+  // v7.4.0 軽量化（時間の間引き）: 人口・生業・定住・分派は、集団ごとに月をずらして POP_SLICE か月に 1 回だけ評価し、その間の成長をまとめて進める（dt）。
+  //   移動の到着・集落の更新は毎月のまま。月 1 回の評価に比べ、成長はオイラー近似（月あたりの率が 0.1% 台なので誤差は小さい）。
   for (const id of sortedGroupIds(civ)) {
     const g = civ.groups[id]; if (!g) continue;
+    if ((hid(id) + mi) % POP_SLICE !== 0) { stepLight(ctx, g, id, occ); continue; }
+    const dt = POP_SLICE;
     const K = Math.max(1, groupCapacity(world, g, occ) * (g.capUntil > mi ? g.capMult : 1) * (ctx.ecoMult ? ctx.ecoMult(g) : 1) * (civ.popTrim ?? 1)), pressure = g.pop / K, gm = (ctx.growthMult ? ctx.growthMult(g.cell) : 1) * (ctx.stateMult ? ctx.stateMult(g) : 1) * speciesOf(g.speciesId, civ).growth * (civ.options.growthScale ?? 1) * (civ.popPush ?? 1);
     // 1) 人口（ロジスティック。収容力を超えると減る）。乱数は ±20%
-    const noise = 0.8 + 0.4 * rng(); g.pop = Math.max(0, g.pop + g.pop * POP.growthPerMonth * (1 - pressure) * noise * gm - (pressure > 1 ? g.pop * POP.overshootDeath * (pressure - 1) : 0)); // 収容力を超えた分は、飢えで早く減る
+    const noise = 0.8 + 0.4 * rng(); g.pop = Math.max(0, g.pop + dt * (g.pop * POP.growthPerMonth * (1 - pressure) * noise * gm - (pressure > 1 ? g.pop * POP.overshootDeath * (pressure - 1) : 0))); // 収容力を超えた分は、飢えで早く減る
     if (pressure > POP.famineRatio && mi - g.famineAt >= POP.famineGap) { g.famineAt = mi; if (mi - (g.famineLog ?? -9999) < 72) { /* v7.1.0: 飢えの仕組みは変えない。年表には、同じ集団につき 6 年に 1 件だけ（旧版は 5627 年の世界で 19156 件、うち 7 割が年 4500 以降） */ } else { g.famineLog = mi; makeEvent(civ, ids, { kind: "famine", title: "飢え", participants: [{ entityId: g.id, role: "sufferer" }], location: { cell: g.cell }, why: "人口が、土地の養える数を超えた", causes: asCauses(recentEventsFor(civ, [g.id], ["disaster_struck"], 36, 1), "caused_by", "strong"), effects: [{ targetId: g.id, property: "pop", before: Math.round(g.pop), after: Math.round(g.pop) }] }); } }
     if (g.pop < 5) { delete civ.groups[id]; for (const sid of siteIdsOf(civ, g)) delete civ.settlements[sid]; if (g.settlementId) delete civ.settlements[g.settlementId]; if (Array.isArray(civ.roads)) civ.roads = civ.roads.filter((r) => civ.settlements[r.a] && civ.settlements[r.b]); /* v7.0.0: 集団の全ての集落（と、つながる街道）を消す */ makeEvent(civ, ids, { kind: "group_extinct", title: "集団の消滅", participants: [{ entityId: g.id, role: "subject" }], location: { cell: g.cell }, why: "人口が5人を下回った" }); continue; }
-    g.settledMonths = g.order ? 0 : g.settledMonths + 1;
+    g.settledMonths = g.order ? 0 : g.settledMonths + 1; // 評価の間の月は stepLight が 1 ずつ足している
     // 2) 命令の進行（移動）
     if (g.order?.type === "move" && mi >= g.order.arriveAt) { g.cell = g.order.to; g.cells = null; g.order = null; g.settledMonths = 0; g.settlementId = null; makeEvent(civ, ids, { kind: "group_moved", title: "集団の移動完了", participants: [{ entityId: g.id, role: "mover" }], location: { cell: g.cell } }); }
     g.pressure = pressure; // 技術（tech.js）の条件で使う
     const c = g.cell, ce = world.cell;
     // 4) 生業の転換（v6.8.0: 土地に合うものだけが、時間をかけて転換する。農耕が広がったあとも、採集狩猟・牧畜・漁撈は土地に応じて長く残る）
     //    旧版は、知識が満ちた集団がすべて農耕へ転換し、牧畜・採集狩猟が 0 になっていた。
-    const want = subsistenceShift(world, g, rng);
+    const want = subsistenceShift(world, g, rng, dt);
     if (want) { if (g.player) addProposal(civ, ids, g, "change_subsistence", { subsistence: want }); else { const before = g.subsistence; g.subsistence = want; makeEvent(civ, ids, { kind: "subsistence_changed", title: `生業の転換（${SUBSISTENCE[before]}→${SUBSISTENCE[want]}）`, participants: [{ entityId: g.id, role: "subject" }], location: { cell: g.cell }, effects: [{ targetId: g.id, property: "subsistence", before, after: want }], why: "技術と土地の条件が、別の生業のほうが適する状態になった" }); } }
     // 5) 定住（集落の成立）
     if (!g.settlementId && g.subsistence !== "forage" && g.subsistence !== "pastoral" && g.pop >= POP.settleMinPop && g.settledMonths >= POP.settleMinMonths) { if (g.player) addProposal(civ, ids, g, "found_settlement", {}); else foundSettlement(world, civ, ids, g); }
-    if (g.settlementId && civ.settlements[g.settlementId]) { refreshSettlements(ctx, g); if (wantsNewSite(civ, g)) foundSatellite(ctx, g, occ); } // v7.0.0: 集落の人口配分・序列・名前・放棄・新設
+    if (g.settlementId && civ.settlements[g.settlementId]) { refreshSettlements(ctx, g, true); if (wantsNewSite(civ, g, true)) foundSatellite(ctx, g, occ); } // v7.0.0（年 1 回）: 集落の人口配分・序列・名前・放棄・新設
     // 6) 分派（人口圧が高いとき）。移住は海・山・気候のコストで制限される
     if (pressure > POP.budPressure && g.pop >= POP.minBudPop * 2 && mi - g.lastBudAt >= POP.budCooldown && !g.order) {
       const targets = bestTargets(world, civ, g, occ, 3);

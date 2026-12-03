@@ -42,9 +42,11 @@ await check("役職の効果は軽く（上限あり）、全部置くと維持�
   const kinds = new Set(r.offices.map((id) => officeInfo(id).debuff)); assert.ok(kinds.has(null) && kinds.size >= 3, "欠点のある役職がある");
 });
 await check("役職をすべて置くと、税収の効果は小さく、維持費（国庫）が毎期引かれる。アルゴリズム国家は効果ゼロ", () => {
-  const w = fresh(), st = own(w), ai = alive(w)[1]; const ids = REGIMES[st.regime && REGIMES[st.regime] ? st.regime : "estates_monarchy"].offices; // v7.2.0: 政体が一度も変わらない国は st.regime が空（旧版は早くから設定されていた）
+  const w = fresh(), L = alive(w), big = L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0])), st = own(w, big), ai = alive(w).find((x) => x !== st); /* 維持費の検査は、役職の数に見合う規模の国で行う（世界の状態に依らない） */ const ids = REGIMES[st.regime && REGIMES[st.regime] ? st.regime : "estates_monarchy"].offices; // v7.2.0: 政体が一度も変わらない国は st.regime が空（旧版は早くから設定されていた）
   st.offices = ids.map((id) => ({ id, holder: { name: "x", look: 0 } })); const fx = stateFx(st); assert.ok(fx.office.count === ids.length); assert.equal(stateFx(ai).tax, 0); assert.equal(stateFx(ai).stab, 0);
-  const t0 = st.treasury = 1000; for (let i = 0; i < 3; i++) w.sim.advanceMonth(); assert.ok(st.treasury < t0 + 3 * (st.pop * st.policy.tax * 0.0012 * 1.2), "維持費が引かれる");
+  // 維持費は、同じ世界・同じ国で「役職をすべて置く」場合と「置かない」場合を比べて確かめる（国庫の増え方は国の経済に依るので、固定の上限とは比べない）
+  const w2 = fresh(), L2 = alive(w2), st2 = own(w2, L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0]))); st2.offices = [];
+  st.treasury = 1000; st2.treasury = 1000; for (let i = 0; i < 3; i++) { w.sim.advanceMonth(); w2.sim.advanceMonth(); } assert.ok(st.treasury < st2.treasury, `維持費が引かれる ${st.treasury} < ${st2.treasury}`);
 });
 
 console.log("=== 国策（枠）===");
@@ -102,13 +104,15 @@ await check("編成・人事の命令: 名前・分割・統合・兵の移動�
   assert.ok(cmd("corps.merge", { from: nc.id, into: c0.id }).ok); assert.equal(corpsOf(me).length, n0); assert.equal(cmd("corps.merge", { from: c0.id, into: c0.id }).ok, false);
   assert.equal(dispatch(w, { type: "corps.rename", authority: A.ADMIN, stateId: me.id, corpsId: c0.id, name: "x" }).ok, false, "担当国の権限だけ"); assert.deepEqual(checkWcdeIntegrity(w.world, w.civ), []);
 });
-const startWar = (w, me) => { const ctx = w.sim.ctx; for (const o of alive(w)) { if (o.id === me.id) continue; const r = dispatch(w, { type: "state.act", authority: A.PLAYER, action: "declare_war", target: o.id }); if (r.ok && me.warIds.length) return { war: w.civ.wars[me.warIds[me.warIds.length - 1]], foe: o, ctx }; } return null; };
+// 敵は、道のりが近い国から選ぶ（遠すぎる敵だと、進軍が着く前に戦争が終わる。距離は世界によって違う）
+const nearestFoes = (w, me, ctx) => { const dist = (o) => { let best = Infinity; for (const g of Object.values(w.civ.groups)) if (g.stateId === o.id && g.settlementId) { const rt = routeTo(ctx, me.capitalGroupId, g.id); if (rt?.length && rt.length < best) best = rt.length; } return best; }; return alive(w).filter((o) => o.id !== me.id).map((o) => [dist(o), o]).sort((x, y) => x[0] - y[0]).map((x) => x[1]); };
+const startWar = (w, me) => { const ctx = w.sim.ctx; for (const o of nearestFoes(w, me, ctx)) { if (o.id === me.id) continue; const r = dispatch(w, { type: "state.act", authority: A.PLAYER, action: "declare_war", target: o.id }); if (r.ok && me.warIds.length) return { war: w.civ.wars[me.warIds[me.warIds.length - 1]], foe: o, ctx }; } return null; };
 await check("戦争で軍団が部隊になる（担当国だけ）。予備の軍団は出さない。命令（進軍・包囲）は行軍ルートで動き、着くと作戦が始まり、命令を替えると作戦は捨てられる", () => {
   const w = fresh(), me = own(w), c = startWar(w, me); assert.ok(c, "戦争を起こせる"); const { war, ctx } = c; const cps = corpsOf(me); const fs = Object.values(war.ops.forces).filter((f) => f.stateId === me.id && f.kind === "army"); assert.equal(fs.length, cps.filter((c) => c.service === "land").length); assert.ok(fs.every((f) => f.corpsId));
   assert.ok(Object.values(war.ops.forces).filter((f) => f.stateId !== me.id && f.kind === "army").every((f) => !f.corpsId), "相手は軍ごとに 1 つの野戦軍（主力の部隊の指揮官がつく）");
   const cmd = (type, o) => dispatch(w, { type, authority: A.PLAYER, stateId: me.id, ...o }); const c0 = cps[0]; assert.ok(cmd("corps.order", { corpsId: c0.id, kind: "reserve" }).ok); w.sim.advanceMonth(); assert.ok(!Object.values(war.ops.forces).some((f) => f.corpsId === c0.id), "予備は戦争に出ない"); assert.ok(cmd("corps.order", { corpsId: c0.id, kind: "auto" }).ok);
-  const foeGs = Object.values(w.civ.groups).filter((g) => g.stateId === c.foe.id); let best = null; for (const g of foeGs) { const rt = routeTo(ctx, c0.at, g.id); if (rt?.length && (!best || rt.length < best.rt.length)) best = { g, rt }; } assert.ok(best, "敵地への道"); assert.equal(cmd("corps.order", { corpsId: c0.id, kind: "siege" }).ok, false, "目標が要る");
-  const o = cmd("corps.order", { corpsId: c0.id, kind: "siege", targetGroupId: best.g.id, warId: war.id }); assert.ok(o.ok); assert.equal(o.result.route, best.rt.length); const at0 = c0.at; w.sim.advanceMonth(); assert.notEqual(c0.at, at0, "動く"); let guard = 0; while (c0.order.route?.length && guard++ < 40) w.sim.advanceMonth(); assert.equal(c0.at, best.g.id, "目標に着く");
+  const foeGs = Object.values(w.civ.groups).filter((g) => g.stateId === c.foe.id && g.settlementId && !g.order); /* 目標は定住した集団（移動中の集団は、着く前に動いてしまう） */ let best = null; for (const g of foeGs) { const rt = routeTo(ctx, c0.at, g.id); if (rt?.length && (!best || rt.length < best.rt.length)) best = { g, rt }; } assert.ok(best, "敵地への道"); assert.equal(cmd("corps.order", { corpsId: c0.id, kind: "siege" }).ok, false, "目標が要る");
+  const o = cmd("corps.order", { corpsId: c0.id, kind: "siege", targetGroupId: best.g.id, warId: war.id }); assert.ok(o.ok); assert.equal(o.result.route, best.rt.length); const at0 = c0.at; w.sim.advanceMonth(); assert.notEqual(c0.at, at0, "動く"); let guard = 0; while (c0.order.route?.length && guard++ < Math.max(40, best.rt.length * 3)) w.sim.advanceMonth(); /* 待つ月数は道のりに比例させる（敵地までの距離は世界によって違う） */ assert.equal(c0.at, best.g.id, "目標に着く");
   w.sim.advanceMonth(); const f0 = Object.values(war.ops.forces).find((f) => f.corpsId === c0.id), camp = f0 && war.ops.campaigns[f0.campaignId]; if (camp) { assert.equal(camp.targetGroupId, best.g.id); assert.ok(camp.kind === "siege" || camp.kind === "offensive"); const since = c0.order.since; cmd("corps.order", { corpsId: c0.id, kind: "hold" }); w.sim.advanceMonth(); assert.ok(!war.ops.campaigns[camp.id] || war.ops.campaigns[camp.id].orderSince !== since || war.ops.campaigns[camp.id].phase === "done"); }
   assert.equal(cmd("corps.order", { corpsId: c0.id, kind: "march", targetGroupId: "nowhere" }).ok, false); assert.deepEqual(checkWcdeIntegrity(w.world, w.civ), []);
 });

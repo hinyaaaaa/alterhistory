@@ -3,7 +3,7 @@
 //   ・世界の知識状態の編集（集団・国家への付与／剥奪）は、前提を欠く付与を拒み、剥奪は依存する技術の機能劣化を伴う。
 //   ・どちらも、変更前に「依存する技術・保有する集団・採用する国家」を数えて返し、確認（acknowledge）なしには実行しない。
 //   ・編集は創造主の台帳（civ.wcde.edits）へ記録する。歴史の事実（出来事）とは混ぜない。
-import { TECH, TECHS, impactOf, prereqOf, refreshCand, stateCan } from "../civ/tech.js";
+import { TECH, TECHS, impactOf, prereqOf, refreshCand, touchAdopted, stateCan } from "../civ/tech.js";
 const fail = (error, extra = {}) => ({ ok: false, error, ...extra });
 const log = (civ, e) => (civ.wcde.edits ??= []).push({ at: civ.monthIndex, authority: "creator_intervention", ...e });
 const refreshAll = (civ) => { for (const id in civ.groups) refreshCand(civ.groups[id], civ); };
@@ -37,7 +37,7 @@ export function techGrant(w, c) {
   if (mode === "grant") { for (const g of groups) if (g.tech.known[t.key] == null) { const miss = prereqOf(civ, t).filter((p) => g.tech.known[p] == null); if (miss.length) return fail(`前提の技術が足りない集団がある: ${miss.map((p) => TECH[p].name).join("・")}（前提から付与してください）`); } }
   else { const deps = TECHS.filter((u) => prereqOf(civ, u).includes(t.key) && groups.some((g) => g.tech.known[u.key] != null)); if (deps.length && !c.acknowledge) return fail(`${deps.map((u) => u.name).join("・")}を保有する集団がある。前提を剥奪すると、それらの機能が劣化します。確認してください`, { needsAck: true, impact: { dependents: deps.map((u) => u.key) } }); }
   for (const g of groups) { if (mode === "grant" && g.tech.known[t.key] == null) { g.tech.known[t.key] = mi; delete g.tech.lost[t.key]; refreshCand(g, civ); n++; } else if (mode === "revoke" && g.tech.known[t.key] != null) { delete g.tech.known[t.key]; g.tech.lost[t.key] = true; refreshCand(g, civ); n++; } }
-  if (c.stateId && mode === "revoke") { const st = civ.states[c.stateId]; if (st && st.techAdopted[t.key] != null) delete st.techAdopted[t.key]; }
+  if (c.stateId && mode === "revoke") { const st = civ.states[c.stateId]; if (st && st.techAdopted[t.key] != null) delete st.techAdopted[t.key]; touchAdopted(st); }
   if (c.stateId && mode === "grant" && c.institutionalize) { const st = civ.states[c.stateId]; if (st) st.techAdopted[t.key] ??= mi; }
   const rec = (civ.techWorld[t.key] ??= { discoveries: [], first: mi, independent: 0, spread: 0, byChannel: {} }); if (mode === "grant") { rec.spread += n; rec.byChannel.creator = (rec.byChannel.creator ?? 0) + n; }
   log(civ, { targetId: c.stateId ?? groups.map((g) => g.id).slice(0, 5).join(","), property: `tech.${t.key}`, before: mode === "grant" ? null : "known", after: mode === "grant" ? "known" : null, count: n });

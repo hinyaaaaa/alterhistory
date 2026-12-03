@@ -4,7 +4,7 @@ import { createNewWorld } from "../js/core/wcde/world.js";
 import { dispatch, AUTHORITY as A } from "../js/core/wcde/contract.js";
 import { DOMAINS } from "../js/core/wcde/domains/registry.js";
 import { computeProduction, effective, stepEconomy, ECON_PERIOD } from "../js/core/wcde/domains/economy.js";
-import { stepPolitics, regimeChange, FACTIONS, initPolitics } from "../js/core/wcde/domains/politics.js";
+import { stepPolitics, POLITICS_PERIOD, regimeChange, FACTIONS, initPolitics } from "../js/core/wcde/domains/politics.js";
 import { DOCTRINES, DOCTRINE, canAdopt, adoptDoctrine, reorganize, UNIT_KINDS, OFF_CAP, DEF_CAP, stepMilitary, nodesOf } from "../js/core/wcde/domains/military.js";
 import { CAP, LINES, TIERS, COMMON_NODES, doctrineFx, FX_KEYS } from "../js/core/wcde/domains/doctrine.js";
 import { iterRecords } from "../js/core/civ/archive.js";
@@ -57,6 +57,8 @@ await check("経済は技術の進みに効く（techBoost ≤ 30%）。食料�
 
 console.log("=== 国内政治 ===");
 await check("全ての国家に勢力（基本の 5 つ。条件で官僚・職人・氏族が加わる）・議会の有無・正統性・疲労がある。支持は 0〜1、正統性 = Σ 影響力×支持", () => {
+  // 正統性は、政治の更新（stepPolitics）が勢力の影響力×支持から求め直した時点で定義どおりになる。更新の合間に出来事が支持を動かすので、検査は更新の直後に行う（世界の状態に依らない）
+  { const mi = civ.monthIndex; civ.monthIndex = mi - (mi % POLITICS_PERIOD); ctx()._nbr = null; stepPolitics(ctx()); civ.monthIndex = mi; }
   for (const st of alive()) { const P = st.politics; assert.ok(P); let leg = 0; for (const k of Object.keys(P.factions)) { const f = P.factions[k]; assert.ok(f.support >= 0 && f.support <= 1); leg += f.influence * f.support; } assert.ok(Math.abs(leg - P.legitimacy) < 1e-9); assert.ok(P.fatigue >= 0 && P.fatigue <= 1); }
 });
 await check("政体で、誰の支持が効くかが違う（神権制は聖職者、共和制は商人・民衆、王国は貴族・軍）", () => {

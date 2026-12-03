@@ -1,7 +1,7 @@
 // v6 M3: 宗教。宗教ごとに 最高神（その文化の言語で命名）・聖地・分派の系譜を持つ。分派は、広がった宗教が地理的に離れて起こる（事実として記録）。
 //   創始者は「分かっているときだけ」持つ（先史に生まれた宗教の創始者は未知 = null）。捏造しない。
 import { hashSeed } from "../../civ/civ-state.js";
-import { createReligion } from "../../civ/culture.js";
+import { createReligion, splitFactor } from "../../civ/culture.js";
 import { makeEvent } from "../../civ/events.js";
 import { nameFor, languageOfGroup } from "./language.js";
 import { sectName } from "./naming.js";
@@ -23,7 +23,7 @@ export function stepReligion(ctx) {
   const { civ, ids, world } = ctx, mi = civ.monthIndex; if (!civ.options.wcde) return; defineReligions(ctx); if (mi % 3 !== 0) return;
   const byRel = new Map(); for (const g of Object.values(civ.groups)) { const c = domRel(g); if (c.religionId) { const a = byRel.get(c.religionId) ?? []; a.push(g); byRel.set(c.religionId, a); } }
   for (const [rid, gs] of [...byRel].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const r = civ.religions[rid]; if (!r || gs.length < 4 || mi - r.bornAt < 600) continue; if (((hashSeed(rid, mi) % 100000) / 100000) >= 0.0008 * Math.min(3, gs.length / 4)) continue;
+    const r = civ.religions[rid]; if (!r || gs.length < 4 || mi - r.bornAt < 600) continue; if (((hashSeed(rid, mi) % 100000) / 100000) >= 0.0008 * Math.min(3, gs.length / 4) * splitFactor(civ, "religion")) continue;
     // 聖地から遠い側の集団が、新しい宗派へ
     const hc = r.holyCell ?? gs[0].cell, d = (g) => Math.hypot(world.cell.lat[g.cell] - world.cell.lat[hc], world.cell.lon[g.cell] - world.cell.lon[hc]), far = gs.slice().sort((a, b) => d(b) - d(a) || (a.id < b.id ? -1 : 1)).slice(0, Math.ceil(gs.length / 3));
     const nid = createReligion(civ, ids, ctx.rng, { parent: rid, kind: r.kind }), nr = civ.religions[nid]; nr.holyCell = far[0].cell; nr.founderId = null; nr.deity = r.deity;

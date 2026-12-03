@@ -3,7 +3,7 @@
 //   領域は首都の周りの「国家のない集団」から WCDE が決める（ユーザーは決めない）。
 //   先史が終わると phase=founding で止まり、担当して始める（フローA）か、世界に任せて始める（フローB・創造主）。
 import { pname } from "./domains/naming.js";
-import { groupCaps, adoptable, TECH } from "../civ/tech.js";
+import { groupCaps, adoptable, touchAdopted, TECH } from "../civ/tech.js";
 import { evaluateFormation, formState, VIA } from "../civ/states.js";
 import { spatialOf, invalidateMonthCaches } from "../civ/spatial.js";
 import { reachable, spawnGroup, foundSettlement } from "../civ/population.js";
@@ -153,7 +153,7 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   if (spec.flag) st.flag = normalizeFlag(spec.flag);
   st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = officeJa(REGIMES[spec.regime].ruler);
   assignOffices(ctx, st, spec.offices);
-  st.techAdopted = st.techAdopted ?? {}; for (const k of techs) st.techAdopted[k] = civ.monthIndex;
+  st.techAdopted = st.techAdopted ?? {}; for (const k of techs) st.techAdopted[k] = civ.monthIndex; touchAdopted(st);
   if (spec.doctrine != null) { const pay = (nodesOf(st).find((d) => d.id === spec.doctrine)?.cost ?? 0); st.treasury += pay; const r = adoptDoctrine(ctx, st, spec.doctrine, { provenance: mode === "creator" ? "creator" : "player" }); if (!r.ok) st.treasury -= pay; }
   makeEvent(civ, ctx.ids, { kind: "state_constituted", title: `${st.name}が「${REGIMES[spec.regime].ja}」として国の形を定めた（${st.leader.title} ${st.leader.name}）`, participants: [{ entityId: st.id, role: "state" }], location: { cell: cap.cell }, facts: { stateId: st.id, regime: spec.regime, offices: spec.offices.slice(), capitalCell: cap.cell, techs }, causes: st.formedEvent ? [{ targetId: st.formedEvent, relation: "caused_by", basis: "direct" }] : [], provenance: mode === "creator" ? "creator" : "player" });
   invalidateMonthCaches(ctx); ctx._byState = null;

@@ -3,7 +3,7 @@
 // 候補 = { key, target, opt, factors（欲求ごとの評価 -1〜1）, eligible, reason }。国家の personality と戦略で重みづけして AI が選ぶ。
 import { NODE } from "./techtree.js";
 import { makeEvent } from "./events.js";
-import { TECH, adoptable, stateCan, gateReason, ACTION_CAP, TREATY_CAP, POLITY_CAP, learnByAnnexation } from "./tech.js";
+import { TECH, adoptable, touchAdopted, stateCan, gateReason, ACTION_CAP, TREATY_CAP, POLITY_CAP, learnByAnnexation } from "./tech.js";
 import { byState, neighborGroups } from "./spatial.js";
 import { foundSettlement } from "./population.js";
 import { POLITY } from "./states.js";
@@ -40,7 +40,7 @@ export const ACTIONS = [
     execute(ctx, st, c) { const ef = [], b = st.policy.tax, a = r3(clamp(b + (c.opt === "up" ? 0.05 : -0.05), 0.02, 0.4)); st.policy.tax = a; eff(ef, st, "policy.tax", b, a); return { ok: true, effects: ef, title: c.opt === "up" ? "増税" : "減税" }; } },
   { key: "adopt_tech", domain: "tech", label: "技術の採用", enabled: true,
     candidates(ctx, st, e) { const cache = (ctx.civ.adoptCache ??= {}), hit = cache[st.id]; /* v6: 保存対象（civ）に技術のキーだけを置く。ctx に置くと保存・復元で計算の時点がずれ、未来が変わる */ const keys = hit && e.mi - hit.mi < 12 ? hit.keys : (cache[st.id] = { mi: e.mi, keys: adoptable(ctx, st, e.gs).map((t) => t.key) }, cache[st.id].keys); const list = keys.map((k) => TECH[k]).filter(Boolean); return list.filter((t) => st.techAdopted[t.key] == null).slice(0, 3).map((t) => { const cost = t.tier * 15; return st.treasury >= cost ? cand("adopt_tech", { tech: 0.3 + 0.12 * t.tier + e.techLag * 0.4, prosperity: 0.15, prestige: 0.05 * t.tier }, { opt: t.key, label: `${t.name}を採用` }) : bad("adopt_tech", "財政が足りない", { opt: t.key }); }); },
-    execute(ctx, st, c) { const t = TECH[c.opt]; if (!t || st.techAdopted[t.key] != null) return { ok: false, error: "採用できない技術" }; if (!spend(st, t.tier * 15)) return { ok: false, error: "財政が足りない" }; st.techAdopted[t.key] = ctx.civ.monthIndex; return { ok: true, kind: "tech_institutionalized", silent: NODE[t.key]?.rec === false /* v7.1.0: 新しい項目（500 項目のうち主要でないもの）の採用は、年表に 1 件ずつ残さない */, why: `技術「${t.name}」の採用条件がそろい、費用（国庫 ${t.tier * 15}）を払えた`, effects: [{ targetId: st.id, property: `techAdopted.${t.key}`, before: null, after: ctx.civ.monthIndex }], title: `${t.name}を採用` }; } },
+    execute(ctx, st, c) { const t = TECH[c.opt]; if (!t || st.techAdopted[t.key] != null) return { ok: false, error: "採用できない技術" }; if (!spend(st, t.tier * 15)) return { ok: false, error: "財政が足りない" }; st.techAdopted[t.key] = ctx.civ.monthIndex; touchAdopted(st); return { ok: true, kind: "tech_institutionalized", silent: NODE[t.key]?.rec === false /* v7.1.0: 新しい項目（500 項目のうち主要でないもの）の採用は、年表に 1 件ずつ残さない */, why: `技術「${t.name}」の採用条件がそろい、費用（国庫 ${t.tier * 15}）を払えた`, effects: [{ targetId: st.id, property: `techAdopted.${t.key}`, before: null, after: ctx.civ.monthIndex }], title: `${t.name}を採用` }; } },
   { key: "change_polity", domain: "institution", label: "政体の変更", enabled: true,
     candidates(ctx, st) { const a = st.techAdopted, out = [], p = st.polity, n = st.pop;
       if (p === "tribal") out.push(n >= 2000 && stateCan(ctx.civ, st, "polity:chiefdom") ? cand("change_polity", { stability: 0.3, prestige: 0.2 }, { opt: "chiefdom" }) : bad("change_polity", n < 2000 ? "人口が足りない" : gateReason(ctx.civ, st, "polity:chiefdom"), { opt: "chiefdom" }));

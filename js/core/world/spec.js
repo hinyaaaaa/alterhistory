@@ -38,7 +38,7 @@ export function normalizeWorldSpec(input = {}) {
       radiusKm: num(i.planet?.radiusKm, d.planet.radiusKm, 500, 100000, "planet.radiusKm"),
       displayProjection: i.planet?.displayProjection ?? d.planet.displayProjection,
     },
-    resolution: { targetCells: num(i.resolution?.targetCells, d.resolution.targetCells, 500, 1000000, "resolution.targetCells", true) },
+    resolution: { targetCells: num(i.resolution?.targetCells, d.resolution.targetCells, 500, 1000000, "resolution.targetCells", true), ...(i.resolution?.fineCells > 0 ? { fineCells: num(i.resolution.fineCells, 250000, 20000, 1000000, "resolution.fineCells", true) } : {}) }, // fineCells: 地形を細かいセルで作り、targetCells 個の州に集約する（v7.4.0）。0・省略は従来どおり
     landFraction: num(i.landFraction, d.landFraction, 0.1, 0.9, "landFraction"),
     continentCountTarget: num(i.continentCountTarget, d.continentCountTarget, 1, 12, "continentCountTarget", true),
     islandMode: i.islandMode ?? d.islandMode,

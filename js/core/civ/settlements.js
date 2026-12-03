@@ -89,20 +89,20 @@ function applyRank(ctx, s) {
 }
 
 /** 集団 g の集落を月次で更新: 人口の配分・序列・名前・年ごとの重みのゆらぎ・放棄。新設は population.js 側（立地選びがあるため） */
-export function refreshSettlements(ctx, g) {
+export function refreshSettlements(ctx, g, yearly = false) { // yearly: 年 1 回の呼び出し（v7.4.0 軽量化。人口の評価が年 1 回なので、年ごとの処理もこのときに行う）
   const { civ, ids } = ctx, sites = siteIdsOf(civ, g); if (!sites.length) return;
   const list = sites.map((id) => civ.settlements[id]); const mi = civ.monthIndex;
   for (const s of list) if (s.rank == null || !Array.isArray(s.nameHistory)) upgradeSettlement(civ, s);
   // 年ごとの重みのゆらぎ（集落ごとに月をずらす）。大きい所はやや伸びやすい（集積）
   for (const s of list) {
-    if ((mi + (hashSeed(s.id) % 12)) % 12 !== 0) continue;
+    if (!yearly && (mi + (hashSeed(s.id) % 12)) % 12 !== 0) continue;
     const r = rngOf(hashSeed(civ.historySeed, "sdrift", s.id, mi))(); s.weight = Math.min(30, Math.max(0.03, s.weight * Math.exp((r - 0.5) * 0.12 + Math.max(-0.5, Math.min(0.5, s.score ?? 0)) * 0.004)));
   }
   // 人口の配分（集団の都市人口を、重みの比で分ける）
   const U = urbanPop(g); let W = 0; for (const s of list) W += s.weight; if (!(W > 0)) W = 1;
   for (const s of list) { s.pop = Math.round((U * s.weight) / W); if (!s.name) nameSettlement(ctx, s, g); applyRank(ctx, s); }
   // 放棄（中心でも首都でもない小さな集落が、長く衰えたまま）
-  if (list.length > 1 && mi % 12 === (hashSeed(g.id) % 12)) {
+  if (list.length > 1 && (yearly || mi % 12 === (hashSeed(g.id) % 12))) {
     for (const s of list) {
       if (s.id === g.settlementId || s.capitalOf) continue;
       if (s.pop < ABANDON_POP) s.lowYears = (s.lowYears ?? 0) + 1; else s.lowYears = 0;
@@ -118,9 +118,9 @@ export function abandonSettlement(ctx, g, s, why) {
 }
 
 /** 衛星の集落を新設してよい時期か（集団の人口が増えたとき。年 1 回の確認・冷却つき） */
-export function wantsNewSite(civ, g) {
+export function wantsNewSite(civ, g, yearly = false) {
   const n = siteIdsOf(civ, g).length, mi = civ.monthIndex; if (!g.settlementId || n >= maxSitesFor(g.pop)) return false;
-  if (mi % 12 !== (hashSeed(g.id, "found") % 12)) return false;
+  if (!yearly && mi % 12 !== (hashSeed(g.id, "found") % 12)) return false;
   return mi - (g.lastSiteAt ?? -9999) >= FOUND_COOLDOWN;
 }
 
