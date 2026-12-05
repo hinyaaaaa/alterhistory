@@ -154,12 +154,13 @@ export function stepTech(ctx) {
     }
   }
   if (mi % 12 === 6) tradeTransfer(ctx);
-  if (mi % 12 === 3) customAdoption(civ, mi);
+  customAdoption(civ, mi);
 }
 /** v7.1.0: 国内の 6 割以上が知っている技術は、費用なしで慣習として採用される（前提がそろっているものだけ）。分離した国が採用ゼロからやり直す／大国が分裂して世界の技術が後戻りする、を防ぐ。年に 1 回 */
 const CUSTOM_COVER = 0.6;
 function customAdoption(civ, mi) {
-  const by = {}; for (const id in civ.groups) { const g = civ.groups[id]; if (g.stateId) (by[g.stateId] ??= []).push(g); }
+  // v7.5.0: 毎月、国の 1/12（国ごとに月をずらす）だけ処理する。各国は年に 1 回のまま（旧版は 4 月に全国をまとめて処理して、1 回 20 ms の山ができた）
+  const by = {}; for (const id in civ.groups) { const g = civ.groups[id]; const sid = g.stateId; if (sid && (hashSeed(sid) + mi) % 12 === 0) (by[sid] ??= []).push(g); }
   for (const sid in by) {
     const st = civ.states[sid]; if (!st?.alive) continue; const gs = by[sid]; let total = 0; const have = {}; for (const g of gs) { total += g.pop; for (const key in g.tech.known) have[key] = (have[key] ?? 0) + g.pop; }
     const keys = Object.keys(have).filter((k) => TECH[k] && TECH[k].cost > 0 && st.techAdopted[k] == null && have[k] >= total * CUSTOM_COVER).sort((a, b) => TECH[a].col - TECH[b].col);

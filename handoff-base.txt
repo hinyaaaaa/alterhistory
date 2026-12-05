@@ -1,0 +1,1 @@
+alterhistory v7.4.0 + M1（高速化・区切り実行）。完全版 zip: alterhistory-v7.5-base-full.zip

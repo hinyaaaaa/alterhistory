@@ -1,5 +1,6 @@
 // v6 M1/M2: 世界の作成と保存。設定 → 検証 → 地理の生成 → 先史（約50万年・圧縮）→ 建国の入口（founding）。
 //   同じ設定・同じ worldSeed・同じ historySeed からは、同じ世界ができる。保存は設定と文明状態だけ（地理は設定から再生成する）。
+import { finalizeRoll, drainJob } from "../sim/month-transaction.js";
 import { generateWorld } from "../world/worldgen.js";
 import { generateWorldPluggable } from "../world/generate.js";
 import { pluginStamp, stampProblems } from "../world/plugins.js";
@@ -51,7 +52,7 @@ export const defaultGenerate = generateWorldPluggable;
 export const formatWorldDate = (w, mi = w.civ.monthIndex) => formatDate(w.civ.wcde.config.calendar, mi);
 
 /** 保存・読み込み（地理は設定から再生成。civ は JSON）。読み込んだ世界は、保存時と同じ入力列から同じ未来になる */
-export function serializeWorld(w) { return JSON.stringify({ format: "alterhistory-wcde", wcdeVersion: WCDE_VERSION, civ: w.civ }); }
+export function serializeWorld(w) { drainJob(w); finalizeRoll(w); return JSON.stringify({ format: "alterhistory-wcde", wcdeVersion: WCDE_VERSION, civ: w.civ }); }
 export function deserializeWorld(text, { generate = generateWorldPluggable } = {}) {
   registerCommands(); const d = JSON.parse(text); if (d.format !== "alterhistory-wcde") throw new Error("WCDE の保存形式ではありません");
   const world = generate(d.civ.wcde.config.spec); upgradeAllSettlements(d.civ); /* v7.0.0: 旧セーブの集落に、序列・名前の履歴・重みを補う（配置は作り直さない） */ const w = createWcde(world, d.civ); const pw = stampProblems(d.civ.wcde.plugins); if (pw.length) w.pluginWarnings = pw; return w;

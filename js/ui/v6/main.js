@@ -4,7 +4,7 @@
 //   ・パネルの開閉・切替で、地図の位置・拡大・選択・検索条件をリセットしない。
 import "./domsafe.js";
 import { createNewWorld, formatWorldDate } from "../../core/wcde/world.js";
-import { SPEEDS, timeOf, newsOf, newsFeed, isRunning } from "../../core/wcde/clock.js";
+import { SPEEDS, timeOf, newsOf, newsFeed, isRunning, startClockJob } from "../../core/wcde/clock.js";
 import { h, btn, polityJa, n0, pct, colorOf, face, sv } from "./common.js";
 import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
 import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer } from "../v7/chrome.js";
@@ -439,13 +439,33 @@ const overlayOpen = () => {
 function tick() {
   const w = S.w;
   if (!w || w.viewPast != null || !isRunning(w.civ) || overlayOpen()) return;
+  if (S.job && !S.job.done) return; // 前回の区切り実行がまだ続いている
+  if (performance.now() - (S.inputAt ?? -1e9) < INPUT_QUIET_MS) return; // 入力（クリック・キー・スクロール）の直後は進めない。操作を優先する
   const T = timeOf(w.civ),
-    mps = SPEEDS.find((s) => s.id === T.speed)?.mps ?? 0,
-    r = run({ type: "clock.run", months: Math.max(1, Math.round(mps / 4)) });
-  if (!r.ok && r.code !== "news_hold" && r.code !== "decision_hold") run({ type: "clock.setSpeed", speed: 0 });
-  if (r.ok) afterRun();
-  live();
+    mps = SPEEDS.find((s) => s.id === T.speed)?.mps ?? 0;
+  if (S.syncPlay) { /* 計測用: 旧方式（月の計算をまとめて同期で行う） */ const r = run({ type: "clock.run", months: Math.max(1, Math.round(mps / 4)) }); if (!r.ok && r.code !== "news_hold" && r.code !== "decision_hold") run({ type: "clock.setSpeed", speed: 0 }); if (r.ok) afterRun(); live(); return; }
+  const job = startClockJob(w, Math.max(1, Math.round(mps / 4))); // v7.5.0: 区切り実行。処理（ハンドラ）ごとに画面へ処理を返しながら進める（1 回の再生で画面が数十〜数百 ms 止まらない）
+  S.job = job;
+  pumpJob(w, job);
 }
+/** 区切り実行を、約 6 ms ごとに画面へ処理を返しながら進める。途中で命令・保存・入力があれば、その前に最後まで進められる（job.done になる） */
+function pumpJob(w, job) {
+  const go = () => {
+    if (S.w !== w) return; // 世界が入れ替わった（読み込み・新規）
+    if (!job.done) job.step(JOB_BUDGET_MS);
+    if (!job.done) { setTimeout(go, 0); return; }
+    if (S.job === job) S.job = null;
+    const r = job.result ?? { ok: false, error: "不明" };
+    S.notice = r.ok ? "" : (r.error ?? "失敗");
+    if (!r.ok && r.code !== "news_hold" && r.code !== "decision_hold") run({ type: "clock.setSpeed", speed: 0 });
+    if (r.ok) afterRun();
+    live();
+  };
+  go();
+}
+const JOB_BUDGET_MS = 6, INPUT_QUIET_MS = 150;
+/** 入力があったら、進行中の月を最後まで終える（クリック処理が月の途中の世界を読まないため）。入力の直後は新しい再生を始めない */
+if (typeof document !== "undefined") for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) document.addEventListener(ev, () => { S.inputAt = performance.now(); const j = S.w?._job; if (j && !j.done) j.drain(); }, { capture: true, passive: true });
 /** 進行のあと: 履歴の外部保存を進め、12 か月ごとに診断のサンプルを残す */
 function afterRun() {
   const c = S.w.civ;

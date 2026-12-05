@@ -10,7 +10,9 @@
     "test": "node tests/run-all.mjs",
     "test:e2e": "npm run build && node tests/e2e/v7.e2e.mjs",
     "docs": "node scripts/gen-v61-docs.mjs",
-    "format:ui": "prettier --write \"js/ui/v6/*.js\" \"css/*.css\""
+    "format:ui": "prettier --write \"js/ui/v6/*.js\" \"css/*.css\"",
+    "handoff:manifest": "node scripts/make-manifest.mjs",
+    "handoff:diff": "node scripts/make-diff.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.0.9",

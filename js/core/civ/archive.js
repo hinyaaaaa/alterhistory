@@ -12,7 +12,8 @@ import { parseId } from "./ids.js";
 export const ARCHIVE_VERSION = 1;
 export const LIVE_MONTHS = 36;        // 直近の作業バッファに残す期間（因果の参照・ニュース・解釈が近い過去を引くため）
 export const CHUNK_YEARS = 100;       // チャンクの期間
-const COLD_AFTER_YEARS = 120;         // これより古いチャンクは cold（JSON 文字列）にする
+const COLD_AFTER_YEARS = 120;
+const RECOMPACT_YEARS = 50;          // cold チャンクの選び直しの間隔（年）         // これより古いチャンクは cold（JSON 文字列）にする
 
 /** 出来事の種別ごとの扱い。store: 個別の資料として残すか／ty: 種類（検索・再構成用）／im: 重要度 0〜3（残りやすさ） */
 const P = (ty, im, store = true) => ({ ty, im, store });
@@ -71,7 +72,7 @@ export function inExternal(civ, id) { const e = civ.archive?.ext, n = parseId(id
 const hot = new WeakMap(); // civ.archive → { key → 解析済みの配列 }（cold チャンクを読んだ結果を少数だけ覚える）
 function chunkRecords(a, key) {
   const c = a.chunks[key]; if (!c) return []; if (c.rec) return c.rec; let h = hot.get(a); if (!h) hot.set(a, h = new Map());
-  let arr = h.get(key); if (!arr) { arr = JSON.parse(c.cold); h.set(key, arr); if (h.size > 4) h.delete(h.keys().next().value); } return arr;
+  let arr = h.get(key); if (!arr) { arr = JSON.parse(c.cold); h.set(key, arr); if (h.size > 6) h.delete(h.keys().next().value); } return arr;
 }
 /** 安全な境界（safeAdvance の各チャンクが成功したあと）で、直近のバッファを除く出来事を資料へ移し、古い資料を整理する */
 export function commitArchive(ctx) {
@@ -94,8 +95,9 @@ export function compact(civ) {
   if (storeOf(civ)) return 0; // 外部保存つき: 事実の台帳は物理的に捨てない（残存の判定は読むときの絞り込み。外部へ移るまで常駐）
   const a = archiveOf(civ), now = civ.monthIndex; let dropped = 0;
   for (const key in a.chunks) { const c = a.chunks[key], old = (now / 12 - (c.y0 + CHUNK_YEARS)) > COLD_AFTER_YEARS - CHUNK_YEARS; if (c.cold && !old) continue;
-    const recs = chunkRecords(a, key), keep = recs.filter((r) => survives(civ, r, now)), lost = recs.length - keep.length;
-    if (lost > 0 || (old && !c.cold)) { dropped += lost; c.lost += lost; c.n = keep.length; if (old && now / 12 >= c.y0 + CHUNK_YEARS) { c.cold = JSON.stringify(keep); delete c.rec; hot.get(a)?.delete(key); } else { c.rec = keep; delete c.cold; } }
+    if (c.cold && c.cAt != null && now / 12 - c.cAt < RECOMPACT_YEARS) continue; // v7.5.0: cold のチャンクを JSON.parse して残存を選び直すのは、前回から RECOMPACT_YEARS 年たったときだけ（旧版はコミットのたびに全チャンクを読み直し、10,000 年でチャンク数に比例して悪化した）。残存は単調に下がるだけで、読むときも判定するので、遅らせても結果は変わらない
+    const recs = chunkRecords(a, key), keep = recs.filter((r) => survives(civ, r, now)), lost = recs.length - keep.length; if (c.cold) c.cAt = now / 12; // 何も捨てなかったときも、選び直した時刻を覚える
+    if (lost > 0 || (old && !c.cold)) { dropped += lost; c.lost += lost; c.n = keep.length; if (old && now / 12 >= c.y0 + CHUNK_YEARS) { c.cold = JSON.stringify(keep); c.cAt = now / 12; delete c.rec; hot.get(a)?.delete(key); } else { c.rec = keep; delete c.cold; } }
   }
   if (dropped) { a.rev++; a.total -= dropped; } return dropped;
 }
@@ -111,8 +113,17 @@ const idNum = (id) => parseId(id)?.n ?? NaN; // v6.20.0: ID は「種別_連番(
 /** 資料を ID で引く（作業バッファ → 資料）。残存しなければ null。lost: 記録された（はずの）が失われたかどうか */
 export function findRecord(civ, id) {
   const live = civ.events.find((e) => e.eventId === id); if (live) return evAsRecord(civ, live);
-  const a = archiveOf(civ); for (const k in a.chunks) for (const r of chunkRecords(a, k)) if (r.eventId === id) return survives(civ, r) ? r : null;
+  const a = archiveOf(civ), n = idNum(id), ranged = Number.isFinite(n);
+  // v7.5.0: チャンクごとの ID 連番の範囲（派生データ・保存しない）で、該当しうるチャンクだけを開く。旧版は全チャンクを走査し、古いチャンクを毎回 JSON.parse していた（1 回 100〜500 ms の山）
+  for (const k in a.chunks) { if (ranged) { const rg = chunkRange(a, k); if (n < rg.min || n > rg.max) continue; } for (const r of chunkRecords(a, k)) if (r.eventId === id) return survives(civ, r) ? r : null; }
   return null;
+}
+const RANGES = new WeakMap(); // civ.archive → { key → { src, len, min, max } }
+function chunkRange(a, key) {
+  let m = RANGES.get(a); if (!m) RANGES.set(a, m = new Map()); const c = a.chunks[key], src = c.rec ?? c.cold, len = c.rec ? c.rec.length : -1; let e = m.get(key);
+  if (e && e.src === src && e.len === len) return e;
+  let min = Infinity, max = -Infinity; for (const r of chunkRecords(a, key)) { const x = idNum(r.eventId); if (Number.isFinite(x)) { if (x < min) min = x; if (x > max) max = x; } else { min = -Infinity; max = Infinity; break; } }
+  e = { src, len, min, max }; m.set(key, e); return e;
 }
 /** ID が作業バッファの範囲か（連番）。範囲外で見つからないなら、資料が（捨てられて）無い */
 export const inLiveRange = (civ, id) => !civ.events.length || idNum(id) >= idNum(civ.events[0].eventId);

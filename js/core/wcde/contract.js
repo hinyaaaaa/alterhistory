@@ -14,7 +14,7 @@
 //   歴史資料のコミット: 月ごとに積んだ結果（civ.events）を、歴史資料（civ.archive）へ移して整理するのは、安全な境界（safeAdvance の各チャンクが成功したあと）だけ。取り消し点を跨がない。
 import { createCivSim } from "../civ/civ-sim.js";
 import { wcdeExtension } from "./domains/index.js";
-import { takeCheckpoint, restoreCheckpoint, beginMonth, checkpointFull, restoreInto } from "../sim/month-transaction.js";
+import { takeCheckpoint, restoreCheckpoint, beginMonth, checkpointFull, restoreInto, finalizeRoll, drainJob } from "../sim/month-transaction.js";
 
 export const AUTHORITY = Object.freeze({ PLAYER: "player_order", CREATOR: "creator_intervention", AI: "ai_action", SIM: "simulation_transition", ADMIN: "administrative" });
 const A = AUTHORITY;
@@ -47,6 +47,8 @@ function log(civ, entry) { const L = (civ.wcde.log ??= []); L.push(entry); if (L
 
 /** 命令を実行する。{ ok, error?, result?, duplicate? }。失敗した命令は状態を変えない */
 export function dispatch(w, cmd) {
+  drainJob(w); // v7.5.0: 区切り実行の途中の月は、命令の前に終える
+  if (w._roll && cmd?.type !== "clock.run") finalizeRoll(w); // v7.5.0: 再生の「ころがる取り消し点」は、他の命令の前に確定する
   const { civ } = w, W = civ.wcde, spec = COMMANDS[cmd?.type];
   const fail = (error, code = "rejected") => { log(civ, { at: civ.monthIndex, type: cmd?.type, authority: cmd?.authority, ok: false, error, code }); return { ok: false, error, code }; };
   if (!spec) return fail(`未知の命令: ${cmd?.type}`, "unknown");
@@ -69,7 +71,7 @@ export function dispatch(w, cmd) {
 /** 時間を進める。120か月ごとに取り消し点（月次トランザクション）を取り、月の処理が例外になったら、その月の直前（安全な境界）まで戻して止める。
  *  v6.20.0: 取り消し点は差分型（休眠した記録は複製しない）。成功した区間は commit で取り消し点を捨てる */
 export function safeAdvance(w, months, { chunk = 120, onProgress = null } = {}) {
-  const { civ } = w; let done = 0;
+  const { civ } = w; let done = 0; drainJob(w); finalizeRoll(w);
   while (done < months) {
     const n = Math.min(chunk, months - done), tx = beginMonth(w);
     try { w.sim.advanceMonths(n); tx.commit(); done += n; if (onProgress) onProgress(done, months); continue; } catch (err) {

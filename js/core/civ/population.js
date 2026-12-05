@@ -162,7 +162,7 @@ function stepLight(ctx, g, id, occ) {
  * 返り値は無い。変更は civ（集団・集落・イベント・提案）へ直接書く。
  */
 export function stepPopulation(ctx) {
-  if (ctx.civ.monthIndex % 12 === 5) updateRoads(ctx.world, ctx.civ); // v7.0.0: 新しい集落を街道・航路へつなぐ（年 1 回）
+  if (ctx.civ.monthIndex % 3 === 2) updateRoads(ctx.world, ctx.civ); // v7.0.0: 新しい集落を街道・航路へつなぐ。v7.5.0: 年 1 回 → 3 か月ごと（1 回の仕事量を 1/4 にして、年に 1 度の山をなくす。街道が早くできるだけで、つなぎ方は同じ）
   const { world, civ, ids, rng } = ctx, occ = occupancy(world, civ), mi = civ.monthIndex;
   // v7.4.0 軽量化（時間の間引き）: 人口・生業・定住・分派は、集団ごとに月をずらして POP_SLICE か月に 1 回だけ評価し、その間の成長をまとめて進める（dt）。
   //   移動の到着・集落の更新は毎月のまま。月 1 回の評価に比べ、成長はオイラー近似（月あたりの率が 0.1% 台なので誤差は小さい）。

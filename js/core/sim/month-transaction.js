@@ -60,7 +60,7 @@ export const SHARED = Object.freeze(["archive"]);
 export const COLD = {
   states: (s) => s.alive === false && s.compacted === true,
   figures: (f, c) => f.diedAt != null && !c.pinnedFigures.has(f.id) && f.compacted === true,
-  wars: (w) => w.status === "ended" && w.ops == null,
+  wars: (w) => w.status === "ended" && (w.ops == null || w.ops.ended === true), // v7.5.0: 終結時に ops は軽い要約（ended: true）になる（warfare.js）。それも休眠。旧規則（ops == null）では 1 件も休眠にならなかった
   treaties: (t) => t.active === false,
 };
 const aux = (civ) => { const pinned = new Set(); for (const id in civ.states) { const s = civ.states[id]; if (s.alive) { if (s.leaderFigureId) pinned.add(s.leaderFigureId); if (s.heirFigureId) pinned.add(s.heirFigureId); } } return { pinnedFigures: pinned }; };
@@ -135,3 +135,16 @@ export const beginMonth = (w, opts) => new MonthTransaction(w, opts);
 /** 互換 API（v6.19.0 の checkpointFull / restoreInto）。取り消し点を作る・戻す。戻したあとも同じ点へ何度でも戻せる */
 export const checkpointFull = (civ) => takeCheckpoint(civ);
 export function restoreInto(w, snap) { restoreCheckpoint(w.civ, snap); w.rebuild?.(); }
+
+/** v7.5.0: 画面の再生（clock.run）が呼び出しをまたいで使う「ころがる取り消し点」。
+ *  従来は clock.run の呼び出しごとに取り消し点（約 40 ms・集団の複製）を作っており、1〜数か月ずつ進める再生では月の計算より固定費のほうが大きかった。
+ *  time.advance（safeAdvance）と同じく 120 か月ごとに 1 回だけ作る。不変条件: 取り消し点から失敗までの間に起きるのは月の tick だけ
+ *  （他の命令・保存・歴史資料の整理の前には必ず finalizeRoll で確定する）。そうでないと、失敗時に取り消し点から再現するとき他の変更が失われる */
+export const ROLL_CHUNK = 120;
+export function finalizeRoll(w) {
+  const r = w?._roll; if (!r) return false; w._roll = null;
+  try { r.tx.commit(); } finally { if (w.civ?.options?.wcde) w.sim?.commit?.(); }
+  return true;
+}
+/** v7.5.0: 区切り実行（UI の再生）が進行中なら、その月を最後まで進めて終える。命令・保存・入力の前に呼ぶ（月の途中の世界に触れないため） */
+export function drainJob(w) { const j = w?._job; if (j && !j.done) j.drain(); }

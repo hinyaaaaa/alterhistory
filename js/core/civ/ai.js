@@ -52,9 +52,11 @@ function planCampaign(ctx, st, e) {
 
 /** ai_plan: 各 NPC 国家が3か月（options.aiInterval）ごとに1回評価して、計画（ctx.plans）を作る。地図・状態は変えない */
 export function stepAIPlan(ctx) {
-  const { civ } = ctx, mi = civ.monthIndex, every = civ.options.aiInterval; ctx.plans = [];
+  const { civ } = ctx, mi = civ.monthIndex, base = civ.options.aiInterval; ctx.plans = [];
   for (const id in civ.states) {
-    const st = civ.states[id]; if (!st.alive) continue; if ((hashSeed(id) + mi) % every !== 0) continue;
+    const st = civ.states[id]; if (!st.alive) continue;
+    const every = st.warIds?.length || st.campaign || st.player ? base : base * 2; // v7.5.0: 評価の間隔は、戦時・征服計画中・担当国は aiInterval（6 か月）、平時は 2 倍（12 か月）。国数が増えても月の処理が伸びにくくする
+    if ((hashSeed(id) + mi) % every !== 0) continue;
     if (st.player) { /* v6.5.0: 担当国の技術・ドクトリンは WCDE が自動で決める（ユーザーの介入はなくした）。他の行動は担当国が自分で行う */
       const e = observe(ctx, st), all = []; for (const def of ACTIONS) if (def.enabled && AUTO_KEYS.has(def.key)) for (const c of def.candidates(ctx, st, e)) if (c.eligible) all.push({ def, c, total: totalOf(st, c, false) });
       all.sort((a, b) => b.total - a.total || (a.c.key < b.c.key ? -1 : a.c.key > b.c.key ? 1 : String(a.c.opt) < String(b.c.opt) ? -1 : 1)); const best = all.find((x) => x.total > BASELINE);

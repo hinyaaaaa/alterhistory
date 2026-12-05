@@ -5,6 +5,7 @@
 //   ・安全に直せる軽微な不備（派生データの欠落など）だけ直し、直した内容を警告と診断記録（civ.wcde.diagnostics）に残す。直せなければ理由つきで拒否し、空の世界や新しい世界へ黙って置き換えない。元の文字列は一切変更しない。
 //   ・過去の客観イベントは、復旧でも書き換えない。
 //   ・保存しないもの: 派生の索引・予測のキャッシュ（復元時に正本から再構築される）。
+import { finalizeRoll, drainJob } from "../sim/month-transaction.js";
 import { migrateTechTree } from "./migrate.js";
 import { defaultGenerate } from "./world.js";
 import { createWcde } from "./contract.js";
@@ -29,6 +30,7 @@ const fin = (x) => typeof x === "number" && Number.isFinite(x);
 
 /** 保存データを作る。{ text, bytes, meta }。civ を JSON にし、その文字列のチェックサムを添える */
 export function packSave(w, { appVersion = APP_VERSION_FOR_SAVE, name = null } = {}) {
+  drainJob(w); finalizeRoll(w); // v7.5.0: 再生中の取り消し点・未整理の出来事を確定してから書き出す
   if (hasExternal(w.civ)) throw new Error("履歴が外部保存されています。packSaveAsync / packSaveGzAsync を使ってください（外部の履歴を含めて書き出します）");
   const { civ } = w, civText = JSON.stringify(civ), meta = { name: name ?? civ.wcde.config.name ?? null, monthIndex: civ.monthIndex, date: { ...civ.date }, states: Object.values(civ.states).filter((s) => s.alive).length, events: civ.events.length, records: civ.archive?.total ?? 0, cells: w.world.mesh?.cellCount ?? null, worldSeed: civ.wcde.config.worldSeed };
   const head = JSON.stringify({ format: SAVE_FORMAT, schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta, checksum: checksum(civText), civBytes: civText.length });
@@ -127,7 +129,7 @@ export async function packSaveParts(w, { appVersion = APP_VERSION_FOR_SAVE, name
   for await (const p of civParts(w.civ)) parts.push(p); parts.push("}"); return { parts, meta, bytes: parts.reduce((n, x) => n + x.length, 0) };
 }
 /** 外部保存つきでも使える packSave。{ text, bytes, meta }（text は 1 本の文字列。巨大な履歴では packSaveGzAsync を使う） */
-export async function packSaveAsync(w, opts) { if (!hasExternal(w.civ)) return packSave(w, opts); const p = await packSaveParts(w, opts); const text = p.parts.join(""); return { text, bytes: text.length, meta: p.meta }; }
+export async function packSaveAsync(w, opts) { drainJob(w); finalizeRoll(w); if (!hasExternal(w.civ)) return packSave(w, opts); const p = await packSaveParts(w, opts); const text = p.parts.join(""); return { text, bytes: text.length, meta: p.meta }; }
 /** gzip 圧縮した Uint8Array。断片を順に圧縮器へ流す（全文字列を作らない） */
 export async function packSaveGzAsync(w, opts) {
   if (!hasExternal(w.civ) || typeof CompressionStream !== "function") { const p = await packSaveAsync(w, opts); return { bytes: await pipe(new TextEncoder().encode(p.text), new CompressionStream("gzip")), rawBytes: p.bytes, meta: p.meta }; }

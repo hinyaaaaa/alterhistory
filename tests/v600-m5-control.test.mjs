@@ -45,7 +45,7 @@ await check("担当していない国家（全て）は AI が動かす。担当
 await check("担当を外す（創造主モード）と、全国家が AI で動く。担当国家が滅びたら自動で外れる", () => {
   const w = fresh(), s = alive(w)[0]; dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: s.id }); assert.ok(dispatch(w, { type: "control.release", authority: A.ADMIN }).ok); assert.equal(alive(w).filter((x) => x.player).length, 0); const actors = new Set(); for (let i = 0; i < 6; i++) { const m0 = mk(w); adm(w, 12); for (const e of aiActs(w, m0)) { const a = actorOf(e); if (a) actors.add(a); } } /* AI の行動は大きな出来事だけが記録に残る。特定の 1 国が 6 年のうちに必ず何かを記録するとは限らないので、「全国家が AI の対象」を、担当がいないこと＋複数の国家が AI で動くことで確かめる */
   assert.ok(actors.size >= 3, "担当がいなくても、複数の国家が AI で動く"); assert.equal(alive(w).filter((x) => x.player).length, 0); assert.equal(w.civ.wcde.control.stateId, null);
-  const t = alive(w)[alive(w).length - 1]; dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: t.id }); t.alive = false; adm(w, 1); assert.equal(w.civ.wcde.control.stateId, null); assert.ok(w.civ.wcde.log.some((e) => e.type === "control.lost"));
+  const t = alive(w)[alive(w).length - 1]; dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: t.id }); t.alive = false; for (const g of Object.values(w.civ.groups)) if (g.stateId === t.id) g.stateId = null; /* v7.5.0: 滅びた国に属したままの集団は不正な状態。構造の検査は毎月 1/12 ずつ走るので、直接作らない */ adm(w, 1); assert.equal(w.civ.wcde.control.stateId, null); assert.ok(w.civ.wcde.log.some((e) => e.type === "control.lost"));
 });
 
 console.log("=== プレイヤーと AI の共通経路 ===");

@@ -38,7 +38,14 @@ export function createTicker() {
     runMonth(ctx) {
       ctx.trace = []; const pm = perf.enabled; if (pm) perf.beginMonth(); // v6.20.0: 領域（フェーズ）ごとの処理時間を測る
       // 月は時計の処理（clock フェーズ）で進む。every の判定は、その月が進んだあとの値（各処理が見る monthIndex と同じ値）で行う
-      for (const key of PHASE_KEYS) for (const h of handlers.get(key)) { ctx.phase = key; if (h.every > 1) { const mi = ctx.civ?.monthIndex ?? 0; if (((mi % h.every) + h.every) % h.every !== h.offset) continue; } if (pm) { const t0 = performance.now(); h.fn(ctx); perf.add(key, performance.now() - t0); } else h.fn(ctx); ctx.trace.push(`${key}:${h.label}`); }
+      for (const key of PHASE_KEYS) for (const h of handlers.get(key)) { ctx.phase = key; if (h.every > 1) { const mi = ctx.civ?.monthIndex ?? 0; if (((mi % h.every) + h.every) % h.every !== h.offset) continue; } if (pm) { const t0 = performance.now(); h.fn(ctx); const dt = performance.now() - t0; perf.add(key, dt); const L = globalThis.__perfLabels; if (L) { const mo = (((ctx.civ?.monthIndex ?? 0) % 12) + 12) % 12 + 1, k = key + ":" + h.label, r = (L[k] ??= new Array(13).fill(0)); r[mo] += dt; r[0]++; if (dt > 80) (globalThis.__perfSlow ??= []).push({ y: Math.floor(ctx.civ.date.year), mo, label: k, ms: +dt.toFixed(0), alive: Object.values(ctx.civ.states).filter((s) => s.alive).length, wars: ctx.civ.activeWarIds?.length ?? 0 }); } } else h.fn(ctx); ctx.trace.push(`${key}:${h.label}`); }
+      ctx.phase = null; if (pm) perf.endMonth(ctx.civ?.monthIndex ?? 0); return ctx;
+    },
+    /** v7.5.0: runMonth の区切り版。処理（ハンドラ）を 1 つ実行するごとに yield する。呼び出し側が時間を見て画面へ処理を返す。yield* で最後まで回せば runMonth と同じ（実行順・結果は同じ） */
+    *runMonthSteps(ctx) {
+      ctx.trace = []; const pm = perf.enabled; if (pm) perf.beginMonth(); // v6.20.0: 領域（フェーズ）ごとの処理時間を測る
+      // 月は時計の処理（clock フェーズ）で進む。every の判定は、その月が進んだあとの値（各処理が見る monthIndex と同じ値）で行う
+      for (const key of PHASE_KEYS) for (const h of handlers.get(key)) { ctx.phase = key; if (h.every > 1) { const mi = ctx.civ?.monthIndex ?? 0; if (((mi % h.every) + h.every) % h.every !== h.offset) continue; } if (pm) { const t0 = performance.now(); h.fn(ctx); const dt = performance.now() - t0; perf.add(key, dt); const L = globalThis.__perfLabels; if (L) { const mo = (((ctx.civ?.monthIndex ?? 0) % 12) + 12) % 12 + 1, k = key + ":" + h.label, r = (L[k] ??= new Array(13).fill(0)); r[mo] += dt; r[0]++; if (dt > 80) (globalThis.__perfSlow ??= []).push({ y: Math.floor(ctx.civ.date.year), mo, label: k, ms: +dt.toFixed(0), alive: Object.values(ctx.civ.states).filter((s) => s.alive).length, wars: ctx.civ.activeWarIds?.length ?? 0 }); } } else h.fn(ctx); ctx.trace.push(`${key}:${h.label}`); yield; }
       ctx.phase = null; if (pm) perf.endMonth(ctx.civ?.monthIndex ?? 0); return ctx;
     },
     /** 登録済みの処理の一覧（台帳との突き合わせ・診断用）。月次の実行順そのまま */
