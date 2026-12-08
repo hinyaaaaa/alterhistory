@@ -2,7 +2,7 @@
 import { setPace } from "./pace.js";
 import { AUTHORITY as A, defineCommand, safeAdvance } from "./contract.js";
 import { foundAsPlayer, foundAsCreator, delegateToWorld, refreshCandidates, foundingOptions } from "./founding.js";
-import { planUprising, startUprising, setOffices } from "./uprising.js";
+import { setOrg, planUprising, startUprising, setOffices } from "./uprising.js";
 import { takeControl, releaseControl, creatorEditState, creatorRename } from "./control.js";
 import { reorganize, adoptDoctrine, setOrbat } from "./domains/military.js";
 import { applyDisplayEdit } from "./calendar.js";
@@ -16,6 +16,7 @@ import { directWar } from "./warfare.js";
 import { resolveDecision } from "./decisions.js";
 import { setPolicy } from "./policies.js";
 import { pursueRegime } from "./transition.js";
+import { creatorForceEvent, creatorDismissLeader, creatorSetScar } from "./events.js";
 import { canonRegime } from "./regimes.js";
 import { changeName, changeRegime, changeFlag, changeLeader, setFinance } from "./identity.js";
 import { renameSettlement } from "../civ/settlements.js";
@@ -28,6 +29,7 @@ import { createCorps } from "./corps.js";
 import { pendingOf } from "./decision-state.js";
 import { planTechEdit, techEdit, techEditReset, techGrant } from "./techedit.js";
 import { registerWarCommands } from "./war-commands.js";
+import { registerPostCommands, stepMilitaryPosts } from "./posts.js";
 
 const ALL = ["prehistory", "founding", "running"];
 let registered = false;
@@ -42,6 +44,7 @@ export function registerCommands() {
   // v6.4.0: 担当国内の反乱・革命、役職の組み替え
   defineCommand("uprising.plan", { authorities: [A.PLAYER], control: true, mutates: false, apply: (w, c) => planUprising(w, c) });
   defineCommand("uprising.start", { authorities: [A.PLAYER], control: true, apply: (w, c) => startUprising(w, c) });
+  defineCommand("state.setOrg", { authorities: [A.PLAYER, A.CREATOR], control: true, apply: (w, c) => setOrg(w, c) }); // v7.5.0: 組織図
   defineCommand("state.setOffices", { authorities: [A.PLAYER, A.CREATOR], control: true, apply: (w, c) => setOffices(w, c) });
   // 担当（段階: running）。表示する国家は UI の状態で、ここでは扱わない
   defineCommand("control.take", { authorities: [A.ADMIN], apply: (w, c) => takeControl(w, c.stateId) });
@@ -92,7 +95,7 @@ export function registerCommands() {
   defineCommand("decision.resolve", { authorities: [A.PLAYER], control: true, checkpoint: true, validate: (w, c) => (typeof c.decisionId === "string" && typeof c.option === "string" ? null : { ok: false, error: "decisionId と option が必要です" }), apply: (w, c) => resolveDecision(w, { id: c.decisionId, option: c.option, extra: c.extra ?? null }) });
   // v6.12.0: 軍団（名前・兵力・指揮官を持つ部隊）の編成・人事・作戦命令。担当国家だけ。検証は corps.js（失敗したら何も変えない）
   const cs = (w, c) => { const st = w.civ.states[c.stateId]; if (!st?.alive) return null; ensureCorps(w.sim.ctx, st); return st; };
-  const corpsCmd = (type, fn) => defineCommand(type, { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = cs(w, c); if (!st) return { ok: false, error: "その国家は存在しません" }; const r = fn(w.sim.ctx, st, c); if (r?.ok === false) return { ok: false, error: r.error ?? r.reason }; w.sim.ctx._byState = null; return { ok: true, result: r }; } });
+  const corpsCmd = (type, fn) => defineCommand(type, { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = cs(w, c); if (!st) return { ok: false, error: "その国家は存在しません" }; const r = fn(w.sim.ctx, st, c); if (r?.ok === false) return { ok: false, error: r.error ?? r.reason }; w.sim.ctx._byState = null; stepMilitaryPosts(w.sim.ctx, st); return { ok: true, result: r }; } });
   corpsCmd("corps.refresh", () => ({ ok: true })); // 担当国の軍団を、まだ作っていなければ作る（画面が最初に開いたとき）
   corpsCmd("corps.rename", (ctx, st, c) => renameCorps(st, c));
   corpsCmd("corps.renameUnit", (ctx, st, c) => renameUnit(st, c));
@@ -137,10 +140,13 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
     const r = renameSettlement(w.sim.ctx, s.id, c.name, "rename"); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error };
   } });
   // v7.2.0: 担当国の政体変更は、一瞬では変わらず局面を始める（危機で方法を選ぶ）。創造主は直接変える
-  idCmd("state.rename", (ctx, st, c) => changeName(ctx, st, c.name)); idCmd("state.setRegime", (ctx, st, c) => (c.authority === A.CREATOR ? changeRegime(ctx, st, c.regime) : pursueRegime(ctx, st, canonRegime(c.regime)))); idCmd("state.setFlag", (ctx, st, c) => changeFlag(ctx, st, c.flag));
-  idCmd("state.changeLeader", (ctx, st, c) => changeLeader(ctx, st, { mode: c.mode, cand: c.cand })); idCmd("state.setFinance", (ctx, st, c) => setFinance(ctx, st, { key: c.key, value: c.value }));
+  idCmd("state.rename", (ctx, st, c) => changeName(ctx, st, c.name)); idCmd("state.setRegime", (ctx, st, c) => (c.authority === A.CREATOR ? changeRegime(ctx, st, c.regime, { creator: true }) : pursueRegime(ctx, st, canonRegime(c.regime)))); idCmd("state.setFlag", (ctx, st, c) => changeFlag(ctx, st, c.flag));
+  idCmd("state.changeLeader", (ctx, st, c) => (c.authority !== A.CREATOR && c.mode === "depose" ? { ok: false, error: "担当国は、指導者を直接は解任できない。世論・議会・軍への働きかけで、選挙や政変へ導く" } : changeLeader(ctx, st, { mode: c.mode, cand: c.cand }))); idCmd("state.setFinance", (ctx, st, c) => setFinance(ctx, st, { key: c.key, value: c.value })); /* v7.5.0: 解任の直接命令は創造主だけ */
   // 創造主の直接編集（担当の有無に依らない）
   defineCommand("creator.editState", { authorities: [A.CREATOR], apply: (w, c) => creatorEditState(w, c) });
+  defineCommand("creator.forceEvent", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorForceEvent(w.sim.ctx, c) }); // v7.5.0: 創造主の直接命令（出来事・解任・痕跡）
+  defineCommand("creator.dismissLeader", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorDismissLeader(w.sim.ctx, c) });
+  defineCommand("creator.setScar", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetScar(w.sim.ctx, c) });
   defineCommand("creator.rename", { authorities: [A.CREATOR], phases: ["founding", "running"], apply: (w, c) => creatorRename(w, c) });
   // 創造主の介入（計算値への一時的な補正。AI・プレイヤーは呼べない）
   defineCommand("creator.intervene", { authorities: [A.CREATOR], validate: (w, c) => { const p = planIntervention(w, c); return p.ok ? null : p; }, apply: (w, c) => createIntervention(w, c) });
@@ -154,4 +160,5 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   defineCommand("calendar.edit", { authorities: [A.ADMIN, A.CREATOR], phases: ALL, apply: (w, c) => { const r = applyDisplayEdit(w.civ.wcde.config.calendar, c.edit ?? {}); if (r.errors.length) return { ok: false, error: r.errors.join(" / ") }; w.civ.wcde.config.calendar = r.calendar; return { ok: true }; } });
   // ---- v7.0.0: 戦争システムの再設計（別ブロック。docs/WAR_API.md）
   registerWarCommands(defineCommand, A);
+  registerPostCommands(defineCommand, A); // v7.5.0: 席の任命・解任（post.appoint・post.dismiss）
 }

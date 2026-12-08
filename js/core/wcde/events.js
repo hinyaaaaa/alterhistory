@@ -15,11 +15,21 @@ import { igniteArc } from "./transition.js";
 import { registerDecision, raise, DECISION_HOOKS } from "./decisions.js";
 import { isLive, pendingOf } from "./decision-state.js";
 import { queueEvent } from "./succession.js";
-import { EVENTS, EVENT_BY_ID, ARCH } from "./events-data.js";
+import { EVENTS, EVENT_BY_ID, ARCH, EVENT_SCOPE } from "./events-data.js";
 import { varOf } from "./event-variety.js";
+import { castOf, decayScars, arcEligible, applyArcToken, regimeClass, isHereditary } from "./arcs.js";
+import { TRIGGERS } from "./arcs-data.js"; // v7.5.0: 因果の連鎖
 import { eraOf } from "./era.js";
 import { suggestPolicies, setPolicy, focusOf, slotCount, POLICIES } from "./policies.js";
 export { eraOf };
+/** v7.5 A: 出来事の分類。"affairs"（国家運営に関わる。既定）／"ambient"（直接関わらない: 使節の到着・日食・祭礼など）。
+ *  引数は civ.events の記録（kind と facts.eventId で判定）・種類の文字列・カタログの id のどれでもよい */
+export function eventScope(evOrKind) {
+  if (evOrKind == null) return "affairs";
+  if (typeof evOrKind === "string") return EVENT_SCOPE[evOrKind] ?? "affairs";
+  const f = evOrKind.facts; if (f?.eventId && EVENT_SCOPE[f.eventId]) return EVENT_SCOPE[f.eventId]; if (f?.scope === "ambient") return "ambient";
+  return EVENT_SCOPE[evOrKind.kind] ?? EVENT_SCOPE[evOrKind.id] ?? "affairs";
+}
 import { shapeEvent, gambleHint, PRECURSOR, UR } from "./event-shape.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -29,7 +39,7 @@ const FAC_JA = { nobility: "貴族", military: "軍", clergy: "聖職者", merch
 /** 国の「時代」0〜5。採用した技術のうち、3 つ以上そろっている最も進んだ時代（stage）で決める（木の大きさに依らない）。
  *  0 部族 / 1 古代（青銅・鉄）/ 2 古典〜中世 / 3 近世 / 4 産業 / 5 現代以降 */
 /** 重い出来事の型（これは standard でも必ず決断になる）。ほかは顧問が処理する */
-const BIG_ARCH = new Set(["succession_crisis", "coup_threat", "rebel_peasant", "rebel_noble", "war_threat", "opportunity_war", "plague", "disaster", "tragedy_royal", "crisis"]);
+const BIG_ARCH = new Set(["arc", "succession_crisis", "coup_threat", "rebel_peasant", "rebel_noble", "war_threat", "opportunity_war", "plague", "disaster", "tragedy_royal", "crisis"]);
 const ERA_AT = [0.06, 0.15, 0.3, 0.5, 0.75], scaleOf = (st) => 20 + (st.pop ?? 0) * 0.0003;
 
 /** 国の状況（条件の判定用）。1 回の判定で 1 度だけ作る */
@@ -37,15 +47,17 @@ function contextOf(ctx, st) {
   const { civ } = ctx, era = eraOf(st);
   let rival = null, friend = null, rv = -15, fv = 15; for (const id of Object.keys(st.relations ?? {}).sort()) { const o = civ.states[id]; if (!o?.alive || o.id === st.id) continue; const v = st.relations[id]; if (v < rv) { rv = v; rival = o; } if (v > fv) { fv = v; friend = o; } }
   const cap = civ.groups[st.capitalGroupId], S = scaleOf(st);
-  return { era, rival, friend, war: st.warIds.length > 0, poly: st.polity, her: !!REGIMES[regimeOf(st)]?.heredity, stab: st.stability, poor: st.treasury < S * 4, rich: st.treasury > S * 20, big: st.pop > 150000, small: st.pop < 40000, coast: !!cap && (ctx.world?.cell?.coastDist?.[cap.cell] ?? 9) <= 1, S };
+  return { mi: civ.monthIndex, era, rival, friend, war: st.warIds.length > 0, poly: st.polity, her: !!REGIMES[regimeOf(st)]?.heredity, stab: st.stability, poor: st.treasury < S * 4, rich: st.treasury > S * 20, big: st.pop > 150000, small: st.pop < 40000, coast: !!cap && (ctx.world?.cell?.coastDist?.[cap.cell] ?? 9) <= 1, S };
 }
 function eligible(ev, st, cx, chain) {
   const c = ev.cond; if (c.only && !chain) return false; if (c.e && (cx.era < c.e[0] || cx.era > c.e[1])) return false; if (c.po && !c.po.includes(cx.poly)) return false;
   if (c.her && !cx.her) return false; if (c.nher && cx.her) return false; if (c.war && !cx.war) return false; if (c.nwar && cx.war) return false; if (c.lows && cx.stab >= 0.45) return false; if (c.highs && cx.stab <= 0.65) return false;
   if (c.poor && !cx.poor) return false; if (c.rich && !cx.rich) return false; if (c.big && !cx.big) return false; if (c.small && !cx.small) return false; if (c.coast && !cx.coast) return false; if (c.rival && !cx.rival) return false; if (c.friend && !cx.friend) return false;
+  if (!chain && (c.sc || c.fl || c.nfl || c.rg) && !arcEligible(c, st, cx.mi)) return false; if (!chain && c.lows && cx.stab >= 0.45) return false; // 予約された連鎖は、痕跡の下限などを問わず起こる // v7.5.0: 痕跡・旗・体制の条件
   return true;
 }
-const fill = (t, st, cx) => String(t).replaceAll("{s}", st.name).replaceAll("{L}", st.leader?.name ?? "指導者").replaceAll("{r}", cx.rival?.name ?? "敵国").replaceAll("{f}", cx.friend?.name ?? "友好国").replaceAll("{place}", cx.v?.place ?? st.name).replaceAll("{person2}", cx.v?.person2 ?? "ある人物").replaceAll("{person}", cx.v?.person ?? "ある人物");
+const fill0 = (t, st, cx) => String(t).replaceAll("{s}", st.name).replaceAll("{L}", st.leader?.name ?? "指導者").replaceAll("{r}", cx.rival?.name ?? "敵国").replaceAll("{f}", cx.friend?.name ?? "友好国").replaceAll("{place}", cx.v?.place ?? st.name).replaceAll("{person2}", cx.v?.person2 ?? "ある人物").replaceAll("{person}", cx.v?.person ?? "ある人物");
+const fill = (t, st, cx) => { const o = fill0(t, st, cx), k = cx.cast; return k ? o.replaceAll("{party}", k.party).replaceAll("{opp}", k.opp).replaceAll("{officer}", k.officer).replaceAll("{palace}", k.palace).replaceAll("{coup}", k.coup).replaceAll("{cw}", k.cw) : o; }; // v7.5.0: 連鎖の登場人物の名前
 
 // ---- 効果
 const fxOf = (ev, i) => { const a = ARCH[ev.arch], n = ev.opts.length; const base = i >= n ? a[3] : a[Math.min(i, 2)]; return `${base}${ev.x?.[i] ? " " + ev.x[i] : ""}`.trim(); };
@@ -78,13 +90,14 @@ function applyFx(ctx, st, fx, cx) {
       else if (k === "relR" && cx.rival) { st.relations[cx.rival.id] = clamp((st.relations[cx.rival.id] ?? 0) + v, -100, 100); cx.rival.relations[st.id] = clamp((cx.rival.relations[st.id] ?? 0) + v, -100, 100); }
       else if (k === "relF" && cx.friend) { st.relations[cx.friend.id] = clamp((st.relations[cx.friend.id] ?? 0) + v, -100, 100); cx.friend.relations[st.id] = clamp((cx.friend.relations[st.id] ?? 0) + v, -100, 100); }
       else if (k === "relA") for (const id of Object.keys(st.relations ?? {})) { const o = civ.states[id]; if (o?.alive) st.relations[id] = clamp(st.relations[id] + v * 0.5, -100, 100); }
-    } else if ((m = /^ldr:(\w+)$/.exec(t))) leaderChange(ctx, st, m[1]);
+    } else if (applyArcToken(ctx, st, t, clamp)) { /* scar: flag: unflag: crush:party cwend */ }
+    else if ((m = /^ldr:(\w+)$/.exec(t))) leaderChange(ctx, st, m[1]);
     else if ((m = /^rebel:(\w+)$/.exec(t))) {
       const k = m[1]; if (k === "coup") { leaderChange(ctx, st, "coup"); const f = F?.military; if (f) f.support = clamp(f.support + 0.05); }
       else if (k === "revolution") shift(ctx, st, "rev"); else { const part = farPart(ctx, st); if (part) runSecession(ctx, st, part); else st.stability = clamp(st.stability - 0.06); }
     } else if ((m = /^regime:(\w+)$/.exec(t))) shift(ctx, st, m[1]);
     else if ((m = /^(war|warby):R:(\w+)$/.exec(t))) {
-      const r = cx.rival; if (!r?.alive || atWarWith(civ, st, r)) continue; const reason = m[2];
+      const r = cx.rival; if (!r?.alive || atWarWith(civ, st, r)) continue; const reason = m[2]; if (civ.monthIndex - Math.max(st.lastWarWith?.[r.id] ?? -9999, r.lastWarWith?.[st.id] ?? -9999) < 96 && reason !== "revenge") continue; /* v7.5.0: 同じ国どうしの戦争は、終わってから 8 年は繰り返さない（復讐を除く） */
       if (m[1] === "war") declareWar(ctx, st, r, { reason, provenance: "simulation" }); else if (st.player && isLive(civ) && DECISION_HOOKS.warIncoming(ctx, r, st, { reason })) { /* 担当国は、宣戦に答える */ } else declareWar(ctx, r, st, { reason, provenance: "simulation" });
     }
   }
@@ -100,20 +113,21 @@ export function hintOf(fx) {
 // ---- 発生と解決
 function chainAfter(ctx, st, ev, i, par = null) { const { civ } = ctx; for (const c of ev.ch) if ((!c.only || c.only.includes(i)) && U(civ, st.id, civ.monthIndex, ev.id, c.id) < c.p) queueEvent(st, c.id, c.delay, civ.monthIndex, null, par); } // v6.20.1: 連鎖の次の出来事は、前の出来事を直接の原因にする
 function resolve(ctx, st, ev, i, cx, par = null, shape = null) {
+  if (ev.arch === "plague") (st.flags ??= {}).plagueAt = ctx.civ.monthIndex; // v7.5.0: 疫病のあとの農民の反乱（連鎖）の原因
   const { civ } = ctx, chosen = i >= ev.opts.length ? "何もしなかった" : ev.opts[i]; (st.evSeen ??= {})[ev.id] = civ.monthIndex; st.evLast = civ.monthIndex;
   // v6.20.1: 出来事の記録を先に作り、選択肢の効果（政変・戦争など）と連鎖の次の出来事を、その直接の結果として結ぶ
-  const me = makeEvent(civ, ctx.ids, { kind: "event_occurred", why: par ? null : `この種の出来事が起こりうる国の状況（規模・時代・体制・近隣）に合っていた`, causes: par ? [{ targetId: par, relation: "caused_by", basis: "direct" }] : [], title: `${st.name}で「${cx.v ? fill(cx.v.incident, st, cx) : fill(ev.title, st, cx)}」（${chosen}）`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, option: i, cat: ev.cat }, provenance: st.player ? "player" : "simulation" });
+  const me = makeEvent(civ, ctx.ids, { kind: "event_occurred", why: par ? null : `この種の出来事が起こりうる国の状況（規模・時代・体制・近隣）に合っていた`, causes: par ? [{ targetId: par, relation: "caused_by", basis: "direct" }] : [], title: `${st.name}で「${cx.v ? fill(cx.v.incident, st, cx) : fill(ev.title, st, cx)}」（${chosen}）`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, option: i, cat: ev.cat, ...(ev.scope === "ambient" ? { scope: "ambient" } : {}) }, provenance: st.player ? "player" : "simulation" });
   withCause(me.eventId, () => applyFx(ctx, st, shape?.fx?.[i] != null ? `${shape.fx[i]} ${ev.x?.[i] ?? ""}`.trim() : fxOf(ev, i), cx)); chainAfter(ctx, st, ev, i, me.eventId); if (st.evPre) delete st.evPre[ev.id];
   return chosen;
 }
 /** アルゴリズム国家の選択: 効果の見込みを点数にし、国ごとのゆらぎを足して選ぶ */
 function autoPick(ctx, st, ev, cx, shape = null) {
   const { civ } = ctx, W = { stab: 3, tre: 1, pop: 2, army: 0.6, leg: 2, tens: -1, relR: 0.1, relF: 0.15, relA: 0.1 }; let best = 0, bv = -1e9;
-  for (let i = 0; i <= ev.opts.length; i++) { let v = 0; const src = shape?.fx?.[i] != null && !(shape.gamble && shape.gamble.i === i) ? `${shape.fx[i]} ${ev.x?.[i] ?? ""}` : fxOf(ev, i); for (const t of src.split(/\s+/)) { const m = /^([a-zA-Z]+)([+-]\d+(?:\.\d+)?)$/.exec(t); if (m) v += (W[m[1]] ?? 0.5) * +m[2]; else if (t.startsWith("rebel:") || t.startsWith("war")) v -= 3; else if (t.startsWith("ldr:")) v -= 1; } v += 3 * U(civ, st.id, civ.monthIndex, ev.id, i) - (i === ev.opts.length ? 0.4 : 0); if (v > bv) { bv = v; best = i; } }
+  for (let i = 0; i <= ev.opts.length; i++) { let v = 0; const src = shape?.fx?.[i] != null && !(shape.gamble && shape.gamble.i === i) ? `${shape.fx[i]} ${ev.x?.[i] ?? ""}` : fxOf(ev, i); for (const t of src.split(/\s+/)) { let m2; const m = /^([a-zA-Z]+)([+-]\d+(?:\.\d+)?)$/.exec(t); if (m) v += (W[m[1]] ?? 0.5) * +m[2]; else if ((m2 = /^scar:(\w+)([+-]\d+(?:\.\d+)?)$/.exec(t))) v -= (m2[1] === "reparation" || m2[1] === "inflation" ? 1.5 : 3) * +m2[2]; /* 痕跡は、あとの連鎖の原因になる。先を読む国ほど避ける */ else if (t.startsWith("rebel:") || t.startsWith("war")) v -= 3; else if (t.startsWith("ldr:")) v -= 1; } v += 3 * U(civ, st.id, civ.monthIndex, ev.id, i) - (i === ev.opts.length ? 0.4 : 0); if (v > bv) { bv = v; best = i; } }
   return best;
 }
 function fire(ctx, st, ev, cx0 = contextOf(ctx, st), par = null) {
-  const { civ } = ctx, cx = { ...cx0, v: varOf(ctx, st, ev) }, shape = shapeEvent(ctx, st, ev, cx, (i) => fxOf(ev, i)); if (st.player && isLive(civ)) { // v6.21.0: 場所・人物・事件名／v7.3.0: 深刻度・状況で変わる効果・並び順
+  const { civ } = ctx, cx = { ...cx0, v: varOf(ctx, st, ev), cast: castOf(ctx, st) }, shape = shapeEvent(ctx, st, ev, cx, (i) => fxOf(ev, i)); if (st.player && isLive(civ) && ev.scope !== "ambient") { // v7.5 A: ambient（国家運営に直接関わらない出来事）は、時間を止める決断にしない // v6.21.0: 場所・人物・事件名／v7.3.0: 深刻度・状況で変わる効果・並び順
     const n = ev.opts.length, heavy = BIG_ARCH.has(ev.arch), all = [...ev.opts.map((o, i) => ({ id: String(i), ja: o, hint: shape.gamble?.i === i ? [hintOf(fxOf(ev, i)), gambleHint(shape.gamble, i)].filter(Boolean).join("　") : hintOf(`${shape.fx[i]} ${ev.x?.[i] ?? ""}`) }))], options = [...shape.order.map((i) => all[i]), { id: String(n), ja: "何もしない", hint: hintOf(`${shape.fx[n]} ${ev.x?.[n] ?? ""}`) || "何も起こらずに済むかもしれない" }];
     const d = raise(ctx, { kind: "event", heavy, key: `ev|${st.id}|${ev.id}|${civ.monthIndex}`, stateId: st.id, title: fill(cx.v.incident, st, cx), body: `〈${fill(ev.title, st, cx)}〉${fill(ev.body, st, cx)}${fill(cx.v.scene, st, cx)}${shape.backdrop ? " " + shape.backdrop : ""}${shape.urgency ? " " + shape.urgency : ""}`, options, payload: { evId: ev.id, v: cx.v, shape, ...(par ? { par } : {}) } }); if (d) { st.evLast = civ.monthIndex; (st.evSeen ??= {})[ev.id] = civ.monthIndex; return true; }
   }
@@ -133,8 +147,8 @@ export const annualRate = (st, era) => 0.85 * clamp(0.3 + 1.5 * clamp(Math.log10
 const PRE_ARCH = new Set(["succession_crisis", "coup_threat", "rebel_peasant", "rebel_noble", "war_threat", "plague", "disaster", "tragedy_royal", "crisis"]);
 function foreshadow(ctx, st, ev, cx) {
   const { civ } = ctx, mi = civ.monthIndex, v = varOf(ctx, st, ev), list = PRECURSOR[ev.arch] ?? PRECURSOR.crisis, text = list[Math.min(list.length - 1, Math.floor(UR(civ, st.id, mi, ev.id, "pt") * list.length))].replaceAll("{place}", v.place), delay = 3 + Math.floor(UR(civ, st.id, mi, ev.id, "pd") * 7);
-  queueEvent(st, ev.id, delay, mi); (st.evPre ??= {})[ev.id] = { at: mi + delay, text, place: v.place, arch: ev.arch }; st.evLast = mi; (st.evSeen ??= {})[ev.id] = mi;
-  makeEvent(civ, ctx.ids, { kind: "event_precursor", title: `${st.name}:${text}`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, cat: ev.cat }, provenance: "simulation" });
+  const pre = makeEvent(civ, ctx.ids, { kind: "event_precursor", title: `${st.name}:${text}`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, cat: ev.cat }, provenance: "simulation" });
+  queueEvent(st, ev.id, delay, mi, null, pre.eventId); (st.evPre ??= {})[ev.id] = { at: mi + delay, text, place: v.place, arch: ev.arch }; st.evLast = mi; (st.evSeen ??= {})[ev.id] = mi; // v7.5 A: 本番の出来事は、前兆を直接の原因にする（前兆→山場の連鎖）
 }
 /** 状況への適合度: 国の状況に合う出来事ほど起こりやすい（唐突さを減らす） */
 const STABISH = new Set(["coup_threat", "rebel_peasant", "rebel_noble", "crisis", "succession_crisis"]);
@@ -159,10 +173,21 @@ function policyOffer(ctx, st) {
   const sg = suggestPolicies(st, 3); if (!sg.length) return;
   raise(ctx, { kind: "policy_offer", heavy: false, key: `po|${st.id}|${n}`, stateId: st.id, title: "国策の枠が増えた", body: `${st.name}は、新しい国策を取り入れられるようになった。相談役の提案は次のとおり。`, options: [...sg.map((x) => ({ id: x.id, ja: POLICIES[x.id].ja, hint: `${x.reason ? x.reason + "。" : ""}${POLICIES[x.id].desc}` })), { id: "skip", ja: "いまは決めない", hint: "あとで内政の国策から決められる" }], payload: {} });
 }
+/** v7.5.0: 原因から結果への引き金。敗戦→賠償の要求、過激化→政党の集会、不満の高まり→革命への道、疫病→農民の反乱、世襲の国の不安定→継承の争い、飢饉、恐慌、抗議…（arcs-data2.js の TRIGGERS）。
+ *  痕跡・旗・国の状態を毎月見て、連鎖の最初の出来事を予約する（予約された出来事は、条件を満たす限り必ず起こる）。時代ごとに、起きる連鎖が違う。 */
+function arcTriggers(ctx, st) {
+  const { civ } = ctx, mi = civ.monthIndex, fl = (st.flags ??= {}), pend = (id) => st.evq?.some((q) => q.id === id);
+  const go = (id, d, p) => { if (pend(id) || U(civ, st.id, mi, id, "trig") >= p) return; queueEvent(st, id, d, mi); };
+  if (fl.lostWarAt != null && fl.lostWarAt !== fl.lostWarSeen) { fl.lostWarSeen = fl.lostWarAt; delete fl.w1; go("a.w01", 3 + (hashSeed(st.id, "w01", fl.lostWarAt) % 6), 1); }
+  const EC = (ctx._arcEra ??= new Map()); if (!EC.has(st.id) || ((mi + hashSeed(st.id, "arcera")) & 3) === 0) EC.set(st.id, eraOf(st)); // 時代の判定は、4 か月ごと（保存はしない）
+  const era = EC.get(st.id), plagueNew = fl.plagueAt != null && fl.plagueAt !== fl.plagueSeen; if (plagueNew) fl.plagueSeen = fl.plagueAt;
+  const k = { era, stab: st.stability ?? 0.5, tens: st.tension ?? 0, her: isHereditary(st), dem: regimeClass(st) === "dem", poor: (st.treasury ?? 0) < 4 + (st.pop ?? 0) * 0.00002, recentWar: fl.lostWarAt != null ? false : (st.lastWarEnd != null && mi - st.lastWarEnd < 48), plagueNew, sc: st.scar ?? {}, electionMonth: (mi + (hashSeed(st.id, "elect") % 48)) % 48 === 0, recent: (name, months) => fl[name] != null && mi - fl[name] < months };
+  for (const t of TRIGGERS) if (t.when(k)) go(t.root, t.d, t.p);
+}
 export function stepEvents(ctx) {
   const { civ } = ctx; if (!civ.options.wcde) return; const mi = civ.monthIndex, live = isLive(civ), pend = pendingOf(civ).length > 0;
   for (const id of Object.keys(civ.states)) {
-    const st = civ.states[id]; if (!st.alive) continue; if (st.player && live && !pend) policyOffer(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
+    const st = civ.states[id]; if (!st.alive) continue; if (st.scar) decayScars(st); arcTriggers(ctx, st); if (st.player && live && !pend) policyOffer(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
     if (q) { if (st.player && live && pend) continue; st.evq = st.evq.filter((x) => x !== q); const ev = EVENT_BY_ID[q.id]; if (ev) { const cx = contextOf(ctx, st); if (eligible(ev, st, cx, true)) fire(ctx, st, ev, cx, q.par ?? null); } continue; }
     let go = false;
     if (st.player) { if (pend && live) continue; if (mi - (st.evLast ?? -99) < 12) continue; go = U(civ, st.id, mi, "roll") < annualRate(st, 2) / 12; }
@@ -174,5 +199,22 @@ export function stepEvents(ctx) {
     if (st.player && live && PRE_ARCH.has(pick.arch) && !st.evPre?.[pick.id]) { foreshadow(ctx, st, pick, cx); continue; } // v7.3.0: 重い出来事は、前触れのあとに起こる
     fire(ctx, st, pick, cx);
   }
+}
+
+/** v7.5.0: 創造主の直接命令。出来事の強制発生（選択肢を指定しなければ、その国の流儀で決まる）・指導者の解任・痕跡の設定。担当国は呼べない（commands.js） */
+export function creatorForceEvent(ctx, { stateId, eventId, option = null }) {
+  const st = ctx.civ.states[stateId], ev = EVENT_BY_ID[eventId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!ev) return { ok: false, error: "その出来事はありません" };
+  const cx = { ...contextOf(ctx, st), v: varOf(ctx, st, ev), cast: castOf(ctx, st) }; const i = option == null ? autoPick(ctx, st, ev, cx, null) : Number(option);
+  if (!Number.isInteger(i) || i < 0 || i > ev.opts.length) return { ok: false, error: "その選択肢はありません" };
+  const chosen = resolve(ctx, st, ev, i, cx, null, null); (ctx.civ.wcde.edits ??= []).push({ at: ctx.civ.monthIndex, authority: "creator_intervention", targetId: st.id, property: `event:${eventId}`, before: null, after: chosen }); return { ok: true, chosen };
+}
+export function creatorDismissLeader(ctx, { stateId }) {
+  const { civ } = ctx, st = civ.states[stateId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; const old = st.leader?.name ?? "指導者";
+  enthrone(ctx, st, { kin: false }); makeEvent(civ, ctx.ids, { kind: "leader_deposed", title: `${st.name}で、${old}が退けられた`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { stateId: st.id, by: "creator" }, provenance: "creator" });
+  (civ.wcde.edits ??= []).push({ at: civ.monthIndex, authority: "creator_intervention", targetId: st.id, property: "leader", before: old, after: st.leader?.name ?? null }); ctx._byState = null; return { ok: true, from: old, to: st.leader?.name ?? null };
+}
+export function creatorSetScar(ctx, { stateId, key, value }) {
+  const st = ctx.civ.states[stateId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!/^\w{1,24}$/.test(String(key ?? "")) || !Number.isFinite(+value) || +value < 0 || +value > 6) return { ok: false, error: "痕跡の名前（英数字）と 0〜6 の値を指定してください" };
+  const before = st.scar?.[key] ?? 0; (st.scar ??= {})[key] = +value; if (+value <= 0) delete st.scar[key]; (ctx.civ.wcde.edits ??= []).push({ at: ctx.civ.monthIndex, authority: "creator_intervention", targetId: st.id, property: `scar:${key}`, before, after: +value }); return { ok: true };
 }
 export { EVENTS };

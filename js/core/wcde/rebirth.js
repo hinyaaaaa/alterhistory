@@ -22,7 +22,7 @@ export function planRecovery(civ, id, baselines, months) {
 /** v7.3.0: 100% の災厄のあと、生き残った国を 1〜10 年のうちに順に崩壊させる予定を組む（一斉には消さない）。人口が少ない国ほど早い */
 export function scheduleCollapse(ctx, tag) {
   const { civ } = ctx, mi = civ.monthIndex, Q = (civ.wcde.collapseQ ??= []); let n = 0;
-  for (const st of Object.values(civ.states).sort((a, b) => (a.id < b.id ? -1 : 1))) { if (!st.alive) continue; const small = clamp((st.pop ?? 0) / 20000); Q.push({ at: mi + 3 + Math.floor((0.3 + 0.7 * small) * U(civ, tag, st.id, "cq") * 120), id: st.id }); n++; }
+  for (const st of Object.values(civ.states).sort((a, b) => (a.id < b.id ? -1 : 1))) { if (!st.alive) continue; const small = clamp((st.pop ?? 0) / 20000); Q.push({ at: mi + 3 + Math.floor((0.3 + 0.7 * small) * U(civ, tag, st.id, "cq") * 116), id: st.id }); /* v7.5.0: どの国も 10 年（120 か月）以内に滅ぶ */ n++; }
   return n;
 }
 function stepCollapseQueue(ctx) {

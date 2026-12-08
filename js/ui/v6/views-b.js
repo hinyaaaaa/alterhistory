@@ -1,4 +1,5 @@
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
+import { openPerson } from "../v7/person-view.js";
 import { h, lb, stat, btn, holdBtn, table, pct, n0, r2, colorOf, polityJa, vlist, sv } from "./common.js";
 import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
 import { lineageTree, nestedLineage, miniLineage } from "./trees.js";
@@ -224,6 +225,7 @@ function showEvent(e) {
       " ",
     ])
     .flat();
+  for (const p of e.participants) { const f = c.figures?.[p.entityId] ?? c.figArchive?.[p.entityId]; if (f) ents.push(h("a", { class: "lk", href: "#", onclick: (ev) => { ev.preventDefault(); openPerson(p.entityId); } }, f.name), " "); } // v7.5.0: 出来事に関わった人物の名前から、人物ページへ
   const causes = causesOfRecord(c, e).map((x) =>
     x.record
       ? h("div", { class: "n" }, `原因（直接）: ${x.record.title}（${x.record.date.year}年）`)

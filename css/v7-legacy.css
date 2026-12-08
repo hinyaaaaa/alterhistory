@@ -124,9 +124,6 @@
 .titlebg { background: linear-gradient(#22344a 0%, #3c4b57 52%, #2c3a33 53%, #141b19 100%); }
 
 /* v7.3.0: 地図は、左パネルの右側の領域に収める（パネルの下に隠れない）。畳むと全幅 */
-#stage canvas#map { inset: 0 0 0 calc(var(--rail-w) + var(--lp-w)); width: auto; height: 100%; transition: left var(--t-panel) var(--ease); }
-body.min #stage canvas#map { left: var(--rail-w); }
-@media (max-width: 760px) { #stage canvas#map { left: var(--rail-w); } }
 
 /* v7.3.0: いま対応すること（右下）。通知はその上に積む */
 #urgent { position: fixed; right: 16px; bottom: 16px; z-index: 30; width: 292px; display: none; flex-direction: column; gap: 6px; padding: 10px; background: rgba(12, 18, 22, .88); backdrop-filter: blur(8px); border: 1px solid var(--lh, rgba(157,180,192,.25)); }

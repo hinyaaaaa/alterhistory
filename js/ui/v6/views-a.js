@@ -1,4 +1,6 @@
 // v6 UI: 地理・国家（一覧と 5 タブの詳細）。すべて Query で読み、Command で変える。
+import { openOrgChart } from "../v7/orgchart.js";
+import { orgFromIds } from "../../core/wcde/org.js";
 import { axisOf, ECONOMY, STRUCTURE, IDEOLOGY } from "../../core/wcde/polity30.js";
 import {
   h,
@@ -279,7 +281,7 @@ export function officesBox(st, mine) {
     R = REGIMES[rg],
     offs = st.offices ?? [],
     can = st.alive && (mine || !controlled()),
-    box = h("div", {}, lb("官制・役職", "OFFICES"), note(`${R.ja}・元首は${officeJa(R.ruler)}`));
+    box = h("div", {}, lb("官制・役職", "OFFICES"), note(`${R.ja}・元首は${officeJa(R.ruler)}`), st.alive ? h("button", { class: "v-btn s", id: "open-posts", onclick: () => { S.pst = { tab: "appoint", sel: null }; S.screen = { key: "posts", id: st.id }; S.hooks.panel(); } }, "役職への任命を全画面で開く") : null); // v7.5.0: 任命の全画面（post-screens.js）への入口
   { // v7.1.0: 政体とは別に選ぶ 3 つの軸
     const ax = axisOf(st, rg), nm = (list, id) => list.find((x) => x.id === id)?.ja ?? id;
     box.append(h("div", { class: "chips sm axes" }, h("span", {}, `経済 ${nm(ECONOMY, ax.economy)}`), h("span", {}, `構造 ${nm(STRUCTURE, ax.structure)}`), h("span", {}, `思想 ${nm(IDEOLOGY, ax.ideology)}`)));
@@ -311,18 +313,10 @@ export function officesBox(st, mine) {
     if (sm) box.append(sm);
   }
   if (!can) return box;
-  const cur = new Set(offs.length ? offs.map((o) => o.id) : defaultOffices(rg)),
-    set = S.offEdit?.id === st.id ? S.offEdit.set : cur;
-  S.offEdit = { id: st.id, set };
-  // v7.3.0: 役職は、押して置く／外す（その場で反映・費用なし）。選ぶ前に、効果と維持の重さが見える。畳まない
-  const apply = (next) => {
-    const list = R.offices.filter((x) => next.has(x));
-    if (list.length < MIN_OFFICES || list.length > MAX_OFFICES) { S.notice = `役職は ${MIN_OFFICES}〜${MAX_OFFICES} 件にしてください（いま ${list.length} 件）`; S.hooks.panel(); return; }
-    S.notice = null; if (mine) act({ type: "state.setOffices", offices: list }); else creator({ type: "state.setOffices", stateId: st.id, offices: list });
-    S.offEdit = null; S.hooks.panel();
-  };
-  box.append(h("div", { class: "oedit", id: "off-edit" }, h("b", { class: "oe-h" }, "役職を置く・外す"), h("small", {}, `押すとすぐ反映されます（費用なし）。置くほど維持費がかかり、多すぎると官僚が肥大して安定が下がります。いま ${cur.size} 件（${MIN_OFFICES}〜${MAX_OFFICES} 件）`),
-    ...Object.entries(OFFICE_DOMAIN_JA).map(([dom, dja]) => { const ids = R.offices.filter((id) => OFFICES[id][1] === dom); return ids.length ? h("div", { class: "odom" }, h("small", {}, dja), h("div", { class: "ochips" }, ...ids.map((id) => h("button", { class: "ochip" + (set.has(id) ? " on" : ""), "data-office": id, disabled: id === R.ruler, title: officeChips(id).map((x) => x.textContent).join(" "), onclick: () => { const next = new Set(set); next.has(id) ? next.delete(id) : next.add(id); apply(next); } }, h("b", {}, (set.has(id) ? "● " : "○ ") + officeJa(id)), h("small", {}, officeChips(id).map((x) => x.textContent).slice(0, 2).join("・") || "—")))) ) : null; })));
+  // v7.5.0: 官制は、組織図の全画面キャンバスで組み替える（役職・矢印・状態・表示名・位置。いつでも・費用なし）。置くほど維持費がかかり、多すぎると官僚が肥大して安定が下がる
+  const org0 = st.org && st.orgRegime === rg ? st.org : orgFromIds(rg, offs.length ? offs.map((o) => o.id) : defaultOffices(rg));
+  box.append(h("div", { class: "oedit", id: "off-edit" }, h("b", { class: "oe-h" }, "組織図"), h("small", {}, `いま ${org0.nodes.length} 役職・矢印 ${org0.links.length} 本。全画面で、役職の追加・削除・改名・配置・矢印・状態を編集できます（費用なし）。`),
+    btn("組織図を開く", () => openOrgChart({ regime: rg, org: org0, title: `${st.name}の組織図`, onSave: (o) => { S.notice = null; if (mine) act({ type: "state.setOrg", org: o }); else creator({ type: "state.setOrg", stateId: st.id, org: o }); S.hooks.panel(); } }), "", { id: "org-open" })));
   return box;
 }
 /* ---------- 反乱・革命（v6.4.0）: 型を選び、中心地を地図で選ぶ。規模は WCDE が決める ---------- */

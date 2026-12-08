@@ -106,7 +106,9 @@ export function pDomestic() {
 /* ---------- 軍と戦争 ---------- */
 export function pWarP() {
   const box = h("div", {}, H2("03", "軍と戦争"));
-  box.append(H3("戦争"), legacy(pWar()), H3("軍団・兵科"), legacy(pMilitary()));
+  // v7.5.0: 戦争と軍団は別の面に分ける（長い 1 枚の縦並びをやめる）。戦争の面は進行中を先に、終結した戦争は畳む
+  const tab = S.warTab ?? "war", n = Object.values(civ().wars ?? {}).filter((x) => x.status === "active").length;
+  box.append(Tabs([["war", `戦争${n ? `（進行中 ${n}）` : ""}`], ["army", "軍団・兵科"]], tab, (k) => { S.warTab = k; S.hooks.panel(); }), tab === "war" ? legacy(pWar()) : legacy(pMilitary()));
   return box;
 }
 

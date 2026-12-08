@@ -37,7 +37,7 @@ await check("技術の伝播: 最初の発見のあと、近隣に広まり、�
   const agri = civ.techWorld.agriculture; if (!agri) return; const known = Object.values(civ.groups).filter((g) => g.tech.known.agriculture != null).length; assert.ok(known >= agri.discoveries.length); assert.ok(P.transfers > 0);
 });
 await check("文化・言語・宗教が分化している（系譜の親が実在する）", () => {
-  assert.ok(Object.keys(civ.cultures).length > 3 && Object.keys(civ.languages).length > 3 && Object.keys(civ.religions).length >= 1);
+  assert.ok(Object.keys(civ.cultures).length > 3 && Object.keys(civ.languages).length > 3 && Object.keys(civ.religions).length === 0 /* v7.5.0: 宗教は先史には無く、年 0 以降に興る */);
   for (const l of Object.values(civ.languages)) if (l.parent) assert.ok(civ.languages[l.parent], "親言語");
   for (const g of Object.values(civ.groups)) for (const c of g.cohorts) { assert.ok(civ.cultures[c.cultureId]); assert.ok(civ.languages[c.languageId]); if (c.religionId) assert.ok(civ.religions[c.religionId]); }
 });

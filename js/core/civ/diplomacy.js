@@ -108,6 +108,18 @@ export function endWar(ctx, w, outcome, terms = null) {
   for (const x of w.sides.a) for (const y of w.sides.d) { const X = civ.states[x], Y = civ.states[y]; if (X && Y) { (X.lastWarWith ??= {})[y] = civ.monthIndex; (Y.lastWarWith ??= {})[x] = civ.monthIndex; } } // v6.9.0: 同じ 2 国の再戦を抑える
   for (const s of all) { s.lastWarEnd = civ.monthIndex; s.stability = Math.max(0, s.stability - 0.04); if (s.campaign?.warId === w.id) s.campaign = null; }
   if (atk && def) adjustRel(atk, def, -10);
+  { // v7.5.0: 史実のような戦争名。長く続いた戦争は「七年戦争」「三十年戦争」、同じ国どうしの再戦は「第二次〇〇戦争」と、終わってから呼び直される
+    const KJ = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"], kanji = (n) => (n >= 100 ? "百" + (n > 100 ? kanji(n - 100) : "") : n >= 20 ? KJ[Math.floor(n / 10)] + "十" + KJ[n % 10] : n >= 10 ? "十" + KJ[n % 10] : KJ[n]);
+    const dur = Math.round((civ.monthIndex - (w.startedAt ?? civ.monthIndex)) / 12), key = (x) => [...x.sides.a].sort().join(",") + "|" + [...x.sides.d].sort().join(","), same = (x) => x !== w && x.status !== "active" && (key(x) === key(w) || (x.sides.a.some((i) => w.sides.d.includes(i)) && x.sides.d.some((i) => w.sides.a.includes(i))));
+    const prev = Object.values(civ.wars).filter(same).length, base = String(w.name ?? "").replace(/^第.次/, "").replace(/(の役|の戦い|の乱|の変|遠征|戦争)$/, ""); let nm = w.name;
+    if (dur >= 7 && !/年戦争$/.test(nm ?? "") && !Object.values(civ.wars).some((x) => x !== w && x.name === `${kanji(dur)}年戦争`)) nm = `${kanji(dur)}年戦争`;
+    else if (prev >= 1 && base && !/^第.次/.test(nm ?? "")) nm = `第${KJ[Math.min(9, prev + 1)]}次${base}戦争`;
+    if (nm && nm !== w.name && !Object.values(civ.wars).some((x) => x !== w && x.name === nm)) { (w.formerNames ??= []).push(w.name); w.name = nm; }
+  }
+  { // v7.5.0: 負けた側に「痕跡」（敗戦・屈辱・賠償）が残る。のちの出来事の連鎖（賠償の重荷→不満→過激な政党…）の原因になる（wcde/arcs.js）
+    const lossSide = outcome === "aggressor_victory" || (outcome === "negotiated" && w.score > 0) ? w.sides.d : outcome === "defender_victory" || (outcome === "negotiated" && w.score < 0) ? w.sides.a : [];
+    for (const id of lossSide) { const s = civ.states[id]; if (!s?.alive) continue; const sc = (s.scar ??= {}); sc.defeat = Math.min(6, (sc.defeat ?? 0) + 3); sc.humiliation = Math.min(6, (sc.humiliation ?? 0) + 1); if (byDemands || terms?.kind === "cession") sc.reparation = Math.min(6, (sc.reparation ?? 0) + 2); (s.flags ??= {}).lostWarAt = civ.monthIndex; }
+  }
   makeEvent(civ, ids, { kind: "war_ended", title: `${atk?.name ?? "?"}と${def?.name ?? "?"}の戦争が終わった（${{ aggressor_victory: byDemands ? "攻撃側の勝利（講和会議）" : "攻撃側の勝利", defender_victory: byDemands ? "防衛側の勝利（講和会議）" : "防衛側の勝利", stalemate: "決着つかず", negotiated: terms?.kind === "cession" ? "講和（占領地の割譲）" : terms?.kind === "demands" ? "講和（要求つき）" : "講和", state_dissolved: "国家の消滅" }[outcome] ?? outcome}）`, participants: [{ entityId: w.id, role: "war" }, ...all.map((s) => ({ entityId: s.id, role: "belligerent" }))], location: null, causes: [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }], effects: gained.map((gid) => { const m = moved.find((x) => x.gid === gid); return { targetId: gid, property: "stateId", before: m?.from ?? w.defender, after: m?.to ?? atk.id }; }), facts: { warId: w.id, outcome, terms: terms?.kind ?? null, stateId: gained.length ? (moved[0]?.to ?? atk?.id ?? null) : null, cells: gained.slice(0, 24).map((gid) => civ.groups[gid]?.cell).filter(Number.isFinite) } });
   ctx.warOps?.finalize(ctx, w, outcome); // 作戦・部隊・戦域を片付け、代表的な戦いだけを資料に残す（領土の移転のあと）
 }

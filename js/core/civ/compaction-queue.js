@@ -42,6 +42,9 @@ export function drainQueue(ctx, budget = COMPACT.budget) {
     const it = take(q.fig); if (!it) break; used++; const f = civ.figures?.[it.id]; if (!f || f.diedAt == null || mi - f.diedAt <= COMPACT.figureMonths) continue;
     keep ??= pinnedFigures(civ); if (keep.has(it.id) || f.children?.length || parentOfLiving(civ, f)) continue; // 指導者・後継者・子を持つ人物は残す（骨格は葉から順に消える。子が消えたとき、親は再登録される）
     for (const pid of f.parents ?? []) { const par = civ.figures[pid]; if (par) { J.set(par, "children", par.children.filter((c) => c !== it.id)); if (par.diedAt != null) J.push(q.fig.a, { id: pid, due: Math.max(par.diedAt + RETAIN.fig, mi + 12) }); } } // 親の子の一覧から外す（整合性: 子は対になる）。子を失った親は次の年に整理される
+    { // v7.5.0: 消す前に、短い要約を残す（古い人物の記録は、名前・在位・主な役職だけに縮む。画面や出来事の名前からの遷移で、要約が開く）
+      const A = (civ.figArchive ??= {}), posts = (f.posts ?? []).slice(-4).map((x) => ({ post: x.post, from: x.from, to: x.to ?? null })); J.set(A, it.id, { id: it.id, name: f.name, birthName: f.birthName ?? null, bornAt: f.bornAt, diedAt: f.diedAt, stateId: f.stateId ?? null, role: f.role ?? null, posts, traits: (f.traits ?? []).slice(0, 3) });
+    }
     J.delete(civ.figures, it.id); bump("figuresPruned");
   }
   q.stats.pending = KINDS.reduce((n, k) => n + q[k].a.length - q[k].h, 0); J.set(q.stats, "drained", q.stats.drained + used);

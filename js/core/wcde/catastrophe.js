@@ -47,7 +47,7 @@ export function createCatastrophe(w, args) {
   const total = before > 0 ? dead / before : 0; let forgot = 0, scheduled = 0, collapsed;
   if (pl.annihilation) { // v7.3.0: 人口は自然に増えて戻る（強制の回復はしない）。技術は忘れ、国は順に崩壊する。旧世界の都市は遺跡として残る
     for (const [g] of hit) forgot += catastropheForget(civ, g);
-    civ.wcde.darkAge = { from: mi, until: mi + 12 * Math.round(60 + 140 * U(civ, id, "dark")), id }; const ruins = recordRuins(w); civ.wcde.ruins = [...(civ.wcde.ruins ?? []), ...ruins.map((r, i) => ({ ...r, id: `ruin${(civ.wcde.ruins?.length ?? 0) + i + 1}` }))].slice(0, 200);
+    civ.wcde.darkAge = { from: mi, until: mi + 12 * Math.round(40 + 20 * U(civ, id, "dark")), id }; const ruins = recordRuins(w); civ.wcde.ruins = [...(civ.wcde.ruins ?? []), ...ruins.map((r, i) => ({ ...r, id: `ruin${(civ.wcde.ruins?.length ?? 0) + i + 1}` }))].slice(0, 200);
     for (const st of Object.values(civ.states)) if (st.alive) { st.army = Math.max(0, st.army * 0.02); st.treasury = Math.min(st.treasury, 0); }
     collapsed = collapseStates(ctx, id); scheduled = scheduleCollapse(ctx, id);
   } else { planRecovery(civ, id, base, pl.recoveryMonths); collapsed = collapseStates(ctx, id); }

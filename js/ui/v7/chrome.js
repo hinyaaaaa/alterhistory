@@ -1,5 +1,7 @@
 // v7 の外枠の中身: 上部バー（指標・時計・モード）・レール・地図の道具（表示・検索）・国のカード・歯車メニュー。
 //   世界を変えるのは run / act / creator だけ。ここは表示と、操作の入口。docs/UI_RULES.md §2。
+import { personLink } from "./person-view.js";
+import { openDiploWith, jumpToCapital } from "../v6/nav-a.js";
 import { h, Btn, Row, H3, Mut, n0, pct, Delta } from "./ui.js";
 import { iconSvg, speedSvg, logoSvg } from "./icons.js";
 import { S, run, act, creator, stateName, aliveStates, controlled } from "../v6/store.js";
@@ -118,9 +120,27 @@ export function renderRail() {
   const mode = modeOf(), cur = entryOf(), st = me(), n = st ? alertsOf(st).length : 0;
   $("#rail").replaceChildren(
     ...ENTRIES[mode].map(([k, ja, ic]) =>
-      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
+      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { if (cur === k && !S.detail && !document.body.classList.contains("min")) { setPanel(false); return; } /* 開いている入口をもう一度押すと畳む */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
     ),
   );
+}
+
+
+/* ---------- 左パネルの畳み／開き（つまみなし。レール・縁・キーで、なめらかに） ----------
+   ・レールの、いま開いている入口をもう一度押す → 畳む。畳んでいるときに入口を押す → 開いてその入口へ。
+   ・パネルの右の縁（見えない帯。近づくと細い線が灯る）: 押す → 畳む／開く。左へ引く → 畳む、右へ引く → 開く。畳んでいるときは、地図の左端の帯が同じ働き。
+   ・[ ] キー。地図の幅は、パネルの動きに追従して描き直す。 */
+export function setPanel(open) {
+  const b = document.body, was = !b.classList.contains("min"); if (open === was) return; b.classList.toggle("min", !open);
+  const t0 = performance.now(); const tick = () => { S.map?.draw(); if (performance.now() - t0 < 360) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+}
+export const togglePanel = () => setPanel(document.body.classList.contains("min"));
+function wirePanelEdge() {
+  const el = $("#pe"); if (!el || el._wired) return; el._wired = true; let x0 = null, moved = false;
+  el.addEventListener("pointerdown", (e) => { x0 = e.clientX; moved = false; el.setPointerCapture(e.pointerId); e.preventDefault(); });
+  el.addEventListener("pointermove", (e) => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 6) moved = true; if (dx < -36) { setPanel(false); x0 = e.clientX; } else if (dx > 36) { setPanel(true); x0 = e.clientX; } });
+  el.addEventListener("pointerup", () => { if (x0 != null && !moved) togglePanel(); x0 = null; });
+  el.addEventListener("pointercancel", () => { x0 = null; });
 }
 
 /* ---------- 表示（18 層）と検索 ---------- */
@@ -135,6 +155,7 @@ export function renderLayers() {
         return h("label", {}, h("input", { type: "checkbox", id: "ly-" + id, checked: on, onchange: () => { M.toggle(id); S.hooks.mapOnly(); renderLayers(); } }), name, fill && on ? h("input", { type: "range", class: "opa", min: 20, max: 100, value: Math.round(M.alpha[id] * 100), title: "不透明度", style: "flex:1;margin-left:6px", oninput: (e) => { M.alpha[id] = e.target.value / 100; M.interact(); } }) : null);
       }),
     ]),
+    M.isOn("armies") ? h("div", { class: "v-mut", style: "margin-top:10px;font-size:11px;line-height:1.7" }, h("b", {}, "軍の印"), h("div", {}, "▭ 軍旗（国の色・数字は兵力。重なりは「＋n」）"), h("div", {}, "┅▶ 行き先（金＝進軍／橙＝包囲／灰＝撤退）"), h("div", {}, "◎ 包囲中の目標　□ 占領地（占領した側の色）")) : null,
     h("div", { style: "margin-top:12px" }, Btn("表示を初期位置へ", () => { M.view = { x: 0, y: 0, k: 1 }; M.draw(); }, "g", { size: "s", wide: true })),
   );
 }
@@ -159,7 +180,7 @@ export function wireTools() {
   const tog = (id, other, fn) => () => { const el = $(id), was = el.classList.contains("on"); $(other).classList.remove("on"); $("#cc").classList.remove("on"); el.classList.toggle("on", !was); if (!was) fn(); };
   $("#bl").onclick = tog("#lay", "#srch", renderLayers);
   $("#bs").onclick = tog("#srch", "#lay", () => { renderSearch(); $("#search-q")?.focus(); });
-  $("#ph").onclick = () => { document.body.classList.toggle("min"); setTimeout(() => S.map?.draw(), 300); };
+  wirePanelEdge();
 }
 
 /* ---------- 国のカード（地図の国をクリックすると右上に開く） ---------- */
@@ -177,11 +198,12 @@ export function showCard(id) {
   box.replaceChildren(
     h("button", { class: "x", onclick: () => { box.classList.remove("on"); S.cardId = null; }, title: "閉じる", "aria-label": "閉じる" }, iconSvg("close", 14)),
     h("div", { class: "v-fg" }, h("div", { class: "v-flagbox" }, stateFlagEl(st, 52)), h("div", {}, h("h4", {}, st.name), h("small", { class: "v-mut" }, `${polityJa(st.polity)}${st.alive ? "" : "・滅亡"}${rel ? " ・ " + rel : ""}`))),
-    h("div", { class: "v-mut", style: "margin-bottom:8px" }, `為政者 ${st.leader?.name ?? "—"}`),
+    h("div", { class: "v-mut", style: "margin-bottom:8px" }, "為政者 ", personLink(h("span", {}, st.leader?.name ?? "—"), st.leaderFigureId)),
     h("div", { class: "v-bars", style: `--c:${colorOf(st.id)}` }, bar("人口", Math.min(1, st.pop / 2e7), n0(Math.round(st.pop / 10000)) + "万"), bar("安定", st.stability, Math.round(st.stability * 100)), bar("軍事", Math.min(1, pw / 2000), n0(pw)), bar("正統", leg, Math.round(leg * 100))),
     h("div", { class: "v-acts" },
       Btn("詳細", () => openNationFull(st.id), "g", { size: "s", id: "card-detail" }),
-      mine ? Btn("国の情報を編集", () => openInfoEdit(st.id), "g", { size: "s" }) : Btn("外交", () => { S.hub = "diplo"; S.hooks.render(); }, "g", { size: "s" }),
+      mine ? Btn("国の情報を編集", () => openInfoEdit(st.id), "g", { size: "s" }) : Btn("外交", () => openDiploWith(c, st.id), "g", { size: "s", id: "card-diplo" }),
+      st.alive ? Btn("首都へ", () => jumpToCapital(c, st), "g", { size: "s", id: "card-cap" }) : null,
       !mine && cm && st.alive ? Btn("宣戦", () => confirmWar(cm.id, st.id, () => S.hooks.render()), "d", { size: "s", id: "card-war" }) : null,
       !mine && st.alive && creatorMode ? Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "", { size: "s", id: "take" }) : null, // v7.3.0: 担当を移す（担当国モード）は廃止。創造主のときだけ「担当する」
       mine ? Btn("担当を解除", () => toCreator(), "g", { size: "s", id: "release" }) : null),

@@ -57,7 +57,7 @@ function word(rng, phon, n, endBias = 0.6) {
 /** 読みの自然さ（v6.15.0）。促音・撥音の並び、同じ仮名の繰り返し、同じ 2 文字の反復などの「音の羅列」を除く */
 export function naturalKana(w, min = 3, max = 6) {
   if (w.length < min || w.length > max) return false;
-  if (/^[ッンー]|ッ$|ッッ|ンン|ンッ|ッン|(.)\1\1/.test(w) || /(..)\1/.test(w)) return false;
+  if (/^[ッンー]|ッ$|ッッ|ンン|ンッ|ッン|(.)\1\1/.test(w) || /(..)\1/.test(w) || /([^ッンー])\1/.test(w)) return false; // v7.5: 同じ仮名が続く名（ガガ…）は読みにくいので避ける
   if ((w.match(/ン/g) ?? []).length > 1 || (w.match(/ッ/g) ?? []).length > 1) return false;
   const cnt = {}; for (const ch of w) { cnt[ch] = (cnt[ch] ?? 0) + 1; if (cnt[ch] > 2) return false; } // 同じ仮名は 2 回まで
   return true;

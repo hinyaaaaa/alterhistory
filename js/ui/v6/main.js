@@ -2,12 +2,15 @@
 //   ・左: ハブ（地理・国家・戦争・外交・文化・言語・宗教・統計・創造主・世界設定）／中央: 地図（上部中央に時計）。ニュースはコールアウトとトーストで出す（v6.3.0 で右のニュース欄・年表・検索・凡例を廃止）。
 //   ・UI は WorldState を直接変えない。成功した Command の結果を、読み取りモデルへ反映するだけ。
 //   ・パネルの開閉・切替で、地図の位置・拡大・選択・検索条件をリセットしない。
+import { eventScope } from "../../core/wcde/events.js";
+import { toast } from "../v7/frame.js";
+import { provinceNameOf } from "../../core/wcde/domains/regions.js";
 import "./domsafe.js";
 import { createNewWorld, formatWorldDate } from "../../core/wcde/world.js";
 import { SPEEDS, timeOf, newsOf, newsFeed, isRunning, startClockJob } from "../../core/wcde/clock.js";
 import { h, btn, polityJa, n0, pct, colorOf, face, sv } from "./common.js";
 import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
-import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer } from "../v7/chrome.js";
+import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer, togglePanel } from "../v7/chrome.js";
 import { PANEL } from "../v7/panels.js";
 import { screenSpec, openGear, openTech, openDoctrine } from "../v7/screens.js";
 import { sample } from "../v7/series.js";
@@ -56,6 +59,7 @@ function setup() {
       }),
   });
 }
+const sp0 = (pre, k) => (pre.species?.[k]?.at ?? null);
 function founding() {
   const c = run({ type: "founding.refresh" }).candidates ?? S.w.civ.wcde.candidates ?? [],
     civ = S.w.civ,
@@ -99,27 +103,26 @@ function founding() {
     );
   const eco = ecoSummary(S.w.world, civ),
     sp = pre.species ?? {};
+  // v7.5 A (E-6): 先史の観察を読みやすく。要約の札（等幅の数字）→ 年表（目盛り・色・凡例・絞り込み）→ 人口と氷期のグラフ（軸と凡例）→ 生態系の棒。1280×853 で 13px 以上
+  const nm = (x) => h("b", { class: "pre-n" }, n0(x)), tile = (k, v, sub) => h("div", { class: "pre-t" }, h("span", { class: "pre-k" }, k), v, sub ? h("small", {}, sub) : null);
+  const popNow = Math.round(Object.values(civ.groups).reduce((a, g) => a + g.pop, 0)), spanY = Math.max(1, yrsAgo(Math.min(...[...Object.values(pre.firstTech ?? {}), sp0(pre, "archaic"), sp0(pre, "human")].filter((x) => x != null), civ.wcde.foundedAt ?? civ.monthIndex)));
+  const KIND = { human: ["#e0b86a", "人類"], tech: ["#6fa8c9", "技術"] }, evs = [];
+  if (pre.species?.archaic) evs.push({ y: yrsAgo(pre.species.archaic.at), k: "human", t: "古代型人類の集団が現れる" });
+  if (pre.species?.human) evs.push({ y: yrsAgo(pre.species.human.at), k: "human", t: `現生人類が現れる（置き換わり・混血 ${n0(pre.assimilated ?? 0)} 集団）` });
+  for (const [k, m] of Object.entries(pre.firstTech ?? {})) evs.push({ y: yrsAgo(m), k: "tech", t: TECH[k]?.name ?? k });
+  evs.sort((x, y) => y.y - x.y);
+  const filt = { human: true, tech: true }, tl = h("div", { class: "pre-tl" }), drawTl = () => tl.replaceChildren(...evs.filter((e) => filt[e.k]).map((e) => h("div", { class: "pre-ev", style: `--c:${KIND[e.k][0]}` }, h("span", { class: "pre-y" }, fmtYears(e.y)), h("i", { style: `left:${Math.max(0, Math.min(100, 100 - (e.y / spanY) * 100))}%` }), h("span", { class: "pre-tx" }, e.t))));
+  drawTl();
+  const legend = h("div", { class: "pre-lg" }, ...Object.entries(KIND).map(([k, [col, ja]]) => h("label", { style: `--c:${col}` }, h("input", { type: "checkbox", checked: true, onchange: (e) => { filt[k] = e.target.checked; drawTl(); } }), ja)));
   const obs = h(
     "details",
-    { class: "dt" },
-    h("summary", {}, "先史の観察"),
-    sp.archaic ? `古代型人類の集団が現れる: ${fmtYears(yrsAgo(sp.archaic.at))}` : "",
-    h("br"),
-    sp.human
-      ? `現生人類が現れる: ${fmtYears(yrsAgo(sp.human.at))}（置き換わり・混血: ${n0(pre.assimilated ?? 0)} 集団）`
-      : "",
-    h("br"),
-    `集団 ${n0(pre.groups ?? Object.keys(civ.groups).length)}・人口 ${n0(Math.round(Object.values(civ.groups).reduce((a, g) => a + g.pop, 0)))}・定住 ${n0(pre.settlements ?? 0)}・氷期の最大 ${Math.round((pre.glacialMax ?? 0) * 100)}%・海を渡った ${n0(pre.seaCrossings ?? 0)} 回`,
-    h("br"),
-    eco
-      ? `生態系: 植物 ${Math.round(eco.flora * 100)}%・動物 ${Math.round(eco.fauna * 100)}%・荒廃した土地 ${Math.round(eco.degraded * 100)}%`
-      : "",
-    h("br"),
-    "人口（青・対数）と氷期（赤の破線）の推移",
-    spark,
-    h("b", {}, "技術の出現"),
-    h("br"),
-    ...techTl.flatMap((t) => [t, h("br")]),
+    { class: "dt pre" },
+    h("summary", {}, "先史の観察", h("small", { class: "v-mut" }, `　集団 ${n0(pre.groups ?? Object.keys(civ.groups).length)}・人口 ${n0(popNow)}`)),
+    h("div", { class: "pre-tiles" }, tile("集団", nm(pre.groups ?? Object.keys(civ.groups).length)), tile("人口", nm(popNow)), tile("定住", nm(pre.settlements ?? 0)), tile("氷期の最大", h("b", { class: "pre-n" }, `${Math.round((pre.glacialMax ?? 0) * 100)}%`)), tile("海を渡った", nm(pre.seaCrossings ?? 0))),
+    h("h4", { class: "pre-h" }, "年表（左ほど古い。小さな線は時期）"), legend, tl,
+    h("h4", { class: "pre-h" }, "人口と氷期の推移"),
+    h("div", { class: "pre-gr" }, spark, h("div", { class: "pre-ax" }, h("span", {}, fmtYears(spanY)), h("span", {}, "建国")), h("div", { class: "pre-lg2" }, h("span", { style: "--c:#6fa8c9" }, "人口（対数）"), h("span", { style: "--c:#c97a6f" }, "氷期の厚み（破線）"))),
+    eco ? h("div", { class: "pre-eco" }, ...[["植物", eco.flora, "#8fbf9a"], ["動物", eco.fauna, "#d0a060"], ["荒廃した土地", eco.degraded, "#c97a6f"]].map(([k, v, col]) => h("div", {}, h("span", {}, k), h("i", {}, h("b", { style: `width:${Math.round(v * 100)}%;background:${col}` })), h("em", { class: "pre-n" }, `${Math.round(v * 100)}%`)))) : null,
   );
   // v7.3.0: HoI4 のシナリオ選択のように、大きな 2 枚の札から選ぶ。先史の観察は下に畳む
   const scn = (id, title, lead, items, fn, tone) => h("button", { class: `scn ${tone}`, id, onclick: fn }, h("small", {}, tone === "play" ? "PLAY" : "OBSERVE"), h("h2", {}, title), h("p", { class: "lead" }, lead), h("ul", {}, ...items.map((t) => h("li", {}, t))), h("span", { class: "go" }, "選ぶ ›"));
@@ -294,6 +297,11 @@ function callout(p) {
     select(st.id);
     return;
   }
+  if (!p.dbl) { // v7.5 A: 一度のクリックでは吹き出しを出さない。国は右の窓、都市もその国を選ぶだけ。吹き出しはダブルクリックで
+    $("#callout").classList.remove("on");
+    if (st) { S.cardId = st.id; showCard(st.id); S.sel = st.id; S.map.sel = st.id; S.map.draw(); } // 国は従来どおり、右の窓（国のカード）に出す
+    return;
+  }
   if (st) { S.cardId = st.id; showCard(st.id); } // 都市を押したときも、その国の情報は右の窓に出す
   const STAGE = { city: "都市", town: "町", village: "村" };
   const body = st
@@ -301,6 +309,7 @@ function callout(p) {
       ? [
           h("h3", {}, p.settlement.name ?? "名もなき集落"),
           h("div", { class: "sub" }, `${STAGE[p.settlement.stage] ?? "集落"}・人口 ${n0(p.settlement.pop)}`),
+          provinceNameOf({ civ: S.w.civ, world: S.w.world }, p.cell) ? h("div", { class: "sub" }, `地方: ${provinceNameOf({ civ: S.w.civ, world: S.w.world }, p.cell)}`) : null,
           h("div", { class: "sub" }, h("span", { class: "sw", style: `background:${colorOf(st.id)};display:inline-block;margin-right:6px;width:10px;height:10px` }), `${st.name}${st.capitalGroupId && S.w.civ.groups[st.capitalGroupId]?.settlementId === p.settlement.id ? "の首都" : ""}`),
           p.settlement.foundedAt != null ? h("div", { class: "sub" }, `創設から ${Math.max(0, Math.round((S.w.civ.monthIndex - p.settlement.foundedAt) / 12))} 年`) : null,
           p.settlement && (mine || !controlled()) ? renameRow(p.settlement) : null,
@@ -311,7 +320,7 @@ function callout(p) {
         h(
           "div",
           { class: "sub" },
-          `区画 ${p.cell}・標高 ${Math.round(ce.elevation[p.cell] * 100) / 100}・気温 ${Math.round(ce.temp[p.cell])}`,
+          `${provinceNameOf({ civ: S.w.civ, world: S.w.world }, p.cell) ?? "区画 " + p.cell}・標高 ${Math.round(ce.elevation[p.cell] * 100) / 100}・気温 ${Math.round(ce.temp[p.cell])}`,
         ),
         p.settlement
           ? h("div", { class: "sub" }, `人口 ${n0(p.settlement.pop)}`)
@@ -467,8 +476,17 @@ const JOB_BUDGET_MS = 6, INPUT_QUIET_MS = 150;
 /** 入力があったら、進行中の月を最後まで終える（クリック処理が月の途中の世界を読まないため）。入力の直後は新しい再生を始めない */
 if (typeof document !== "undefined") for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) document.addEventListener(ev, () => { S.inputAt = performance.now(); const j = S.w?._job; if (j && !j.done) j.drain(); }, { capture: true, passive: true });
 /** 進行のあと: 履歴の外部保存を進め、12 か月ごとに診断のサンプルを残す */
+/** v7.5 A (E-5): 国家運営に直接関わらない出来事（使節の到着・日食・祭礼など。eventScope が ambient）を、右下の通知（最大 3 枚の枠）に出す。時間は止めない。担当国があればその国の出来事、創造主ならすべての国のうち最近のものを最大 2 件 */
+function ambientToasts() {
+  const c = S.w.civ, ev = c.events, me = c.wcde?.control?.stateId, seen = (S.ambSeen ??= new Set());
+  if (!S.ambInit) { for (const e of ev) seen.add(e.eventId); S.ambInit = true; return; }
+  const fresh = []; for (let i = ev.length - 1, lim = Math.max(0, ev.length - 80); i >= lim; i--) { const e = ev[i]; if (seen.has(e.eventId)) break; seen.add(e.eventId); if (eventScope(e) === "ambient" && e.kind === "event_occurred" && (!me || (e.participants ?? []).some((p) => p.entityId === me))) fresh.push(e); }
+  for (const e of fresh.slice(0, 2)) toast({ sev: "n", head: "できごと", title: e.title.length > 60 ? e.title.slice(0, 60) + "…" : e.title, ms: 6000 });
+  if (seen.size > 5000) { S.ambSeen = new Set(ev.map((e) => e.eventId)); }
+}
 function afterRun() {
   const c = S.w.civ;
+  try { ambientToasts(); } catch { /* 通知は世界に関わらない */ }
   scheduleFlush();
   if (c.monthIndex - (S.perfAt ?? -1e9) >= 12) {
     S.perfAt = c.monthIndex;
@@ -549,7 +567,7 @@ function keys(e) {
   } else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_") {
     const T = timeOf(S.w.civ), d = e.key === "+" || e.key === "=" ? 1 : -1, v = Math.min(4, Math.max(1, (T.speed || S.lastSpeed || 1) + d));
     run({ type: "clock.setSpeed", speed: v }); renderTop();
-  } else if (e.key === "[" || e.key === "]") $("#ph").click();
+  } else if (e.key === "[" || e.key === "]") togglePanel();
   else if (e.key === "?" || e.key === "/") openGear("shortcut");
   else if (e.key === "!") document.querySelector("#urgent .v-ur")?.click();
   else if (e.key.toLowerCase() === "l") $("#bl").click();

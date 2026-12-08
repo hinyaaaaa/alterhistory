@@ -75,7 +75,7 @@ export function openPeace(warId) {
 export function peaceSpec(sc) {
   const w = civ().wars[sc.warId], me = civ().states[sc.id];
   if (!w || !me) return null;
-  return { key: "peace", title: w.phase === "conference" ? "講和会議" : "講和", build: () => (w.phase === "conference" ? conferenceBody(sc, w, me) : peaceBody(sc, w, me)), onClose: () => { S.screen = null; S.peace = null; } };
+  return { key: "peace", title: w.phase === "conference" ? (w.conf?.name ?? "講和会議") : "講和", build: () => (w.phase === "conference" ? conferenceBody(sc, w, me) : peaceBody(sc, w, me)), onClose: () => { S.screen = null; S.peace = null; } };
 }
 const foeOf = (w, me) => (w.sides.a.includes(me.id) ? w.sides.d : w.sides.a);
 // v7.3.0: 講和と講和会議は、同じ作りの 1 つの机。左に「領土の分割」（相手の土地を 1 つずつ選ぶ）、右に「そのほかの条件」。

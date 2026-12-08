@@ -25,7 +25,42 @@ const STAGE_OK = new Set(["town", "city"]);
 // v6.20.1: 月ごと・集団ごとの確率。文化 0.00007（v6.20.0 は 0.0002）／言語は文化とともに 0.5／言語だけは孤立したときに 0.00002（v6.20.0 は 0.0003 で、文化の分化の 1.5 倍だった）
 /** v7.4.0 較正: 文化・言語・宗教の「いま生きている数」が増え続けないよう、数が上限に近づくほど分化の確率を下げる（ロジスティック）。
  *  数は 12 か月に 1 回だけ数え直す。上限は、世界の規模（約 1,000 集団）での目安: 文化 650・言語 550・宗教 320（宗教は宗派を含む） */
-export const SPLIT_CAP = Object.freeze({ culture: 650, language: 550, religion: 320 });
+export const SPLIT_CAP = Object.freeze({ culture: 40, language: 34, religion: 110 }); // v7.5.0: 文化は「大きな単位」（約 40）に。宗教は大系統 6 つ＋宗派（合わせて約 110）
+/** v7.5.0: 宗教の大系統は RELIGION_KINDS の 6 つだけ。時代の順に、条件を満たした町・都市で一つずつ興り、近隣へ広がる（最初期から散らばっていることはない）。
+ *  FROM は「年 n 年から興りうる」。多神教・一神教は都市から。 */
+export const RELIGION_FROM = Object.freeze({ 精霊信仰: 120, 祖霊信仰: 700, 太陽信仰: 1300, 大地母神: 1900, 多神教: 2700, 一神教: 3900 });
+const kindOrder = (civ, rid) => RELIGION_KINDS.indexOf(civ.religions[rid]?.kind);
+/** v7.5.0: 文化を「大きな単位」にまとめる（先史の終わりに 1 回）。いまの人口が最も少ない文化を、生きている祖先（なければ同じ系統の最大の文化）へ併合し、target 個になるまで繰り返す。
+ *  併合された文化の記録（名前・系統）は残し、集団の所属と言語の文化だけを付け替える。併合先は merged に残す */
+function consolidate(civ, field, registry, target) {
+  const pop = new Map();
+  for (const id in civ.groups) { const g = civ.groups[id]; for (const co of g.cohorts ?? []) pop.set(co[field], (pop.get(co[field]) ?? 0) + g.pop * co.share); }
+  const live = new Set([...pop].filter(([, v]) => v > 0).map(([k]) => k)), into = new Map();
+  const rootOf = (id) => { let x = id, n = 0; while (registry[x]?.parent && n++ < 500) x = registry[x].parent; return x; };
+  const finalOf = (id) => { let x = id, n = 0; while (into.has(x) && n++ < 500) x = into.get(x); return x; };
+  const roots = new Map(); for (const id of live) roots.set(id, rootOf(id));
+  while (live.size > target) {
+    const order = [...live].sort((a, b) => (pop.get(a) - pop.get(b)) || (a < b ? -1 : 1));
+    let done = false;
+    for (const id of order) {
+      let to = null, x = registry[id]?.parent, n = 0; while (x && n++ < 500) { if (live.has(x)) { to = x; break; } x = registry[x]?.parent; }
+      if (!to) { const kin = [...live].filter((o) => o !== id && roots.get(o) === roots.get(id)).sort((a, b) => (pop.get(b) - pop.get(a)) || (a < b ? -1 : 1)); to = kin[0] ?? null; }
+      if (!to) continue;
+      into.set(id, to); live.delete(id); pop.set(to, (pop.get(to) ?? 0) + (pop.get(id) ?? 0)); done = true; break;
+    }
+    if (!done) break; // 系統がばらばらで、これ以上は併合できない
+  }
+  if (!into.size) return 0;
+  for (const id in civ.groups) for (const co of civ.groups[id].cohorts ?? []) { const f = finalOf(co[field]); if (f !== co[field]) co[field] = f; }
+  for (const [a] of into) if (registry[a]) registry[a].mergedInto = finalOf(a);
+  return into.size;
+}
+/** v7.5.0: 文化と言語を「大きな単位」にまとめる（先史の終わりに 1 回）。記録（名前・系統）は残し、集団の所属だけを付け替える。言語は文化より少なくする */
+export function consolidateCultures(civ, target = 36) {
+  const a = consolidate(civ, "cultureId", civ.cultures, target), b = consolidate(civ, "languageId", civ.languages, Math.max(8, target - 6));
+  for (const id in civ.languages) { const L = civ.languages[id]; if (L.cultureId && civ.cultures[L.cultureId]?.mergedInto) L.cultureId = civ.cultures[L.cultureId].mergedInto; }
+  return a + b;
+}
 const liveCache = new WeakMap();
 export function splitFactor(civ, kind) {
   let c = liveCache.get(civ);
@@ -41,6 +76,7 @@ const isolated = (ctx, g, lang) => { for (const o of neighborGroups(ctx, g, 6)) 
 export function stepCulture(ctx) {
   const { world, civ, ids, rng } = ctx, mi = civ.monthIndex;
   const dt = CULT_SLICE;
+  const kindsDone = new Set(); for (const rid in civ.religions) { const r = civ.religions[rid]; if (!r.parent) kindsDone.add(r.kind); } let nextKind = RELIGION_KINDS.find((k) => !kindsDone.has(k)); // v7.5.0: 大系統のうち、まだ興っていない最初のもの
   for (const id in civ.groups) {
     if ((cid(id) + mi) % CULT_SLICE !== 0) continue;
     const g = civ.groups[id], d = dominant(g), age = mi - g.bornAt;
@@ -53,9 +89,12 @@ export function stepCulture(ctx) {
     }
     // 言語だけの分化（孤立が長いとき）
     else if (age > 360 && rng() < LANG_DRIFT * dt * splitFactor(civ, "language") && isolated(ctx, g, d.languageId)) { const old = d.languageId, nl = createLanguage(civ, ids, rng, { parent: old, cultureId: d.cultureId }); d.languageId = nl; makeEvent(civ, ids, { kind: "language_diverged", title: `${civ.languages[old].name}から新しい言語が分かれた`, participants: [{ entityId: g.id, role: "speakers" }, { entityId: nl, role: "language" }, { entityId: old, role: "parent_language" }], location: { cell: g.cell }, why: `同じ言葉を話す近隣がなく、${Math.floor(age / 12)}年のあいだ孤立して言葉が変わった` }); }
-    // 宗教の発生（町以上の集落で）
+    // 宗教の発生（町以上の集落で）。v7.5.0: 大系統は時代の順に 1 つずつ（まだ興っていない最初の系統が、その年代に達したときだけ）。多神教・一神教は都市から
     const st = g.settlementId ? civ.settlements[g.settlementId] : null;
-    if (!d.religionId && st && STAGE_OK.has(groupStage(civ, g)) && rng() < 0.002 * dt * splitFactor(civ, "religion")) { const r = createReligion(civ, ids, rng); d.religionId = r; makeEvent(civ, ids, { kind: "religion_founded", title: `${civ.religions[r].name}（${civ.religions[r].kind}）が生まれた`, participants: [{ entityId: g.id, role: "origin" }, { entityId: r, role: "religion" }], location: { cell: g.cell }, why: "町以上の集落ができ、信仰が形を取った" }); }
+    if (st && STAGE_OK.has(groupStage(civ, g)) && nextKind && (mi / 12) >= RELIGION_FROM[nextKind] && (RELIGION_KINDS.indexOf(nextKind) < 4 || groupStage(civ, g) === "city") && (!d.religionId || kindOrder(civ, d.religionId) < RELIGION_KINDS.indexOf(nextKind)) && rng() < 0.01 * dt) {
+      const prev = d.religionId, r = createReligion(civ, ids, rng, { kind: nextKind }); d.religionId = r; kindsDone.add(nextKind); nextKind = RELIGION_KINDS.find((k) => !kindsDone.has(k));
+      makeEvent(civ, ids, { kind: "religion_founded", title: `${civ.religions[r].name}（${civ.religions[r].kind}）が生まれた`, participants: [{ entityId: g.id, role: "origin" }, { entityId: r, role: "religion" }], location: { cell: g.cell }, why: prev ? `${civ.religions[prev].name}の信者のあいだで、新しい形の信仰が起こった` : "町以上の集落ができ、信仰が形を取った" });
+    }
     // 接触・伝播・混合（近隣のうち1つを、ときどき調べる）
     if (rng() < 0.03 * dt) {
       const ns = [...neighborGroups(ctx, g, 6)]; if (!ns.length) continue; const o = civ.groups[ns[Math.floor(rng() * ns.length)]]; if (!o) continue; /* v6.11.0: 近隣の一覧に、すでに無い集団が残ることがある */ const od = dominant(o);
@@ -64,7 +103,7 @@ export function stepCulture(ctx) {
         if (!civ.contacts[key]) { civ.contacts[key] = mi; makeEvent(civ, ids, { kind: "culture_contact", title: `${civ.cultures[d.cultureId].name}と${civ.cultures[od.cultureId].name}が出会った`, participants: [{ entityId: d.cultureId, role: "culture_a" }, { entityId: od.cultureId, role: "culture_b" }, { entityId: g.id, role: "place_a" }, { entityId: o.id, role: "place_b" }], location: { cell: g.cell }, why: "二つの文化の集団の領域が、はじめて接した" }); }
         if (mi - (g.lastMixAt ?? -999) >= 240 && rng() < 0.06 && (g.lastMixAt = mi, addCohort(g, od, 0.06))) makeEvent(civ, ids, { kind: "cohort_formed", title: "異なる文化の人々が混ざり合い始めた", participants: [{ entityId: g.id, role: "group" }, { entityId: od.cultureId, role: "culture" }], location: { cell: g.cell }, why: "領域が接した別の文化の人々と、行き来や婚姻が続いた" });
       }
-      if (d.religionId && od.religionId !== d.religionId && !od.religionId && rng() < 0.2) { od.religionId = d.religionId; makeEvent(civ, ids, { kind: "religion_spread", title: `${civ.religions[d.religionId].name}が広まった`, participants: [{ entityId: d.religionId, role: "religion" }, { entityId: o.id, role: "adopter" }, { entityId: g.id, role: "source" }], location: { cell: o.cell }, why: "近隣の集団の信仰が、宗教を持たない集団に伝わった" }); }
+      if (d.religionId && od.religionId !== d.religionId && (!od.religionId ? rng() < 0.2 : kindOrder(civ, od.religionId) < kindOrder(civ, d.religionId) && civ.religions[od.religionId]?.kind !== civ.religions[d.religionId]?.kind && rng() < 0.03)) { const had = od.religionId; od.religionId = d.religionId; makeEvent(civ, ids, { kind: "religion_spread", title: `${civ.religions[d.religionId].name}が広まった`, participants: [{ entityId: d.religionId, role: "religion" }, { entityId: o.id, role: "adopter" }, { entityId: g.id, role: "source" }], location: { cell: o.cell }, why: had ? "近隣から、より新しい形の信仰が伝わり、改宗が進んだ" : "近隣の集団の信仰が、宗教を持たない集団に伝わった" }); }
     }
   }
 }

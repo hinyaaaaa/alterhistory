@@ -4,13 +4,14 @@
 import { h, btn, holdBtn, colorOf, n0, vlist } from "./common.js";
 import { S, act, stateName, aliveStates, controlled } from "./store.js";
 import { flag, icon, timeband } from "./visual.js";
-import { allianceDiagram } from "./alliance.js";
+import { allianceDiagram, pactNameField, pactNameValue, pactRenameRow } from "./alliance.js";
 import { TREATY, TREATY_CATS, atWarWith, treatyBetween } from "../../core/civ/diplomacy.js";
 import { treatyFeasible, evaluateTreaty, proposalsOf, temperOf } from "../../core/wcde/negotiation.js";
 import { listPacts, PACT_PURPOSES } from "../../core/wcde/pacts.js";
 import { DEP_KINDS, dependentsOf } from "../../core/wcde/dependency.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import { confirmWar } from "./warconfirm.js";
+import { jumpToCapital } from "./nav-a.js";
 
 const civ = () => S.w.civ,
   date = (mi) => formatWorldDate(S.w, mi),
@@ -121,6 +122,7 @@ function relTab() {
     go = (id) => {
       S.dip = { a: base.id, b: id };
       S.prop = null;
+      jumpToCapital(c, c.states[id]); // v7.5 A: 外交の一覧で国を選ぶと、地図がその国の首都へ移る
       S.hooks.panel();
     };
   const card = (id, tags, col) =>
@@ -561,6 +563,7 @@ function pactTab() {
           ),
         ),
       );
+    root.append(pactNameField(S2, me)); // v7.5.0: 結成の前に、同盟の名前の案を見せて確かめる（alliance.js）
     root.append(
       h(
         "div",
@@ -574,6 +577,7 @@ function pactTab() {
               purpose: S2.purpose,
               members: S2.members,
               target: S2.purpose === "counter" ? S2.target : null,
+              name: pactNameValue(S2, me),
             });
             if (r.ok) S.pact = null;
           },
@@ -621,6 +625,7 @@ function pactTab() {
                 "data-join": p.id,
               })
           : null,
+        me && mine ? pactRenameRow(p, me) : null, // v7.5.0: 盟主は名前を変えられる
       ),
     );
   }

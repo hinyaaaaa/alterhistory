@@ -18,13 +18,13 @@ const live = (w) => { decisionsOf(w.civ).live = true; }; // 決断が出るの�
 const alive = (w) => Object.values(w.civ.states).filter((s) => s.alive);
 /** 隣り合う（領土の多い）2 国を選ぶ */
 function pair(w) { const ctx = w.sim.ctx, L = alive(w).filter((s) => (byState(ctx).get(s.id) ?? []).length >= 4).sort((a, b) => b.pop - a.pop); for (const a of L) for (const b of L) if (a !== b && !atWarWith(w.civ, a, b)) return [a, b]; throw new Error("国の組がない"); }
-const mkWar = (w, goals = null) => { const [a, d] = pair(w); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); return { war, a, d }; };
+const mkWar = (w, goals = null, young = false) => { const [a, d] = pair(w); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); if (!young) war.startedAt -= 12; /* v7.1.0: 開戦から MIN_WAR_MONTHS（9 か月）は降伏しない。降伏を確かめるテストは、始まって 1 年の戦争で行う */ return { war, a, d }; };
 /** 占領を直接つくる（占領した陣営・占領した国を記録）。war.ops は declareWar が用意する */
 const occupy = (w, war, gids, side, byId) => { for (const gid of gids) { if (!war.occupied.includes(gid)) war.occupied.push(gid); war.ops.occ[gid] = side; (war.ops.occBy ??= {})[gid] = byId; } };
 
 console.log("=== 戦争目的 ===");
 await check("宣戦すると v7 の入れ物（目的・降伏・局面・記録）が付く。理由から既定の目的が決まる", () => {
-  const w = fresh(), { war, a, d } = mkWar(w); assert.equal(war.phase, "active"); assert.deepEqual(war.surrender, {}); assert.ok(Array.isArray(war.log)); assert.deepEqual(war.goals, [{ by: a.id, kind: "territory", target: d.id }]);
+  const w = fresh(), { war, a, d } = mkWar(w); assert.equal(war.phase, "active"); assert.deepEqual(war.surrender, {}); assert.ok(Array.isArray(war.log)); assert.equal(war.goals.length, 1); assert.ok(war.goals[0].by === a.id && war.goals[0].target === d.id && ["territory", "throne"].includes(war.goals[0].kind), JSON.stringify(war.goals)); /* v7.5.0: 相手が世襲の国なら、既定の目的は「王位」になりうる（世界によって変わる） */
   assert.deepEqual(defaultGoals("independence", "x", "y"), [{ by: "x", kind: "liberate", target: "x" }]); assert.deepEqual(defaultGoals("defense", "x", "y"), []);
 });
 await check("戦争目的の検証: 未知の種類・自国を対象・5 つ以上は不可。宣戦前に選んだ目的が保存される", () => {

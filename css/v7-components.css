@@ -211,3 +211,37 @@
 
 .wgh { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
 .wgh small { opacity: .65; font-size: 12px; }
+
+/* v7.5.0: 建国画面の補足文 */
+.wnote { font-size: 12px; opacity: .75; margin: 0 0 10px; line-height: 1.6; }
+
+/* v7.5.0: 組織図の全画面キャンバス */
+.ogc { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; background: var(--bg, #10151b); color: var(--fg, #e8ecf1); }
+.ogc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.ogc-bar small { opacity: .6; margin-right: auto; }
+.ogc-tool { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
+.ogc-tool.on { background: #d8b45a; color: #222; border-color: #d8b45a; }
+.ogc-tool.ok { background: #3d7a52; border-color: #3d7a52; color: #fff; }
+.ogc-in { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); color: inherit; min-width: 120px; }
+.ogc-err { color: #ff8a80; font-size: 12px; padding: 0 12px; min-height: 0; }
+.ogc-err:empty { display: none; }
+.ogc-body { flex: 1; display: grid; grid-template-columns: 200px 1fr 260px; min-height: 0; }
+.ogc-left, .ogc-side { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid rgba(255,255,255,.1); }
+.ogc-side { border-right: 0; border-left: 1px solid rgba(255,255,255,.1); font-size: 12px; }
+.ogc-main { position: relative; min-width: 0; }
+.ogc-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.ogc-n { cursor: pointer; }
+.ogc-cand { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.ogc-row { text-align: left; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.03); color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.ogc-row small { opacity: .55; font-size: 10px; }
+.ogc-row.used { opacity: .35; cursor: default; }
+.ogc-stat { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.ogc-stat small { opacity: .5; }
+.ogc-stat small.on { opacity: 1; color: #d8b45a; }
+.ogc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.ogc-chip { padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: inherit; font-size: 11px; cursor: pointer; }
+.ogc-chip.on { background: #d8b45a; color: #222; border-color: #d8b45a; }
+.ogc-del { margin-top: 8px; padding: 6px; border-radius: 8px; border: 1px solid rgba(255,120,120,.5); background: transparent; color: #ff9a90; cursor: pointer; }
+.ogc-hint { opacity: .65; line-height: 1.6; }
+@media (max-width: 760px) { .ogc-body { grid-template-columns: 1fr; grid-template-rows: 1fr 140px; } .ogc-left { display: none; } .ogc-side { border-left: 0; border-top: 1px solid rgba(255,255,255,.1); } }
+.wpv { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,.2); display: flex; flex-direction: column; gap: 2px; }

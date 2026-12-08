@@ -9,6 +9,7 @@ import { stepPolitics } from "./politics.js";
 import { stepMilitary } from "./military.js";
 import { stepFallout } from "../special-ops.js";
 import { stepPeople, stepCities } from "./people.js";
+import { stepPosts } from "../posts.js";
 import { registerWcdeActions } from "./actions.js";
 import { integrityStep } from "../integrity.js";
 import { syncControl } from "../control.js";
@@ -53,6 +54,7 @@ export function wcdeExtension(ticker, ctx) {
   ticker.register("military", (c) => { for (const st of Object.values(c.civ.states)) if (st.alive && st.player) syncCorps(c, st); }, "stepCorps"); // v6.12.0: 担当国の軍団の兵力を毎月そろえる
   ticker.register("economy", (c) => { if (c.civ.monthIndex % 3 !== 0) return; for (const st of Object.values(c.civ.states)) if (st.alive && st.offices?.length) st.treasury -= officeUpkeep(st) * 3; }, "stepOfficeUpkeep"); // v6.12.0: 役職の維持費（3 か月ごと）
   ticker.register("people", stepPeople, "stepPeople");
+  ticker.register("people", stepPosts, "stepPosts"); // v7.5.0: 席（役職・軍）の引退・補充・AI の官制の再編。国ごとに月をずらして年 1 回（posts.js の yearlyTurn）
   ticker.register("people", stepEvents, "stepEvents"); // v6.19.0: 出来事（担当国は決断、アルゴリズム国家は自動）
   ticker.register("people", stepRecovery, "stepRecovery"); ticker.register("people", stepRuins, "stepRuins", { every: 12, offset: 7 }); // v6.19.0: 災厄からの回復・旧世界の遺跡
   ticker.register("people", stepCities, "stepCities");

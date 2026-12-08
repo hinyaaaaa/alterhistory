@@ -1,0 +1,20 @@
+// v7.5.0 B2: 盟約の画面。結成の前に名前の案が出て、書き換えて結成できる。軍事同盟が選べる。盟主は後から名前を変えられる。
+import { launch, root } from "./lib.mjs";
+import { pathToFileURL } from "node:url"; import path from "node:path"; import assert from "node:assert/strict";
+const { browser, page } = await launch({ width: 1280, height: 853 }); const errs = []; page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+await page.goto(pathToFileURL(path.join(root, "index.html")).href); await page.waitForSelector("#new"); await page.evaluate(() => { window.__v6.S.fastStart = true; });
+await page.click("#new"); await page.fill("#seed", "alliance-1"); await page.selectOption("#cells", "3000"); await page.click("#gen"); await page.waitForSelector("#delegate", { timeout: 120000 }); await page.click("#delegate"); await page.waitForTimeout(500);
+const ids = await page.evaluate(() => { const v = window.__v6, S = v.S; v.run({ type: "time.advance", months: 600 }); v.run({ type: "clock.setSpeed", speed: 0 }); const xs = Object.values(S.w.civ.states).filter((s) => s.alive && !s.dependency).sort((a, b) => b.pop - a.pop).slice(0, 4); v.run({ type: "control.take", stateId: xs[0].id }); for (const a of xs) for (const b of xs) if (a !== b) a.relations[b.id] = 60; S.hub = "diplo"; S.dtab = "pact"; S.hooks.render(); return xs.map((s) => s.id); });
+await page.waitForSelector('[data-purpose="military"]', { timeout: 10000 });
+await page.evaluate(() => document.querySelector('[data-purpose="military"]').click());
+await page.evaluate((ids) => { for (const id of ids.slice(1, 3)) document.querySelector(`[data-pm="${id}"]`).click(); }, ids);
+const sug = await page.evaluate(() => document.querySelector("#pact-name")?.value); assert.ok(sug && sug.length >= 2, "結成の前に、名前の案が入っている: " + sug);
+await page.evaluate(() => { const i = document.querySelector("#pact-name"); i.value = "  北辰の盟  "; i.dispatchEvent(new Event("change")); });
+assert.equal(await page.evaluate(() => document.querySelector("#pact-name").value), "北辰の盟", "整形される（前後の空白を除く）");
+await page.evaluate(() => document.querySelector("#pact-create").click()); await page.waitForTimeout(300);
+const made = await page.evaluate(() => { const { S } = window.__v6, ps = Object.values(S.w.civ.wcde.pacts.items); return ps.map((p) => ({ n: p.name, k: p.purpose })); });
+assert.ok(made.some((p) => p.n === "北辰の盟" && p.k === "military"), JSON.stringify(made));
+await page.waitForSelector("[data-rename]", { timeout: 5000 }); await page.evaluate(() => document.querySelector("[data-rename]").click()); await page.waitForSelector("#pact-rename", { timeout: 5000 });
+await page.evaluate(() => { document.querySelector("#pact-rename").value = "天津同盟"; document.querySelector("#pact-rename-ok").click(); }); await page.waitForTimeout(300);
+const names = await page.evaluate(() => Object.values(window.__v6.S.w.civ.wcde.pacts.items).map((p) => p.name)); assert.ok(names.includes("天津同盟") && !names.includes("北辰の盟"), JSON.stringify(names));
+assert.deepEqual(errs, [], "コンソールの未処理例外が無い"); console.log("v750-alliance e2e OK", JSON.stringify(made)); await browser.close();

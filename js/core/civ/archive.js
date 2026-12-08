@@ -49,7 +49,7 @@ export function survivalP(rec, nowMonth) {
   return fl + (1 - fl) * Math.exp(-(age - GRACE_YEARS) / tau);
 }
 /** 決定的な残存判定: 同じ (記録ID, historySeed, 日付) なら常に同じ */
-export const survives = (civ, rec, nowMonth = civ.monthIndex) => hashSeed(civ.historySeed, "archive", rec.eventId) / 4294967296 < survivalP(rec, nowMonth);
+export const survives = (civ, rec, nowMonth = civ.monthIndex) => hashSeed(civ.historySeed, "archive", rec.chain?.id ?? rec.eventId) / 4294967296 < survivalP(rec, nowMonth); // v7.5 A: 同じ連鎖の資料は同じ乱数で決まる（重要度の高いものが残るとき、同じ連鎖の仲間も残りやすい）
 
 // ---- 保管
 export const emptyArchive = () => ({ v: ARCHIVE_VERSION, chunks: {}, counts: {}, evBase: 0, total: 0, rev: 0 });
@@ -59,7 +59,7 @@ const bucketOf = (m) => Math.floor(m / 12 / CHUNK_YEARS);
 /** 作業バッファの出来事を資料の形へ。AI の判断の id・出自の詳細は持たない */
 export function toRecord(civ, e) {
   const pol = policyOf(e.kind), r = { eventId: e.eventId, date: e.date, t: monthOfEvent(e), kind: e.kind, ty: pol.ty, im: e.imp ?? pol.im, m: e.media ?? "oral", title: e.title, participants: e.participants, location: e.location ?? null, causes: e.causes?.length ? e.causes : [], effects: pol.im >= 2 ? (e.effects ?? []) : [], provenance: e.provenance ?? "simulation", ...(e.why ? { why: e.why } : {}) };
-  if (e.facts) r.facts = e.facts; return r;
+  if (e.facts) r.facts = e.facts; if (e.chain) r.chain = e.chain; /* v7.5 A: 出来事の連鎖 */ return r;
 }
 // v6.20.0: 外部保存（history-store.js）。civ ごとに実行時だけつなぐ。つながっているとき、コンパクションは資料を捨てず（事実の台帳は完全保存）、閉じた期間は外部へ移る
 const STORES = new WeakMap(); export const setStoreOf = (civ, st) => { if (st) STORES.set(civ, st); else STORES.delete(civ); }; export const storeOf = (civ) => STORES.get(civ) ?? null;

@@ -8,6 +8,9 @@ import { techScreen } from "./tech-view.js";
 import { tInfoV } from "../v6/nation.js";
 import { civ, legacy } from "./panels-common.js";
 import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
+import { personSpec } from "./person-view.js";
+import { postsSpec } from "./post-screens.js";
+import { callSpec } from "./call-screens.js";
 import { pSettings } from "../v6/views-b.js";
 import { Btn, H3, Row, Mut } from "./ui.js";
 import { APP_VERSION_LABEL } from "../../version.js";
@@ -20,6 +23,9 @@ export function screenSpec(sc = S.screen) {
   if (sc?.key === "declare") return declareSpec(sc);
   if (sc?.key === "peace") return peaceSpec(sc);
   if (sc?.key === "mobilize") return mobilizeSpec(sc);
+  if (sc?.key === "person") return personSpec(sc); // v7.5 A: 人物の wiki
+  if (sc?.key === "callarms") return callSpec(sc); // v7.5.0: 参戦を求める（call-screens.js）
+  if (sc?.key === "posts") return postsSpec(sc); // v7.5.0: 役職・任命（post-screens.js）
   if (sc && ["settings", "shortcut", "about"].includes(sc.key)) return specOf(sc, null);
   const st = sc && stateOf(sc.id);
   if (!st) return null;

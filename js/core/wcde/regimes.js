@@ -7,6 +7,7 @@
 import { groupCaps, POLITY_CAP } from "../civ/tech.js";
 import { OFFICE_LISTS, MODERN_REGIMES, MODERN_EXTRA, SIMPLE_CAP } from "./offices-data.js";
 import { POLITY_LIST, MIGRATE_REGIME, DEFAULT_BY_CORE } from "./polity30.js";
+import { LIB_OFFICES, LIB_BY_REGIME, defaultOrg, orgToOffices } from "./org.js"; // v7.5.0: 30 政体・役職候補ライブラリ（1,660 件）と組織図
 
 /** 役職: id → [表示名, 分野] 分野: ruler 元首／admin 行政／mil 軍／econ 経済／faith 信仰／law 司法／cult 文化／dipl 外交／intel 情報 */
 const LEGACY_OFFICES = Object.freeze({
@@ -36,8 +37,8 @@ const DOM = { R: "ruler", A: "admin", M: "mil", E: "econ", F: "faith", L: "law",
 const GEN_OFFICES = {}, GEN_BY_REGIME = {}, TAGS = {}; // v6.21.0: TAGS = 役職 id → { b: バフの印, d: 欠点の印 }（offices-data.js の「:印」）
 const parseTag = (t) => { const m = /^([stmchkdSTMCHKD])?(?:-([np$cmtb]))?$/.exec(t ?? ""); return { b: m?.[1] ?? null, d: m?.[2] ?? null }; };
 for (const [rid, text0] of Object.entries(OFFICE_LISTS)) { const ids = [], seen = new Set(); let n = 0, cnt = 0; const text = MODERN_REGIMES.includes(rid) ? text0 + "\n" + MODERN_EXTRA : text0; for (const line of text.trim().split("\n")) { const [k, ...names] = line.trim().split(/\s+/); const dom = DOM[k]; for (const tok of names) { const [ja, tg] = tok.split(":"); n++; if (seen.has(ja)) continue; seen.add(ja); if (SIMPLE_CAP[rid] && ++cnt > SIMPLE_CAP[rid]) continue; const old = byKey.get(`${dom}:${ja}`), id = old ?? `${rid}_${String(n).padStart(2, "0")}`; if (!old) GEN_OFFICES[id] = [ja, dom]; if (tg != null && dom !== "ruler" && !(id in TAGS)) TAGS[id] = parseTag(tg); ids.push(id); } } GEN_BY_REGIME[rid] = ids; }
-export const OFFICES = Object.freeze({ ...LEGACY_OFFICES, ...GEN_OFFICES });
-export const REGIMES = Object.freeze(Object.fromEntries(Object.entries(LEGACY_REGIMES).map(([id, r]) => [id, { ...r, ruler: r.ruler === "@" ? GEN_BY_REGIME[id][0] : r.ruler, offices: [...new Set([...r.offices, ...(GEN_BY_REGIME[id] ?? [])])] }])));
+export const OFFICES = Object.freeze({ ...LEGACY_OFFICES, ...GEN_OFFICES, ...LIB_OFFICES }); // 旧い役職（保存の互換）＋新しい候補ライブラリ
+export const REGIMES = Object.freeze(Object.fromEntries(Object.entries(LEGACY_REGIMES).map(([id, r]) => [id, { ...r, ruler: LIB_BY_REGIME[id]?.[0] ?? (r.ruler === "@" ? GEN_BY_REGIME[id][0] : r.ruler), offices: LIB_BY_REGIME[id] ?? [...new Set([...r.offices, ...(GEN_BY_REGIME[id] ?? [])])], oldRuler: r.ruler === "@" ? GEN_BY_REGIME[id]?.[0] : r.ruler, oldOffices: [...new Set([...r.offices, ...(GEN_BY_REGIME[id] ?? [])])] }]))); // v7.5.0: 選べる役職は、新しい候補ライブラリ。旧い役職の ID は、古い保存の国家のためだけに受け付ける
 export const REGIME_IDS = Object.freeze(Object.keys(REGIMES));
 /** 内部の政体から、標準の政体（古い保存・AI が作った国家の表示用） */
 export const DEFAULT_REGIME = DEFAULT_BY_CORE;
@@ -66,15 +67,15 @@ export function checkOffices(regime0, ids) {
   const regime = canonRegime(regime0);
   const r = REGIMES[regime]; if (!r) return "未知の政体"; if (!Array.isArray(ids)) return "役職の一覧が必要です";
   const set = new Set(ids); if (set.size !== ids.length) return "同じ役職が重複しています";
-  for (const i of ids) if (!r.offices.includes(i)) return `「${officeJa(i)}」はこの政体では置けません`;
-  if (!set.has(r.ruler)) return `元首の役職「${officeJa(r.ruler)}」は外せません`;
+  for (const i of ids) if (!r.offices.includes(i) && !r.oldOffices.includes(i)) return `「${officeJa(i)}」はこの政体では置けません`;
+  if (!set.has(r.ruler) && !set.has(r.oldRuler)) return `元首の役職「${officeJa(r.ruler)}」は外せません`;
   if (ids.length < MIN_OFFICES) return `役職は ${MIN_OFFICES} 以上`; if (ids.length > MAX_OFFICES) return `役職は ${MAX_OFFICES} まで`;
   return null;
 }
 /** 既定の役職（元首＋先頭から数個） */
 /** 旧い政体 id（部族制 tribal など）も受け付け、30 種の id へ読み替える（v7.1.0） */
 export const canonRegime = (id) => (REGIMES[id] ? id : MIGRATE_REGIME[id] ?? id);
-export const defaultOffices = (regime) => { const r = REGIMES[canonRegime(regime)]; return r.offices.slice(0, Math.min(r.offices.length, 5)).includes(r.ruler) ? r.offices.slice(0, Math.min(r.offices.length, 5)) : [r.ruler, ...r.offices.filter((x) => x !== r.ruler).slice(0, 4)]; };
+export const defaultOffices = (regime) => orgToOffices(defaultOrg(canonRegime(regime))); // v7.5.0: その政体の候補から一から作る既定の組織図
 
 // ---- 役職の効果（v6.12.0 → v6.21.0 で、乱数をやめて役職の意味に結びつけた）。役職ごとに「バフ 1 つ」と、あれば「欠点 1 つ」、維持費の階層がある。全部置くと、維持費と官僚肥大（安定度・民衆の支持）が重くなる。
 const clampN = (v, a, b) => (v < a ? a : v > b ? b : v), r4 = (x) => Math.round(x * 10000) / 10000;
@@ -100,7 +101,7 @@ export function officeInfo(id) {
 /** 国家の役職すべての効果（置いた役職の合計＋官僚肥大＋元首の力量）。上限あり（軽いバフ・デバフ）。mi: 摂政の期限の判定に使う */
 export function officeEffects(st, mi = null) {
   const o = { stab: 0, tax: 0, mil: 0, cult: 0, tech: 0, dipl: 0, scout: 0, fac: {}, units: 0, count: 0, comfort: 0, extra: 0, domains: 0 }, doms = new Set();
-  for (const x of st.offices ?? []) { const i = officeInfo(x.id); if (!i) continue; o.count++; o.units += i.tier; if (i.dom !== "ruler") doms.add(i.dom); for (const [k, v] of Object.entries(i.fx)) o[k] += v; for (const [k, v] of Object.entries(i.fac)) o.fac[k] = (o.fac[k] ?? 0) + v; }
+  for (const x of st.offices ?? []) { const i = officeInfo(x.id); if (!i) continue; o.count++; o.units += i.tier; if (i.dom !== "ruler") doms.add(i.dom); for (const [k, v] of Object.entries(i.fx)) o[k] += v * (x.mult ?? 1); for (const [k, v] of Object.entries(i.fac)) o.fac[k] = (o.fac[k] ?? 0) + v; } // v7.5.0: x.mult は保有者の能力・特性による倍率（0.8〜1.2。posts.js）
   o.domains = doms.size; if (o.count) { o.comfort = clampN(5 + Math.round(2 * Math.log2((st.pop ?? 0) / 5000 + 1)), 5, 20); o.extra = Math.max(0, o.count - o.comfort); o.stab -= Math.min(0.05, 0.003 * o.extra); o.fac.commoners = (o.fac.commoners ?? 0) - Math.min(0.08, 0.004 * o.extra); }
   const L = st.leader, reg = L?.regent && (mi == null || L.regent.until > mi) ? L.regent : null, skill = reg ? reg.skill : L?.skill, ld = typeof skill === "number" ? skill - 0.5 : 0; o.stab += ld * 0.05; o.tax += ld * 0.06; o.mil += ld * 0.05; o.tech += ld * 0.04; o.dipl += ld * 0.2; // v7.3.0: 指導者の能力は、技術・外交にも効く
   o.stab = r4(clampN(o.stab, -0.06, 0.06)); o.tax = r4(clampN(o.tax, -0.12, 0.12)); o.mil = r4(clampN(o.mil, -0.08, 0.08)); o.cult = r4(clampN(o.cult, -0.1, 0.1)); o.tech = r4(clampN(o.tech, -0.1, 0.1)); o.dipl = r4(clampN(o.dipl, -0.3, 0.3)); o.scout = r4(clampN(o.scout, -0.25, 0.25)); for (const k of Object.keys(o.fac)) o.fac[k] = r4(clampN(o.fac[k], -0.12, 0.12));

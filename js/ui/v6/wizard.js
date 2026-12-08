@@ -20,6 +20,8 @@ import {
   officeJa,
   MIN_OFFICES,
 } from "../../core/wcde/regimes.js";
+import { openOrgChart } from "../v7/orgchart.js";
+import { defaultOrg, checkOrg, orgToOffices, STATUS_JA, regimePreview } from "../../core/wcde/org.js";
 import { capitalSites, planCapital, planRealm, doctrineChoices, LEADER_TRAITS } from "../../core/wcde/founding.js";
 import { composeStateName } from "../../core/wcde/domains/naming.js";
 import { languageOfGroup, ensureProfile } from "../../core/wcde/domains/language.js";
@@ -93,6 +95,7 @@ export function openWizard(opts) {
     flag: null,
     regime: null,
     offices: [],
+    org: null,
     leader: { name: "", look: 0, age: 30, traits: [], origin: "" },
     cands: [],
     capital: null,
@@ -206,6 +209,7 @@ export function openWizard(opts) {
     if (!D.regime && ids.length) {
       D.regime = pickOf(ids);
       D.offices = defaultOffices(D.regime);
+      D.org = defaultOrg(D.regime);
     }
     rollName();
     rollFlag();
@@ -408,6 +412,8 @@ export function openWizard(opts) {
       chips,
     );
   };
+  // v7.5.0: 政体の中身の軽い紹介（選ぶと、その場で開く）
+  const regimeBox = (id) => { const pv = regimePreview(id); return h("div", { class: "wpv", "data-preview": id }, h("small", {}, `${pv.tier}・役職の候補 ${pv.candidates} 件（最初に置く ${pv.defaults} 件）`), ...pv.holders.map((t) => h("small", {}, t)), pv.sample.length ? h("small", { class: "dim" }, `主な役職: ${pv.sample.join("・")}`) : null); };
   const stepRegime = () =>
     h(
       "div",
@@ -428,48 +434,31 @@ export function openWizard(opts) {
               onclick: () => {
                 D.regime = id;
                 D.offices = defaultOffices(id);
+                D.org = defaultOrg(id);
                 render();
               },
             },
             h("b", {}, r.ja),
             h("small", {}, r.blurb),
             h("small", { class: "dim" }, `${r.center ? "統治の中心: " + r.center + "・" : ""}${officeJa(r.ruler)}${r.heredity ? "・世襲" : ""}`),
+            on ? regimeBox(id) : null,
           );
         })];
         }),
       ),
     );
   const stepOffices = () => {
-    const r = REGIMES[D.regime],
-      set = new Set(D.offices);
+    // v7.5.0: 組織図。政体の候補（30〜100 件）から、必要な役職だけを置き、矢印（指揮・任命）と状態（元首・首班など）を決める。前の組織図は引き継がず、一から作る
+    D.org ??= defaultOrg(D.regime);
+    const open = () => openOrgChart({ regime: D.regime, org: D.org, title: `${REGIMES[D.regime].ja}の組織図`, onSave: (o) => { D.org = o; D.offices = orgToOffices(o); render(); } });
+    const st = D.org.nodes.flatMap((n) => n.status.map((x) => `${STATUS_JA[x]}: ${n.name ?? officeJa(n.id)}`));
     return h(
       "div",
       { class: "wstep" },
-      h(
-        "div",
-        { class: "wgrid o" },
-        ...r.offices.map((id) => {
-          const dom = OFFICE_DOMAIN_JA[OFFICES[id]?.[1]] ?? "",
-            ruler = id === r.ruler,
-            on = set.has(id);
-          return h(
-            "button",
-            {
-              class: "wcard" + (on ? " on" : ""),
-              "data-office": id,
-              disabled: ruler,
-              onclick: () => {
-                on ? set.delete(id) : set.add(id);
-                D.offices = r.offices.filter((x) => set.has(x));
-                render();
-              },
-            },
-            h("b", {}, officeJa(id)),
-            h("small", { class: "dim" }, ruler ? "元首" : dom),
-          );
-        }),
-      ),
-      h("div", { class: "wcount" }, `${D.offices.length}`),
+      h("p", { class: "wnote" }, "政体に合った役職の候補から、この国の組織図をつくります。候補をすべて置いても構いません。置くほど維持費がかかります。"),
+      h("button", { class: "wcard on", id: "wz-org", onclick: open }, h("b", {}, "組織図を開く（全画面）"), h("small", {}, `${D.org.nodes.length} 役職・矢印 ${D.org.links.length} 本`)),
+      h("div", { class: "wgrid o" }, ...D.org.nodes.map((n) => h("div", { class: "wcard", "data-office": n.id }, h("b", {}, n.name ?? officeJa(n.id)), h("small", { class: "dim" }, n.status.map((x) => STATUS_JA[x]).join("・") || OFFICE_DOMAIN_JA[OFFICES[n.id]?.[1]] || "")))),
+      h("div", { class: "wcount" }, st.join("　")),
     );
   };
   const stepLeader = () => {
@@ -604,40 +593,30 @@ export function openWizard(opts) {
     paint();
     return h("div", { class: "wstep" }, host, info);
   };
+  const FXJ = { off: "攻め", def: "守り", logi: "補給", attr: "損耗", siege: "攻城", adapt: "適応", coh: "士気", landing: "上陸", armor: "装甲", subs: "潜水", strike: "打撃", mob: "動員", covert: "隠密", naval: "海", air: "空", space: "宇宙" };
   const stepDoctrine = () => {
+    // v7.5.0: 建国のとき、軍の流儀（人海戦術・優先火力・陣地戦略…）を必ず選ぶ。最初の段は、部族の総出・柵と砦のような素朴な形で、のちに発展させる
     const dc = doctrineChoices(w, []);
     return h(
       "div",
       { class: "wstep" },
+      h("p", { class: "wnote" }, "この国の軍が、どんな戦い方を軸に育つかを決めます。最初は素朴な形から始まり、技術と国庫に応じて発展します。あとから別の流儀へ移すこともできますが、費用と混乱がかかります。"),
       h(
         "div",
         { class: "wgrid o" },
-        h(
-          "button",
-          {
-            class: "wcard" + (D.doctrine == null ? " on" : ""),
-            onclick: () => {
-              D.doctrine = null;
-              render();
-            },
-          },
-          h("b", {}, "選ばない"),
-        ),
-        ...dc.map((d) =>
-          h(
+        ...dc.map((d) => {
+          const fx = Object.entries(d.target).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 4).map(([k, v]) => `${FXJ[k] ?? k}${v > 0 ? "＋" : "－"}`).join("　");
+          return h(
             "button",
-            {
-              class: "wcard" + (D.doctrine === d.id ? " on" : ""),
-              "data-doc": d.id,
-              onclick: () => {
-                D.doctrine = d.id;
-                render();
-              },
-            },
-            h("b", {}, d.ja),
-          ),
-        ),
+            { class: "wcard" + (D.doctrine === d.id ? " on" : ""), "data-doc": d.id, onclick: () => { D.doctrine = d.id; render(); } },
+            h("b", {}, `${d.glyph} ${d.lineJa}`),
+            h("small", {}, `最初の形: ${d.ja}`),
+            h("small", {}, d.desc),
+            h("small", {}, fx),
+          );
+        }),
       ),
+      D.doctrine == null ? h("p", { class: "wnote" }, "ひとつ選んでください。") : null,
     );
   };
   const spec = () => ({
@@ -646,6 +625,7 @@ export function openWizard(opts) {
     flag: D.flag,
     regime: D.regime,
     offices: D.offices,
+    org: D.org,
     leader: {
       name: D.leader.name.trim(),
       look: D.leader.look,
@@ -702,12 +682,14 @@ export function openWizard(opts) {
       : k === "regime"
         ? !!D.regime
         : k === "offices"
-          ? D.offices.length >= MIN_OFFICES
+          ? !!D.org && !checkOrg(D.regime, D.org)
           : k === "leader"
             ? D.leader.name.trim().length > 0
             : k === "capital"
               ? !!capInfo && !capInfo.error && !capInfo.why
-              : true;
+              : k === "doctrine"
+                ? D.doctrine != null
+                : true;
   const submit = () => {
     let r;
     if (mode === "player") r = act({ type: "founding.found", ...spec(), capital: D.capital });
@@ -727,7 +709,7 @@ export function openWizard(opts) {
         stateId: rf.stateId,
         kind: rf.kind,
         cell: rf.cell,
-        reform: { regime: D.regime, offices: D.offices, leader: spec().leader },
+        reform: { regime: D.regime, offices: D.offices, org: D.org, leader: spec().leader },
       });
     const res = r.result ?? r;
     if (!r.ok || res.ok === false) {

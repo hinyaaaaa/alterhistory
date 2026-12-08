@@ -11,6 +11,7 @@ import { makeEvent } from "../civ/events.js";
 import { retitle, leaderRng } from "./domains/naming.js";
 import { REGIMES, regimeOf, regimeGate, checkOffices, officeJa, canonRegime } from "./regimes.js";
 import { assignOffices, foundNation } from "./founding.js";
+import { checkOrg, orgToOffices, orgFromIds, defaultOrg, headOf, nameOf } from "./org.js";
 import { controlledState } from "./control.js";
 import { tagRebelCommanders } from "./decisions.js";
 
@@ -51,8 +52,8 @@ export function planUprising(w, { stateId, kind, cell }) {
 function applyReform(ctx, st, reform) {
   const { civ } = ctx, r = REGIMES[reform.regime], core = r.core, before = { polity: st.polity, regime: regimeOf(st) };
   st.regime = reform.regime; st.polity = core; st.interpDirty = true; const rt = retitle(st, core, civ.date.year); if (rt) { st.name = rt.name; st.nameBase = rt.base; st.titleYear = rt.year; }
-  st.leader = { name: String(reform.leader.name).trim(), bornAt: civ.monthIndex - Math.round(360 + leaderRng(civ, st, "reform")() * 120), heir: false, look: reform.leader.look ?? 0, title: officeJa(r.ruler) };
-  st.offices = null; assignOffices(ctx, st, reform.offices); if (st.politics) st.politics.lastRegimeChange = civ.monthIndex;
+  st.leader = { name: String(reform.leader.name).trim(), bornAt: civ.monthIndex - Math.round(360 + leaderRng(civ, st, "reform")() * 120), heir: false, look: reform.leader.look ?? 0, title: nameOf(reform.org, headOf(reform.org), officeJa(headOf(reform.org) ?? r.ruler)) };
+  st.offices = null; st.org = null; assignOffices(ctx, st, reform.offices ?? orgToOffices(reform.org), { org: reform.org }); /* v7.5.0: 政体が変わったら、組織図は一から */ if (st.politics) st.politics.lastRegimeChange = civ.monthIndex;
   return before;
 }
 /** 反乱を起こす。spec.found（国家をつくる反乱）か spec.reform（体制を変える反乱）を添える */
@@ -68,10 +69,10 @@ export function startUprising(w, { stateId, kind, cell, asState = null, found = 
     // 検証だけを先に（領域を切り離す前に、国名・政体・役職・為政者を確かめる）
     const probe = Object.values(civ.states).some((x) => x.alive && x.name === String(found.name ?? "").trim()); if (probe) return fail("同じ名前の国がすでにあります");
     const center = civ.groups[plan.center.groupId], gate = regimeGate(civ, center, found.regime); if (found.regime && gate) return fail(`この地では「${REGIMES[found.regime]?.ja}」を選べません（${gate}）`);
-    const oe = found.regime ? checkOffices(found.regime, found.offices) : "政体を選んでください"; if (oe) return fail(oe);
+    if (found.regime && found.org == null) found = { ...found, org: found.offices?.every((i) => String(i).startsWith("AH-OFF-")) ? orgFromIds(found.regime, found.offices) : defaultOrg(found.regime) }; const oe = found.regime ? checkOrg(found.regime, found.org) : "政体を選んでください"; if (oe) return fail(oe); found = { ...found, offices: orgToOffices(found.org) }; // v7.5.0: 組織図
   } else {
     if (!reform) return fail("成功したときに樹立する体制（政体・役職・為政者）を決めてください");
-    if (!REGIMES[reform.regime]) return fail("政体を選んでください"); const oe = checkOffices(reform.regime, reform.offices); if (oe) return fail(oe);
+    if (!REGIMES[reform.regime]) return fail("政体を選んでください"); if (reform.org == null) reform = { ...reform, org: reform.offices?.every((i) => String(i).startsWith("AH-OFF-")) ? orgFromIds(reform.regime, reform.offices) : defaultOrg(reform.regime) }; const oe = checkOrg(reform.regime, reform.org); if (oe) return fail(oe); reform = { ...reform, offices: orgToOffices(reform.org) };
     const ln = String(reform.leader?.name ?? "").trim(); if (!ln || ln.length > 30) return fail("新しい為政者の名前は 1〜30 文字で決めてください");
     const gate = regimeGate(civ, civ.groups[st.capitalGroupId] ?? regionGs[0], reform.regime); if (gate) return fail(`この国では「${REGIMES[reform.regime].ja}」はまだ選べません（${gate}）`);
   }
@@ -104,5 +105,16 @@ export function setOffices(w, { stateId, offices }) {
   assignOffices(ctx, st, offices);
   const added = offices.filter((x) => !before.includes(x)).map(officeJa), removed = before.filter((x) => !offices.includes(x)).map(officeJa);
   makeEvent(civ, ctx.ids, { kind: "office_reform", title: `${st.name}が官制を改めた${added.length ? `（置く: ${added.join("・")}）` : ""}${removed.length ? `（廃す: ${removed.join("・")}）` : ""}`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { stateId: st.id, offices: offices.slice() }, provenance: "player" });
+  return { ok: true, changed: true, added, removed };
+}
+
+/** v7.5.0: 組織図の組み替え（いつでも・費用なし）。役職・矢印・状態・表示名・位置をまとめて受ける。担当者は残る人を引き継ぐ */
+export function setOrg(w, { stateId, org }) {
+  const { civ, sim } = w, ctx = sim.ctx, st = civ.states[stateId]; if (!st?.alive) return fail("その国家は存在しません");
+  const rg = regimeOf(st), err = checkOrg(rg, org); if (err) return fail(err);
+  const before = (st.offices ?? []).map((o) => o.id), ids = orgToOffices(org); assignOffices(ctx, st, ids, { keep: st.offices, org });
+  const added = ids.filter((x) => !before.includes(x)).map(officeJa), removed = before.filter((x) => !ids.includes(x)).map(officeJa);
+  if (st.leader) st.leader.title = nameOf(org, headOf(org), officeJa(headOf(org)));
+  if (added.length || removed.length) makeEvent(civ, ctx.ids, { kind: "office_reform", title: `${st.name}が官制を改めた${added.length ? `（置く: ${added.slice(0, 4).join("・")}${added.length > 4 ? "ほか" : ""}）` : ""}${removed.length ? `（廃す: ${removed.slice(0, 4).join("・")}${removed.length > 4 ? "ほか" : ""}）` : ""}`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { stateId: st.id, added: added.length, removed: removed.length }, provenance: "player" });
   return { ok: true, changed: true, added, removed };
 }

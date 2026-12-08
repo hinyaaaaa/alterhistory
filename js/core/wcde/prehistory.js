@@ -8,7 +8,7 @@
 import { createIdGen } from "../civ/ids.js";
 import { emptyLayers, newGroup, hashSeed, rngOf, CIV_STATE_VERSION } from "../civ/civ-state.js";
 import { fromMonthIndex, monthIndex } from "../civ/tick.js";
-import { createCulture, createLanguage, createReligion } from "../civ/culture.js";
+import { createCulture, createLanguage, createReligion, consolidateCultures } from "../civ/culture.js";
 import { makeEvent } from "../civ/events.js";
 import { POP, groupCapacity, reachable, cellCapacity, spawnGroup, territoryOf, verGE } from "../civ/population.js";
 import { updateRoads } from "../civ/roads.js";
@@ -174,11 +174,10 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
           if (ce.landWater[g.cell] === LAND_WATER.LAND && (g.knowledge.seafaring >= 1) && t.cost >= POP.waterCost * res * 0.5) { stats.seaCrossings++; if (stats.seaCrossings === 1) note("sea_crossed", "海を渡って新しい土地へ人々が移った", [{ entityId: g.id, role: "origin" }, { entityId: child.id, role: "settlers" }], child); }
           // 文化・言語・宗教の分化: 世代を重ねて離れるほど分かれる（孤立）。文化の分化は言語より遅い
           const co = child.cohorts[0];
-          if (child.gen >= 8 && rng() < 0.5) { /* v6.20.1: 文化が先に分かれ、言葉はそのうち半分だけ分かれる（以前は言葉が先に、文化はその 1/4 だけで、言語が文化の 2 倍以上に増えていた） */ const nc = createCulture(civ, ids, rng, { parent: co.cultureId, cell: child.cell }); co.cultureId = nc; child.gen = 0; if (rng() < 0.5) co.languageId = createLanguage(civ, ids, rng, { parent: co.languageId, cultureId: nc }); if (co.religionId && rng() < 0.4) co.religionId = createReligion(civ, ids, rng, { parent: co.religionId }); }
+          if (child.gen >= 8 && rng() < 0.5 * Math.max(0, 1 - Object.keys(civ.cultures).length / 110)) { /* v7.5.0: 文化は大きな単位に。先史でできる文化の数に上限をかけ、終わりに併合してまとめる */ /* v6.20.1: 文化が先に分かれ、言葉はそのうち半分だけ分かれる（以前は言葉が先に、文化はその 1/4 だけで、言語が文化の 2 倍以上に増えていた） */ const nc = createCulture(civ, ids, rng, { parent: co.cultureId, cell: child.cell }); co.cultureId = nc; child.gen = 0; if (rng() < 0.5) co.languageId = createLanguage(civ, ids, rng, { parent: co.languageId, cultureId: nc }); if (co.religionId && rng() < 0.4) co.religionId = createReligion(civ, ids, rng, { parent: co.religionId }); }
         }
       }
-      // 宗教の発生（象徴的な行動が現れる後半から。大きな集団で）
-      { const co = g.cohorts[0]; if (!co.religionId && frac > 0.15 && g.pop > 300) { const known = cultRel.get(co.cultureId); if (known) co.religionId = known; else if (rng() < 0.01) { co.religionId = createReligion(civ, ids, rng); cultRel.set(co.cultureId, co.religionId); } } else if (co.religionId && !cultRel.has(co.cultureId)) cultRel.set(co.cultureId, co.religionId); }
+      // v7.5.0: 宗教は先史には置かない。年 0 以降、町・都市ができてから、大系統が時代の順に 1 つずつ興る（culture.js）
     }
     worldPop = total; stepEco(world, civ, order.map((i) => civ.groups[i]).filter(Boolean), stepMonths / 12, { ice, laws: cfg.laws });
     if (n > stats.peakGroups) stats.peakGroups = n;
@@ -188,6 +187,7 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
   }
   // --- 先史の終わり: 年 0 に合わせる。定住できる集団は集落を持つ（個別のイベントは作らず、集計に残す）
   civ.monthIndex = monthIndex(0, 1); civ.date = fromMonthIndex(civ.monthIndex);
+  consolidateCultures(civ, 36); // v7.5.0: 文化を大きな単位（約 36）にまとめる
   calibrateStart(world, civ); // v6.8.0: 世界の人口を史実の起点（約 1,400 万人）へそろえる
   let sitePlan = null; // v6.13.0: 集落を持つ集団とそのセルを、適地スコアの高い順に・間隔をまちまちにして決める
   if (siteNew) {

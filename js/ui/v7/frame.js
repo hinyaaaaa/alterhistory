@@ -13,7 +13,7 @@ export function buildFrame(root, cv) {
     h("header", { id: "top" }),
     h("nav", { id: "rail", "aria-label": "入口" }),
     h("aside", { id: "lp", class: "v-scroll" }, h("button", { class: "v-btn g s v-stale", id: "prefresh", title: "世界が進んだので、このページの内容は古くなっています" }, "↻ 最新の状態に更新"), h("div", { id: "lpin" })),
-    h("button", { id: "ph", title: "パネルを畳む／開く", "aria-label": "パネルを畳む／開く" }, chevron()),
+    h("div", { id: "pe", title: "押す・引くと、パネルを畳む／開く（[ ] キーでも）", role: "separator", "aria-orientation": "vertical" }),
     h("main", { id: "stage" }, cv, h("div", { id: "callout" }), h("div", { id: "newscall" })),
     h("div", { class: "v-fl", id: "tools" }, h("button", { class: "v-btn g s", id: "bl" }, "表示"), h("button", { class: "v-btn g s", id: "bs" }, "検索")),
     h("div", { class: "v-fl", id: "lay" }),
@@ -29,11 +29,6 @@ export function buildFrame(root, cv) {
   );
   root.replaceChildren(el);
   return el;
-}
-function chevron() {
-  const s = iconSvg("chev", 12);
-  s.setAttribute("viewBox", "0 0 12 20");
-  return s;
 }
 export { logoSvg };
 

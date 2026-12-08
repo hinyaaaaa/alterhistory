@@ -2,6 +2,7 @@
 //   ・地図の描画用データは WorldState から都度導出する。正本は持たない。
 //   ・色相だけに頼らない: 国境線（実線）・交戦国（赤の破線の縁取り）・都市（点）・陰影を重ねる。凡例は選んだ層の実データから作る。
 //   ・軽さ: 地形・気候の層と陰影は、見ている範囲が変わったときだけ描き直して画像として持つ。ドラッグ・ズームの最中は画像を動かすだけにして、止まってから描き直す。
+import { provinceNameOf } from "../../core/wcde/domains/regions.js";
 import { cellRand } from "../../core/world/sites.js";
 import { colorOf, polityJa, assignColors, resetColors, hasColor } from "./common.js";
 import { pastView } from "../../core/civ/archive.js";
@@ -42,6 +43,7 @@ export const LAYERS = [
   ["cities", "都市（名前は近づくと出る）", "mark"],
   ["armies", "軍（旗札）", "mark"],
   ["labels", "国名", "mark"],
+  ["regions", "地方名（近づくと出る）", "mark"],
   ["grid", "経緯線", "line"],
   ["cells", "区画線", "line"],
 ];
@@ -54,7 +56,7 @@ export const GROUPS = [
 export const FILL_IDS = LAYERS.filter(([, , g]) => g === "ground" || g === "social").map(([id]) => id);
 /** プリセット: [id, 表示名, レイヤー] */
 /** 初期に表示する層（v6.3.0 でプリセットは廃止。層は個別に切り替える） */
-export const DEFAULT_LAYERS = ["states", "relief", "rivers", "borders", "cities", "armies", "labels"];
+export const DEFAULT_LAYERS = ["states", "relief", "rivers", "borders", "cities", "armies", "labels", "regions"];
 export const DEFAULT_ALPHA = {
   heightmap: 1,
   biomes: 1,
@@ -146,6 +148,7 @@ export class MapView {
     canvas.addEventListener("click", (e) => {
       if (!this.moved) this.click(e);
     });
+    canvas.addEventListener("dblclick", (e) => { this.click(e, true); }); // v7.5 A: 都市の吹き出しは、ダブルクリックしたときだけ
     this.pan();
     if (typeof ResizeObserver !== "undefined" && canvas.parentElement)
       new ResizeObserver(() => this.draw()).observe(canvas.parentElement);
@@ -780,6 +783,15 @@ export class MapView {
         }
       }
     }
+    if (L.has("cities")) { // v7.5 A: 首都は拡大率が低くても必ず見分けられる（二重の輪と星。担当国は大きく・金色。国名を添える）
+      const me = this.me ?? null; ctx.lineJoin = "round";
+      for (const st of Object.values(civ.states)) {
+        if (!st.alive) continue; const g = civ.groups[st.capitalGroupId], c = g ? (civ.settlements[g.settlementId]?.cell ?? g.cell) : null; if (c == null) continue;
+        const [x, y] = geo.proj(...sitePos(geo, c)), mine = st.id === me || st.player, r = (mine ? 6.2 : 4.6) / sk, col = colorOf(st.id);
+        ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, TAU); ctx.lineWidth = 2.2 / sk; ctx.strokeStyle = "rgba(20,16,10,.9)"; ctx.stroke(); ctx.lineWidth = 1.2 / sk; ctx.strokeStyle = mine ? "#e8c76a" : col; ctx.stroke();
+        ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = mine ? "#ffe9a0" : "#fff4cf"; ctx.fill(); ctx.lineWidth = 1 / sk; ctx.strokeStyle = "#2a2018"; ctx.stroke();
+      }
+    }
     if (L.has("cities") && k >= 1.5) { // v7.3.0: 近づくと、大きな都市から順に名前が現れる（重なりは大きい方を残す）
       const list = Object.values(civ.settlements).filter((s) => s.name && s.pop >= 800).sort((a, b) => b.pop - a.pop), taken = new Map(), fs = 12 / k;
       ctx.font = `600 ${fs}px "Noto Sans JP", "Yu Gothic", sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle"; let shown = 0;
@@ -792,11 +804,29 @@ export class MapView {
       }
       ctx.globalAlpha = 1;
     }
+    if (L.has("regions") && k >= 2.4) { // v7.5 A: 地方名。近づくと、拡大率に応じた間隔で（重ならないように）現れる。名前は provinceNameOf（決定的）
+      const wd = this.w.world, nCell = wd.cell.landWater.length, bw = 150 / k, bh = 46 / k, best = new Map(), vis = (x, y) => x * k + v.x > -60 && x * k + v.x < this.cv.width + 60 && y * k + v.y > -20 && y * k + v.y < this.cv.height + 20;
+      for (let c = 0; c < nCell; c++) { if (wd.cell.landWater[c] !== 1) continue; const [x, y] = geo.proj(cen[2 * c], cen[2 * c + 1]); if (!vis(x, y)) continue; const key = `${Math.floor(x / bw)},${Math.floor(y / bh)}`, hv = cellRand(7, c, 77); const cur = best.get(key); if (!cur || hv < cur.hv) best.set(key, { c, x, y, hv }); }
+      const cache = (this._pn ??= new Map()); ctx.font = `italic 500 ${12.5 / k}px "Zen Old Mincho", "Noto Serif JP", serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.globalAlpha = Math.min(0.8, (k - 2.4) / 0.8 + 0.2); let shown = 0;
+      for (const { c, x, y } of best.values()) { if (shown++ > 60) break; let nm = cache.get(c); if (nm === undefined) { nm = provinceNameOf({ civ, world: wd }, c); cache.set(c, nm); } if (!nm) continue; ctx.lineWidth = 2.6 / k; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14,18,20,.8)"; ctx.strokeText(nm, x, y); ctx.fillStyle = "#cfe0e6"; ctx.fillText(nm, x, y); }
+      ctx.globalAlpha = 1;
+    }
     if (L.has("armies")) { // v7.3.0: 軍の旗札（Azgaar 風）。担当国は軍団ごとに駐屯地へ、ほかの国は首都のそばに総兵力を出す
       const mk = (g, st, n, dy, mine) => { if (!g) return; const [x, y] = geo.proj(cen[2 * g.cell], cen[2 * g.cell + 1]), w = 15 / sk, hgt = 9 / sk, X = x - w / 2, Y = y + 7 / sk + dy / sk; ctx.fillStyle = colorOf(st.id) ?? "#888"; ctx.strokeStyle = mine ? "#f0c14d" : "rgba(10,10,14,.9)"; ctx.lineWidth = (mine ? 1.8 : 1.1) / sk; ctx.beginPath(); ctx.rect(X, Y, w, hgt); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = `700 ${7.2 / sk}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineWidth = 1.6 / sk; const t = n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(Math.round(n)); ctx.strokeText(t, x, Y + hgt / 2 + 0.3 / sk); ctx.fillText(t, x, Y + hgt / 2 + 0.3 / sk); };
       const me = civ.wcde?.control?.stateId, warring = new Set(); for (const id of civ.activeWarIds ?? []) for (const q of [...civ.wars[id].sides.a, ...civ.wars[id].sides.d]) warring.add(q);
       for (const st of Object.values(civ.states)) { if (!st.alive || !(st.army > 0)) continue; const mine = st.id === me, show = mine || warring.has(st.id) || k >= 2.2; if (!show) continue; const cap = civ.groups[st.capitalGroupId];
-        if (mine && st.corps?.list?.length) { const by = new Map(); for (const cp of st.corps.list) { const g = civ.groups[cp.at] ?? cap; by.set(g?.id, [...(by.get(g?.id) ?? []), cp]); } for (const [gid, cps] of by) cps.forEach((cp, i) => mk(civ.groups[gid], st, cp.size, i * 10, true)); } else mk(cap, st, st.army, 0, mine); }
+        if (mine && st.corps?.list?.length) { const by = new Map(); for (const cp of st.corps.list) { const g = civ.groups[cp.at] ?? cap; by.set(g?.id, [...(by.get(g?.id) ?? []), cp]); } for (const [gid, cps] of by) { cps.slice(0, 3).forEach((cp, i) => mk(civ.groups[gid], st, cp.size, i * 10, true)); if (cps.length > 3 && civ.groups[gid]) { const [bx, by2] = geo.proj(cen[2 * civ.groups[gid].cell], cen[2 * civ.groups[gid].cell + 1]); ctx.font = `700 ${10 / sk}px sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#f0c14d"; ctx.strokeStyle = "rgba(10,10,14,.9)"; ctx.lineWidth = 3 / sk; ctx.strokeText(`＋${cps.length - 3}`, bx + 9 / sk, by2 + 27 / sk); ctx.fillText(`＋${cps.length - 3}`, bx + 9 / sk, by2 + 27 / sk); } } /* v7.5 A: 重なった部隊は 3 つまで描き、残りは「＋n」にまとめる */ } else mk(cap, st, st.army, 0, mine); }
+    }
+    if (L.has("armies")) { // v7.5 A: 部隊の行き先（点線の矢印）・包囲（二重の輪）・占領（四角）。担当国の軍団と、担当国が関わる戦争の占領地を、既存の出力から読むだけ（戦争の計算は変えない）
+      const me2 = civ.wcde?.control?.stateId, stm = me2 && civ.states[me2], pt = (gid) => { const g = civ.groups[gid]; return g ? geo.proj(cen[2 * g.cell], cen[2 * g.cell + 1]) : null; };
+      if (stm?.corps?.list) for (const cp of stm.corps.list) {
+        const o = cp.order, a = pt(cp.at), b = o?.targetGroupId ? pt(o.targetGroupId) : null; if (!a || !b || !["march", "siege", "retreat"].includes(o.kind)) continue;
+        const col = o.kind === "retreat" ? "#9fb0c0" : o.kind === "siege" ? "#e0a050" : "#f0c14d", ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        ctx.setLineDash([5 / sk, 4 / sk]); ctx.strokeStyle = "rgba(10,10,14,.85)"; ctx.lineWidth = 3.4 / sk; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 1.8 / sk; ctx.stroke(); ctx.setLineDash([]);
+        const ah = 7 / sk; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - ah * Math.cos(ang - 0.45), b[1] - ah * Math.sin(ang - 0.45)); ctx.lineTo(b[0] - ah * Math.cos(ang + 0.45), b[1] - ah * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill();
+        if (o.kind === "siege") for (const r of [6, 9]) { ctx.beginPath(); ctx.arc(b[0], b[1], r / sk, 0, TAU); ctx.strokeStyle = r === 6 ? "#e0a050" : "rgba(224,160,80,.5)"; ctx.lineWidth = 1.6 / sk; ctx.stroke(); }
+      }
+      if (stm) for (const wid of stm.warIds ?? []) { const w = civ.wars[wid]; if (!w || w.status !== "active") continue; for (const gid of w.occupied ?? []) { const p = pt(gid), side = w.ops?.occ?.[gid]; if (!p || !side) continue; const r = 5 / sk, col = colorOf(side === "a" ? w.aggressor : w.defender) ?? "#fff"; ctx.strokeStyle = "rgba(10,10,14,.9)"; ctx.lineWidth = 3.2 / sk; ctx.strokeRect(p[0] - r, p[1] - r, r * 2, r * 2); ctx.strokeStyle = col; ctx.lineWidth = 1.6 / sk; ctx.strokeRect(p[0] - r, p[1] - r, r * 2, r * 2); } }
     }
     { // v7.3.0: 戦地の印。担当国が関わる戦争の、直近 2 年の戦いに×（勝った側の色）。名のある戦いは拡大すると名前が出る。再生用の時間軸の代わり
       const me = civ.wcde?.control?.stateId, st0 = me && civ.states[me];
@@ -966,7 +996,7 @@ export class MapView {
     }
   }
 
-  click(e) {
+  click(e, dbl = false) {
     const r = this.cv.getBoundingClientRect(),
       v = this.view,
       x = ((e.clientX - r.left) * (this.cv.width / r.width) - v.x) / v.k,
@@ -993,6 +1023,7 @@ export class MapView {
       stateId: g?.stateId ?? null,
       group: g ?? null,
       settlement: st ?? null,
+      dbl,
       x: e.clientX - r.left,
       y: e.clientY - r.top,
     });

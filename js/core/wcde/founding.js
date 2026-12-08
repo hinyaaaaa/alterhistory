@@ -3,6 +3,7 @@
 //   領域は首都の周りの「国家のない集団」から WCDE が決める（ユーザーは決めない）。
 //   先史が終わると phase=founding で止まり、担当して始める（フローA）か、世界に任せて始める（フローB・創造主）。
 import { pname } from "./domains/naming.js";
+import { LINE_BY_ID } from "./domains/doctrine.js";
 import { groupCaps, adoptable, touchAdopted, TECH } from "../civ/tech.js";
 import { evaluateFormation, formState, VIA } from "../civ/states.js";
 import { spatialOf, invalidateMonthCaches } from "../civ/spatial.js";
@@ -14,6 +15,7 @@ import { lifeScale } from "../civ/species.js";
 import { languageOfGroup } from "./domains/language.js";
 import { takeControl } from "./control.js";
 import { initMilitary, nodesOf, canAdopt, adoptDoctrine } from "./domains/military.js";
+import { defaultOrg, checkOrg, orgToOffices, orgFromIds, headOf, nameOf } from "./org.js";
 import { REGIMES, DEFAULT_REGIME, regimeGate, checkOffices, defaultOffices, officeJa, OFFICES, regimeOf, canonRegime } from "./regimes.js";
 import { groupStage } from "../civ/settlements.js"; // v7.0.0
 
@@ -106,26 +108,28 @@ export function techChoices(w, groupIds) {
 }
 export function doctrineChoices(w, techKeys = []) {
   const stub = { id: "stub", techAdopted: Object.fromEntries(techKeys.map((k) => [k, 0])), military: initMilitary(), treasury: 1e9 };
-  return nodesOf(stub).filter((d) => !d.special && canAdopt(stub, d.id).ok && !(d.prereq?.length)).map((d) => ({ id: d.id, ja: d.ja, branch: d.branch ?? null, cost: d.cost }));
+  return nodesOf(stub).filter((d) => !d.special && canAdopt(stub, d.id).ok && !(d.prereq?.length)).map((d) => { const l = LINE_BY_ID[d.branch]; return { id: d.id, ja: d.ja, branch: d.branch ?? null, cost: d.cost, lineJa: l?.ja ?? d.ja, desc: l?.desc ?? "", color: l?.color ?? null, glyph: l?.glyph ?? "", target: l?.target ?? {} }; }); // v7.5.0: 系統の名前・説明・効果も返す（建国画面で選ばせる）
 }
 
 /* ---------- 為政者・役職の担当者 ---------- */
 const personName = (ctx, civ, cap, rng) => pname(ctx.nameGen, civ, cap, rng) ?? "名もなき人";
 /** 役職の担当者を決める（元首は為政者）。決定的（シミュレーションの乱数を使わない） */
-export function assignOffices(ctx, st, ids, { keep = null } = {}) {
+export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
+  { const rg = regimeOf(st); st.org = org ? JSON.parse(JSON.stringify(org)) : orgFromIds(rg, ids, st.org && st.orgRegime === rg ? st.org : null); st.orgRegime = rg; ids = orgToOffices(st.org); } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
   const { civ } = ctx, cap = civ.groups[st.capitalGroupId] ?? Object.values(civ.groups).find((g) => g.stateId === st.id), r = REGIMES[regimeOf(st)], old = new Map((keep ?? st.offices ?? []).map((o) => [o.id, o]));
-  st.offices = ids.map((id) => { if (id === r.ruler) return { id, holder: { name: st.leader.name, look: st.leader.look ?? 0 }, since: old.get(id)?.since ?? civ.monthIndex }; const o = old.get(id); if (o) return o; const rng = leaderRng(civ, st, "office", id); return { id, holder: { name: personName(ctx, civ, cap, rng), look: Math.floor(rng() * LOOKS) }, since: civ.monthIndex }; });
+  st.offices = ids.map((id) => { if (id === (headOf(st.org) ?? r.ruler)) return { id, holder: { name: st.leader.name, look: st.leader.look ?? 0 }, since: old.get(id)?.since ?? civ.monthIndex }; const o = old.get(id); if (o) return o; const rng = leaderRng(civ, st, "office", id); return { id, holder: { name: personName(ctx, civ, cap, rng), look: Math.floor(rng() * LOOKS) }, since: civ.monthIndex }; });
   st.interpDirty = true; return st.offices;
 }
 /** AI の国家など、役職を持たない国家に、標準の役職を置く（読み取りのたびに呼んでよい） */
-export function ensureOffices(ctx, st) { if (!st.offices?.length) assignOffices(ctx, st, defaultOffices(regimeOf(st))); return st.offices; }
+export function ensureOffices(ctx, st) { const rg = regimeOf(st); if (!st.offices?.length || !st.org || st.orgRegime !== rg) assignOffices(ctx, st, st.org && st.orgRegime === rg ? orgToOffices(st.org) : defaultOffices(rg), { keep: st.offices }); return st.offices; } // v7.5.0: 古い保存・政体が変わった国には、その政体の組織図を作る
 
 /* ---------- 検証と共通の建国 ---------- */
 function checkSpec(w, s) {
   const { civ } = w;
   const auto = !!s.auto, nm = String(s.name ?? "").trim(); if ((!nm && !auto && !s.nameParts?.base) || nm.length > 30) return fail("国名は 1〜30 文字で決めてください"); if (nm && Object.values(civ.states).some((x) => x.alive && x.name === nm)) return fail("同じ名前の国がすでにあります");
   if (!REGIMES[s.regime]) return fail("政体を選んでください");
-  const oe = checkOffices(s.regime, s.offices); if (oe) return fail(oe);
+  if (s.org == null) s.org = s.offices && s.offices.every((i) => typeof i === "string" && i.startsWith("AH-OFF-")) ? orgFromIds(s.regime, s.offices) : defaultOrg(s.regime); // v7.5.0: 組織図を指定しなければ、役職の一覧から、それもなければ既定の組織図
+  { const oe = checkOrg(s.regime, s.org); if (oe) return fail(oe); s.offices = orgToOffices(s.org); }
   const ln = String(s.leader?.name ?? "").trim(); if ((!ln && !auto) || ln.length > 30) return fail("為政者の名前は 1〜30 文字で決めてください");
   if (s.leader?.look != null && !(Number.isInteger(s.leader.look) && s.leader.look >= 0 && s.leader.look < 1000)) return fail("顔の指定が不正です");
   return { ok: true, name: nm, leaderName: ln };
@@ -136,7 +140,7 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   const spec = spec0 && spec0.regime ? { ...spec0, regime: canonRegime(spec0.regime) } : spec0; // v7.1.0
   const { civ, sim } = w, ctx = sim.ctx, c = checkSpec(w, spec); if (!c.ok) return c;
   const plan = planCapital(w, spec.capital ?? {}); if (!plan.ok) return plan;
-  const capG = plan.group ?? civ.groups[plan.parentId]; const gate = regimeGate(civ, capG, spec.regime); if (gate) return fail(`この首都では「${REGIMES[spec.regime].ja}」を選べません（${gate}）`);
+  const capG = plan.group ?? civ.groups[plan.parentId]; const gate = mode === "creator" ? null : regimeGate(civ, capG, spec.regime); /* v7.5.0: 創造主は、技術・解禁の条件なしに、どの政体の国でも作れる */ if (gate) return fail(`この首都では「${REGIMES[spec.regime].ja}」を選べません（${gate}）`);
   const techs = [...new Set(spec.techs ?? [])]; if (techs.length > MAX_START_TECH) return fail(`最初に取れる技術は ${MAX_START_TECH} つまで`);
   // 技術・ドクトリンの検証は、首都を確定する前に（失敗したら世界を変えない）
   const realm0 = spec.groupIds ?? planRealm(w, plan.groupId ?? plan.parentId).groupIds, allowed = new Set(techChoices(w, realm0).map((t) => t.key));
@@ -145,14 +149,14 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   const cap = commitCapital(ctx, plan); const realm = (spec.groupIds ?? planRealm(w, cap.id).groupIds).slice(); if (!realm.includes(cap.id)) realm.unshift(cap.id);
   ctx._spatial = null; const f = evaluateFormation(ctx, cap), via = viaIn ?? (f?.via ?? viaFallback(civ, cap));
   let nm = c.name; const np = spec.nameParts?.base ? spec.nameParts : null; if (np) { nm = composeStateName(np.base, REGIMES[spec.regime].core, via, civ.date.year, np.sfx ?? ""); if (Object.values(civ.states).some((x) => x.alive && x.name === nm)) return fail("同じ名前の国がすでにあります"); }
-  const st = formState(ctx, { via, groupIds: realm, player: mode === "player", name: nm || null, polity: REGIMES[spec.regime].core, predecessor, cause, capitalGroupId: cap.id }); if (!st) return fail("国家の形成に失敗しました");
+  const st = formState(ctx, { via, groupIds: realm, player: mode === "player", forced: mode !== "rebel", name: nm || null, polity: REGIMES[spec.regime].core, predecessor, cause, capitalGroupId: cap.id }); if (!st) return fail("国家の形成に失敗しました");
   st.regime = spec.regime; if (np) { st.nameBase = np.base; st.nameSfx = np.sfx ?? ""; st.titleYear = civ.date.year; }
   st.nameLang ??= ctx.nameLangOf?.(cap) ?? null; st.regnal = {}; delete st.throneNames; delete st.epithets; // 国の言語が決まったので、名乗りの型を決め直す
   if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; }
   const ld = spec.leader ?? {}; if (Number.isFinite(ld.age) && ld.age >= 14 && ld.age <= 90) st.leader.bornAt = civ.monthIndex - Math.round(ld.age * 12 * lifeScale(civ, st)); if (Array.isArray(ld.traits)) st.leader.traits = ld.traits.filter((k) => LEADER_TRAITS[k]).slice(0, 3);
   if (spec.flag) st.flag = normalizeFlag(spec.flag);
-  st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = officeJa(REGIMES[spec.regime].ruler);
-  assignOffices(ctx, st, spec.offices);
+  st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = nameOf(spec.org, headOf(spec.org), officeJa(headOf(spec.org) ?? REGIMES[spec.regime].ruler));
+  assignOffices(ctx, st, spec.offices, { org: spec.org });
   st.techAdopted = st.techAdopted ?? {}; for (const k of techs) st.techAdopted[k] = civ.monthIndex; touchAdopted(st);
   if (spec.doctrine != null) { const pay = (nodesOf(st).find((d) => d.id === spec.doctrine)?.cost ?? 0); st.treasury += pay; const r = adoptDoctrine(ctx, st, spec.doctrine, { provenance: mode === "creator" ? "creator" : "player" }); if (!r.ok) st.treasury -= pay; }
   makeEvent(civ, ctx.ids, { kind: "state_constituted", title: `${st.name}が「${REGIMES[spec.regime].ja}」として国の形を定めた（${st.leader.title} ${st.leader.name}）`, participants: [{ entityId: st.id, role: "state" }], location: { cell: cap.cell }, facts: { stateId: st.id, regime: spec.regime, offices: spec.offices.slice(), capitalCell: cap.cell, techs }, causes: st.formedEvent ? [{ targetId: st.formedEvent, relation: "caused_by", basis: "direct" }] : [], provenance: mode === "creator" ? "creator" : "player" });

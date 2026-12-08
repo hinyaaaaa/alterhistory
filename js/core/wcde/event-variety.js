@@ -101,6 +101,6 @@ export function varOf(ctx, st, ev) {
   const who = (g, k) => pname(ctx.nameGen, civ, g, rngOf(hashSeed(civ.historySeed, "evp", st.id, ev.id, civ.monthIndex, k))) ?? `${st.name}の人`;
   const person = who(g2 ?? g1, 1);
   let person2 = who(g1, 2), n = 0; while (person2 === person && n++ < 3) person2 = who(g1, 2 + n);
-  const incidents = INCIDENT_BY_ID[ev.id] ?? INCIDENT_BY_ARCH[ev.arch] ?? ["{place}事件"];
+  const incidents = ev.arc ? [ev.title] : INCIDENT_BY_ID[ev.id] ?? INCIDENT_BY_ARCH[ev.arch] ?? ["{place}事件"]; // v7.5.0: 連鎖の出来事は、見出しがそのまま事件名
   return { place, person, person2, incident: pick(incidents, R(civ, st, ev, "inc")), scene: pick(SCENE_BY_CAT[ev.cat] ?? SCENE_BY_CAT.ppl, R(civ, st, ev, "scene")) };
 }

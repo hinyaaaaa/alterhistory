@@ -54,11 +54,11 @@ body.v7b { margin: 0; background: var(--bg); overflow: hidden; user-select: none
 /* 左パネル */
 #lp { position: absolute; left: var(--rail-w); top: var(--top-h); bottom: 0; width: var(--lp-w); z-index: 8; background: var(--p1); backdrop-filter: blur(12px); border-right: 1px solid var(--ln); overflow: auto; padding: 18px 18px 50px; transition: transform var(--t-panel) var(--ease); scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
 body.min #lp { transform: translateX(-100%); pointer-events: none; }
-#ph { position: absolute; left: calc(var(--rail-w) + var(--lp-w)); top: calc(var(--top-h) + 16px); z-index: 8; width: 22px; height: 60px; display: grid; place-items: center; background: var(--bd); clip-path: polygon(0 0, 100% 8px, 100% calc(100% - 8px), 0 100%); transition: left var(--t-panel) var(--ease), background 0.2s; }
-#ph:hover { background: var(--br); color: var(--on-br); }
-body.min #ph { left: var(--rail-w); }
-#ph svg { width: 12px; stroke: currentColor; fill: none; stroke-width: 2; transition: var(--t-panel); }
-body.min #ph svg { transform: rotate(180deg); }
+/* 縁（つまみの代わり）: 見えない帯。近づくと細い線が灯る。畳んでいるときは地図の左端に出る */
+#pe { position: absolute; left: calc(var(--rail-w) + var(--lp-w) - 6px); top: var(--top-h); bottom: 0; width: 12px; z-index: 9; cursor: ew-resize; touch-action: none; transition: left var(--t-panel) var(--ease); }
+#pe::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--br); opacity: 0; transition: opacity 0.25s; }
+#pe:hover::before, #pe:active::before { opacity: 0.7; }
+body.min #pe { left: calc(var(--rail-w) - 2px); }
 #lp .v-stale { display: none; width: 100%; margin-bottom: 10px; }
 #lp .v-stale.on { display: inline-flex; }
 /* 地図の道具・表示パネル・国のカード */
@@ -131,3 +131,25 @@ body.fso #toasts { bottom: 74px; }
 @media (max-width: 1500px) { .v-me small { display: none; } }
 @media (max-width: 1380px) { .v-me small, .v-wm small, .v-m em { display: none; } .v-wm b { letter-spacing: 0.12em; } .v-m { padding: 0 8px; } #top { gap: 10px; } }
 @media (pointer: coarse) { .v-seg button { height: 40px; min-width: 40px; } .v-rb { padding: 13px 0 11px; } }
+
+/* v7.5 A: 長い国名・漢字・かな・ローマ字・混在の名前が、どの画面でもはみ出さない。省略した全文は title（ツールチップ）で読める */
+.v-row b, .v-row .t, #callout h3, #top .nm, .v-fd select, .v-fd option { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: anywhere; }
+#callout { max-width: 280px; word-break: break-word; }
+.v-row, #lpin h2, #lpin h3 { font-family: var(--font-ui, "Zen Kaku Gothic New", "Noto Sans JP", "Yu Gothic", "Noto Sans", "Noto Sans CJK JP", sans-serif); }
+
+/* v7.5 A (E-6): 先史の観察（建国前）。札・年表・グラフ・生態系の棒。数字は等幅（--nm） */
+.pre .pre-n, .pre em { font-family: var(--nm, ui-monospace, "SFMono-Regular", Consolas, monospace); font-variant-numeric: tabular-nums; }
+.pre summary { font-size: 14px; }
+.pre-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 10px 0; }
+.pre-t { background: var(--bg-2, #151d21); border: 1px solid var(--br, #2b3a42); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.pre-k { font-size: 12px; color: var(--mut, #8aa0ab); } .pre-t .pre-n { font-size: 18px; }
+.pre-h { margin: 14px 0 6px; font-size: 13px; letter-spacing: 0.04em; color: var(--accent, #9db4c0); }
+.pre-lg { display: flex; gap: 14px; font-size: 13px; margin-bottom: 6px; } .pre-lg label { color: var(--c); display: flex; gap: 4px; align-items: center; }
+.pre-tl { max-height: 260px; overflow-y: auto; border-left: 2px solid var(--br, #2b3a42); padding-left: 10px; }
+.pre-ev { position: relative; display: grid; grid-template-columns: 8.5em 1fr; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.04); }
+.pre-ev::before { content: ""; position: absolute; left: -15px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.pre-ev i { display: none; } .pre-y { color: var(--mut, #8aa0ab); font-family: var(--nm, monospace); } .pre-tx { color: var(--c); }
+.pre-gr svg { width: 100%; height: 72px; background: var(--bg-2, #151d21); border-radius: 4px; }
+.pre-ax { display: flex; justify-content: space-between; font-size: 12px; color: var(--mut, #8aa0ab); } .pre-lg2 { display: flex; gap: 14px; font-size: 12px; } .pre-lg2 span { color: var(--c); }
+.pre-eco > div { display: grid; grid-template-columns: 7em 1fr 3em; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+.pre-eco i { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; } .pre-eco i b { display: block; height: 100%; }

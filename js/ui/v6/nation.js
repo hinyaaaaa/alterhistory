@@ -1,5 +1,8 @@
 // v6.17.0: 国家ページ。上部は「旗・国名・政体・担当」とタブだけ。6 つのサブタブ＝情報／内政／軍事／外交／技術ツリー／軍事ドクトリン。
 //   情報: 旗・国名・成立年・政体・指導者・主要指標・文化／宗教／言語の構成・支持勢力。国名・政体・指導者・国旗はいつでも変えられ、代償が出る（identity.js）。
+import { regimePreview } from "../../core/wcde/org.js";
+import { nationData } from "../v7/nation-data.js";
+import { personLink } from "../v7/person-view.js";
 import { h, lb, btn, pct, n0, r2, face, hemi, colorOf, FACTION_JA, FACTION_COL } from "./common.js";
 import { S, run, act, creator, aliveStates, controlled } from "./store.js";
 import { flag, icon, metric, ring, stackbar } from "./visual.js";
@@ -312,7 +315,7 @@ export function tInfoV(st, mine) {
           "div",
           {},
           h("small", {}, L?.title ?? "為政者"),
-          h("b", {}, L?.name ?? "—"),
+          personLink(h("b", {}, L?.name ?? "—"), st.leaderFigureId),
           edBtn(st, "leader", can, "指導者を替える"),
         ),
       ),
@@ -362,6 +365,7 @@ export function tInfoV(st, mine) {
   );
   const fv = factionsView(st);
   if (fv) out.append(fv);
+  try { out.append(nationData(st)); } catch (e) { console.warn("nationData", e); } // v7.5 A: 国の基礎データと、出来事の 2 つの一覧
   return out;
 }
 
@@ -470,7 +474,7 @@ function nameEd(st, mine, ctx, mi, E) {
   );
 }
 function regimeEd(st, mine, ctx, mi, E) {
-  const opts = playerRegimeOptions(ctx, st).sort((a, b) => a.scale - b.scale);
+  const cur = regimeOf(st), opts = (mine ? playerRegimeOptions(ctx, st) : Object.keys(REGIMES).filter((id) => id !== cur).map((id) => ({ id, scale: REGIMES[id].core === REGIMES[cur].core ? 0.15 : 0.6 }))).sort((a, b) => a.scale - b.scale); // v7.5.0: 創造主は、どの政体へも直接移せる
   if (!opts.length) return h("div", { class: "edpage" }, h("small", { class: "dim" }, "いま移れる政体はありません"));
   const sel = opts.find((x) => x.id === E.to) ?? null,
     cost = sel ? changeCost(st, mi, "regime", { scale: sel.scale, crossFamily: sel.scale > 0.3 }) : null;
@@ -494,6 +498,7 @@ function regimeEd(st, mine, ctx, mi, E) {
           h("b", {}, REGIMES[o.id].ja),
           pips(o.scale < 0.2 ? 1 : o.scale < 0.45 ? 2 : o.scale < 0.7 ? 3 : 4),
           h("small", {}, `元首 ${REGIMES[o.id].heredity ? "世襲" : "選出"}`),
+          sel?.id === o.id ? (() => { const pv = regimePreview(o.id); return h("div", { class: "wpv", "data-preview": o.id }, h("small", {}, `${pv.tier}・候補 ${pv.candidates} 件`), ...pv.holders.map((t) => h("small", {}, t)), pv.sample.length ? h("small", { class: "dim" }, `主な役職: ${pv.sample.join("・")}`) : null, h("small", { class: "dim" }, "政体が変わると、組織図は一から作り直されます")); })() : null,
         ),
       ),
     ),
@@ -526,7 +531,7 @@ function leaderEd(st, mine, ctx, mi, E) {
   return h(
     "div",
     { class: "edpage" },
-    h("div", { class: "modes modes2" }, ...["abdicate", "depose"].map((m) => h("button", { class: "mode" + (E.mode === m ? " on" : ""), "data-mode": m, onclick: () => { E.mode = m; E.pick = null; redo(); } }, h("b", {}, MODE[m][0]), h("small", {}, MODE[m][1])))),
+    h("div", { class: "modes modes2" }, ...["abdicate", ...(mine ? [] : ["depose"])].map((m) => h("button", { class: "mode" + (E.mode === m ? " on" : ""), "data-mode": m, onclick: () => { E.mode = m; E.pick = null; redo(); } }, h("b", {}, MODE[m][0]), h("small", {}, MODE[m][1])))),
     h("div", { class: "wcands" }, ...cands.map((cd, i) => h("button", { class: "wcand" + (E.pick === i ? " on" : ""), "data-cand": i, onclick: () => { E.pick = i; redo(); } }, face(cd.name, st.id, cd.look), h("b", {}, cd.name), h("small", {}, `${cd.age}歳・${cd.origin}`), h("div", { class: "chips" }, ...cd.traits.map((k) => h("span", { class: "chip" }, LEADER_TRAITS[k] ?? k)))))),
     h("div", { class: "rowb", style: "justify-content:flex-start;margin:6px 0" }, btn("別の候補を探す", () => { E.salt = (E.salt ?? 0) + 1; E.pick = null; redo(); }, "g", { id: "ed-dice-cands" })),
     costChips(cost),

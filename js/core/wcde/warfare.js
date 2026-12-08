@@ -22,6 +22,7 @@ import { landPower, navalPower, navyShare, landShare, supplyAt, airSupport, supp
 import { lineOf } from "./domains/doctrine.js";
 import { pendingOf } from "./decision-state.js";
 import { groupStage } from "../civ/settlements.js";
+import { aiCallsAtStart } from "./war-alliance.js";
 import { ensureWarV7, stepSurrender, sideCollapsed, isCapitulated, surrenderRec } from "./war-core.js";
 import { beginConference, stepConference, stepAutoPeace } from "./war-peace.js";
 import { offerCeasefires } from "./war-decisions.js";
@@ -126,6 +127,14 @@ const landTheaterFor = (w, a, d) => Object.values(w.ops.theaters).find((t) => t.
 const hasT = (st, k) => st.techAdopted?.[k] != null;
 export const seaRange = (st) => (hasT(st, "aviation") ? 20000 : hasT(st, "steamship") ? 9000 : hasT(st, "ocean_sailing") || hasT(st, "navigation") ? 4500 : hasT(st, "shipbuilding") ? 2200 : hasT(st, "seafaring") ? 1000 : 350);
 /** 渡海の事故率（その月に艦・船団を失う確率）。距離が長いほど高く、航海技術・海軍運用で下がる */
+/** v7.5.0: 遭難は多すぎた。渡海の事故の確率を下げ（×0.4）、同じ国・同じ戦域の遭難は 1 年のうち 1 行に畳む（記録は 1 件、遭難の回数と死者を足していく） */
+export const WRECK_SCALE = 0.4;
+export function foldWreck(ops, mi, camp, F, g, lost, place) {
+  const prev = [...ops.battles].reverse().find((b) => b.kind === "wreck" && b.a === F.stateId && b.theater === camp.theaterId && mi - b.at < 12);
+  if (prev) { prev.n = (prev.n ?? 1) + 1; prev.deadA += Math.round(lost); prev.notable = prev.notable || prev.deadA > 300; prev.name = `${place}沖の遭難（${prev.n} 度・計 ${prev.deadA} 人）`; return prev; }
+  const b = { id: nid(ops, "b"), at: mi, kind: "wreck", name: `${place}沖の遭難`, theater: camp.theaterId, cell: g.cell, a: F.stateId, d: g.stateId, winner: null, deadA: Math.round(lost), deadD: 0, win: null, notable: lost > 300, domain: "sea", n: 1 };
+  ops.battles.push(b); return b;
+}
 export function crossingRisk(st, dist) { const base = hasT(st, "steamship") ? 0.04 : hasT(st, "ocean_sailing") ? 0.09 : hasT(st, "navigation") ? 0.11 : hasT(st, "shipbuilding") ? 0.15 : 0.24, far = clamp(dist / seaRange(st), 0, 1.2); return clamp(base * (0.45 + 0.55 * far) * (1 - (fx(st).naval ?? 0)), 0.01, 0.4); }
 /** 海を渡って戦えるか（航海の技術があり、双方が海に面していて、技術で決まる距離の内） */
 export function canReach(ctx, a, b) {
@@ -299,7 +308,7 @@ function advance(ctx, w, camp) {
   const capc = capCell(civ, st) ?? g.cell, dist = distKm(world, capc, g.cell), own = g.stateId && sideOf(w, g.stateId) === side; F.cell = g.cell; const cf = cpOf(st, F) ? corpsFx(cpOf(st, F), st) : { logi: 0, siege: 0 }; F.supply = camp.kind === "landing" ? 0.7 : own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
   if (F.supply < 0.4) { const lost = F.size * 0.01 * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.03); } // 補給が切れると、戦わずに消耗する
   if (camp.kind === "landing") { const sea = seaTheater(w), ctl = sea ? (side === "a" ? sea.control : -sea.control) : 0; if (ctl < -0.3) { camp.phase = "done"; camp.result = "failed"; return; }
-      { const risk = crossingRisk(st, distKm(world, capCell(civ, st) ?? g.cell, g.cell)); if (U(civ, w.id, mi, camp.id, "wreck") < risk) { const frac = clamp(0.05 + 0.3 * U(civ, w.id, mi, camp.id, "wreckn"), 0.05, 0.35), lost = F.size * frac; st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.08); w.casualties += lost; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + lost; ops.stats.wrecks = (ops.stats.wrecks ?? 0) + 1; ops.battles.push({ id: nid(ops, "b"), at: mi, kind: "wreck", name: `${placeName(ctx, g)}沖の遭難`, theater: camp.theaterId, cell: g.cell, a: F.stateId, d: g.stateId, winner: null, deadA: Math.round(lost), deadD: 0, win: null, notable: lost > 300, domain: "sea" }); if (F.size < 1) { camp.phase = "done"; camp.result = "failed"; return; } } } /* v6.18.0: 渡海の事故 */ camp.progress += 0.18 + 0.4 * (fx(st).landing ?? 0); if (camp.progress < 1) return; }
+      { const risk = crossingRisk(st, distKm(world, capCell(civ, st) ?? g.cell, g.cell)); if (U(civ, w.id, mi, camp.id, "wreck") < risk * WRECK_SCALE) { const frac = clamp(0.05 + 0.3 * U(civ, w.id, mi, camp.id, "wreckn"), 0.05, 0.35), lost = F.size * frac; st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.08); w.casualties += lost; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + lost; ops.stats.wrecks = (ops.stats.wrecks ?? 0) + 1; foldWreck(ops, mi, camp, F, g, lost, placeName(ctx, g)); if (F.size < 1) { camp.phase = "done"; camp.result = "failed"; return; } } } /* v6.18.0: 渡海の事故 */ camp.progress += 0.18 + 0.4 * (fx(st).landing ?? 0); if (camp.progress < 1) return; }
   const Dn = defenderForce(ctx, w, foe, g.stateId, g), tst = civ.states[g.stateId], stage = stageOf(civ, g);
   const garrison = (g.pop * 0.02 + 20) * (1 + (tst?.defense ?? 0) * 2 + (tst?.milDef ?? 0)) * (stage === "city" ? 2 : stage === "town" ? 1.4 : 1) * WAR_DEFENSE;
   if (camp.kind === "landing") { const r = fight(ctx, w, { kind: "landing", A: F, D: Dn && Dn.stateId === g.stateId ? Dn : null, camp, g, garrison }); if (r.win === "A") { occupy(ctx, w, g, side, camp); ops.stats.landings++; camp.phase = "done"; camp.result = "success"; } else { camp.phase = "done"; camp.result = "failed"; } return; }
@@ -336,6 +345,7 @@ export function stepWar(ctx, w) {
   const mA = mor("a"), mD = mor("d"); w.score = clamp(w.score + (mA - mD) * 2.5, -100, 100); ops.broken.a = mA < 0.15 ? ops.broken.a + 1 : 0; ops.broken.d = mD < 0.15 ? ops.broken.d + 1 : 0;
   ops.lastMi = mi; snapOps(ctx, w); if (ops.dom) for (const k in ops.dom) ops.dom[k] = r3(ops.dom[k] * 0.97); if (ctx.decisions?.skirmish && mi % 3 === 0) for (const dm of ["air", "space"]) ctx.decisions.skirmish(ctx, w, dm);
   // v7.0.0: 自動終戦（スコア ±80・軍の壊滅・最大期間）を廃止。国ごとの降伏 → 片側が崩れたら講和会議へ。AI どうしの戦争だけ、理由つきで自動終結する。
+  if (w.aiCallDue != null && ctx.civ.monthIndex > w.aiCallDue) { delete w.aiCallDue; const A_ = ctx.civ.states[w.aggressor], D_ = ctx.civ.states[w.defender]; if (A_?.alive && D_?.alive) aiCallsAtStart(ctx, w, A_, D_); } // v7.5.0: AI の参戦要求（war-alliance.js）
   stepSurrender(ctx, w); for (const side of ["a", "d"]) if (sideCollapsed(w, side)) { beginConference(ctx, w, side); return; }
   if (stepAutoPeace(ctx, w)) return; offerCeasefires(ctx, w); // 担当国が絡む戦争は、決断なしに終わらない（停戦の申し出も決断として届く）
 }

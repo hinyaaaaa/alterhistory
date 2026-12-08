@@ -2,7 +2,7 @@
 //   代償は「規模」で決まり、同じ種類の変更が続くほど重くなる（累積）。正統性の低下は時間とともに薄れる（shocks.js）。
 //   国名＝正統性が一時的に下がる／政体＝安定度が大きく下がり勢力が離反（段差・系統で規模が変わる）／指導者＝勢力の支持を失う（退位・強制・暗殺で違う）。
 import { eraOf } from "./era.js";
-import { pname } from "./domains/naming.js";
+import { pname, cleanStateName, STATE_NAME_MAX } from "./domains/naming.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 import { lifeScale } from "../civ/species.js";
@@ -33,16 +33,21 @@ const shakeFactions = (st, k, heavy = ["nobility", "clergy"]) => { const f = st.
 
 /** 国名の変更 */
 export function changeName(ctx, st, name) {
-  const { civ } = ctx, mi = civ.monthIndex, nm = typeof name === "string" ? name.trim() : ""; if (!st?.alive) return fail("その国家は存在しません");
-  if (!nm || nm.length > 30) return fail("国名は 1〜30 文字"); if (nm === st.name) return fail("いまの国名と同じです");
+  const { civ } = ctx, mi = civ.monthIndex, nm = cleanStateName(name), over = typeof name === "string" && [...name.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim()].length > STATE_NAME_MAX; if (!st?.alive) return fail("その国家は存在しません"); // v7.5 A: 漢字・かな・ローマ字・混在の名前を受け付ける（制御文字を除き、コードポイントで数える）
+  if (!nm || over) return fail(`国名は 1〜${STATE_NAME_MAX} 文字`); if (nm === st.name) return fail("いまの国名と同じです");
   if (Object.values(civ.states).some((x) => x.alive && x.id !== st.id && x.name === nm)) return fail("同じ名前の国がすでにあります");
   const old = st.name, cost = changeCost(st, mi, "name"); st.name = nm; st.nameBase = null; st.nameChangedAt = mi; addShock(st, mi, "name", cost.legit, cost.years);
   eventOf(ctx, st, "state_renamed", `${old}は国名を${nm}と改めた`, { from: old, to: nm }); ctx._byState = null; st.interpDirty = true; return { ok: true, cost };
 }
 /** 政体の変更（担当国が選べる政体は playerRegimeOptions） */
-export function changeRegime(ctx, st, to0) {
+export function changeRegime(ctx, st, to0, { creator = false } = {}) {
   const to = canonRegime(to0);
   const { civ } = ctx, mi = civ.monthIndex; if (!st?.alive) return fail("その国家は存在しません");
+  if (creator) { // v7.5.0: 創造主は、条件も費用もなしに、どの政体へも直接移せる（直接上書き）
+    if (!REGIMES[to]) return fail("その政体はありません"); const from = regimeOf(st); if (from === to) return fail("すでにその政体です");
+    const r = switchRegime(ctx, st, to, REGIMES[from].core !== REGIMES[to].core ? "revolution" : "reform"); if (!r) return fail("政体を移せませんでした");
+    st.leader.title = officeJa(REGIMES[to].ruler); ctx._byState = null; return { ok: true, cost: null, from, to };
+  }
   const opt = playerRegimeOptions(ctx, st).find((x) => x.id === to); if (!opt) return fail("その政体へは、いまは移れません");
   const from = regimeOf(st), cross = REGIMES[from].core !== REGIMES[to].core, cost = changeCost(st, mi, "regime", { scale: opt.scale, crossFamily: opt.scale > 0.3 }), how = opt.scale > 0.5 ? "revolution" : "reform";
   const r = switchRegime(ctx, st, to, how); if (!r) return fail("政体を移せませんでした");

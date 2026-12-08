@@ -26,17 +26,27 @@ export const VIA = Object.freeze({ city_state: { ja: "都市国家", suffix: "�
 const KM = 6371, CLUSTER_BUDGET = 8, CHECK_EVERY = 12;
 export const distKm = (w, a, b) => { const c = w.cell; const x = Math.sin(c.lat[a]) * Math.sin(c.lat[b]) + Math.cos(c.lat[a]) * Math.cos(c.lat[b]) * Math.cos(c.lon[a] - c.lon[b]); return Math.acos(Math.max(-1, Math.min(1, x))) * KM; };
 
-export function formState(ctx, { via, groupIds, predecessor = null, player = false, cause = null, threat = null, name = null, polity = null, capitalGroupId = null }) {
+/** v7.5.0: 世界崩壊のあとに生まれる国の名前。旧世界の遺跡（近いもの）や、その土地の言葉から。「灰の〇〇」「新〇〇」「〇〇の灯」「〇〇避難市」など。決定的 */
+export function postCollapseName(civ, world, cap, base, via, id) {
+  const rs = (civ.wcde?.ruins ?? []).filter((r) => r.name), h = hashSeed(civ.historySeed, "pcname", id);
+  let ruin = null, bd = 900; for (const r of rs) { const d = distKm(world, cap.cell, r.cell); if (d < bd) { bd = d; ruin = r.name; } }
+  const B = base || ruin; if (!B) return null; const R = ruin ?? B;
+  const pool = via === "city_state" ? [`${B}避難市`, `${B}の灯`, `灰の${B}`, `${B}居留市`, `新${R}`, `${R}の遺民市`, `${B}共同市`, `${B}再建市`] : [`${B}の遺民国`, `新${R}連合`, `${R}再興国`, `灰の${B}`, `${B}共同体`, `${B}自治領`, `${B}の残り火`, `新${B}`];
+  const nm = pool[h % pool.length]; return Object.values(civ.states).some((x) => x.alive && x.name === nm) ? null : nm;
+}
+
+export function formState(ctx, { via, groupIds, predecessor = null, player = false, cause = null, threat = null, name = null, polity = null, capitalGroupId = null, forced = false }) {
   const { world, civ, ids, rng } = ctx, gs = groupIds.map((i) => civ.groups[i]).filter(Boolean);
   if (!gs.length) return null;
-  { const D = civ.wcde?.darkAge, mi0 = civ.monthIndex; if (D && !player && mi0 < D.until) { // v7.3.0: 大災厄（100%）のあとの「暗い時代」。新しい国は、ぽつぽつとしか生まれない（時間とともに生まれやすくなる）
-    const t = (mi0 - D.from) / Math.max(1, D.until - D.from), p = 0.03 + 0.55 * t * t; if ((hashSeed(civ.historySeed, "dark", gs[0].id, mi0 >> 3) % 1000) / 1000 >= p) return null; } }
+  { const D = civ.wcde?.darkAge, mi0 = civ.monthIndex; if (D && !player && !forced && mi0 < D.until) { // v7.5.0: 大災厄（100%）のあと 30〜50 年は国家が生まれない。ぽつぽつと生まれるのは都市国家だけ（創造主・担当の建国は妨げない）
+    if (via !== "city_state") return null; const t = (mi0 - D.from) / Math.max(1, D.until - D.from), p = 0.003 + 0.025 * t; if ((hashSeed(civ.historySeed, "dark", gs[0].id, mi0 >> 3) % 1000) / 1000 >= p) return null; } }
   const cap = (capitalGroupId && gs.find((g) => g.id === capitalGroupId)) || gs.reduce((a, b) => (b.pop > a.pop ? b : a)), id = ids.next("state"), h = hashSeed(id);
   const pol = gatedPolity(civ, cap, polity ?? (via === "religious_polity" ? "theocracy" : via === "city_state" ? "chiefdom" : "tribal")), np = name ? null : ctx.nameGen?.stateParts?.(civ, cap, via, rng, pol) ?? null;
   const st = { id, name: name ?? np?.name ?? ctx.nameGen?.state(civ, cap, via, rng) ?? makeNameJa(rng) + VIA[via].suffix, nameBase: np?.base ?? null, nameSfx: np?.sfx ?? "", titleYear: np?.year ?? null, via, formedAt: civ.monthIndex, capitalGroupId: cap.id, nameLang: name ? null : (ctx.nameLangOf?.(cap) ?? null), /* 国名の由来の言語（建国時。首都はのちに変わるので、現在の首都の言語とは別に残す） */ alive: true, player, dissolvedAt: null, predecessor, polity: pol, stability: 0.7, pop: 0, settlements: 0, treasury: 50, army: 0,
     policy: { tax: 0.1, mobilization: 0, assimilation: 0, tolerance: 0.5, autonomy: 0 }, techAdopted: {}, strategy: null, campaign: null, defense: 0, boostUntil: -1, sanctions: {}, relations: {}, warIds: [], leader: { name: ctx.nameGen?.person(civ, cap, rng) ?? makeNameJa(rng), bornAt: civ.monthIndex - Math.round((300 + Math.floor(rng() * 200)) * lifeScale(civ, { capitalGroupId: cap.id })), heir: false }, lastCrisis: -999,
     personality: { security: 0.6 + (h % 100) / 125, prosperity: 0.6 + ((h >> 7) % 100) / 125, expansion: 0.6 + ((h >> 14) % 100) / 125, stability: 0.6 + ((h >> 21) % 100) / 125, culture: 0.6 + ((h >> 4) % 100) / 125, tech: 0.6 + ((h >> 11) % 100) / 125, prestige: 0.6 + ((h >> 18) % 100) / 125 } };
   { const rg = regnalOf(st, st.leader.name, leaderRng(civ, st, "found"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } // 君主は、本名と即位名を分ける（文化ごとの名乗りの型）
+  { const D2 = civ.wcde?.darkAge; if (D2 && !name && civ.monthIndex < D2.until + 12 * 150) { const pn = postCollapseName(civ, world, cap, np?.base ?? null, via, id); if (pn) { st.name = pn; st.nameBase = null; st.nameSfx = ""; st.titleYear = null; } } } // v7.5.0: 世界崩壊のあとの国名
   civ.states[id] = st; for (const g of gs) g.stateId = id; if (gs.some((g) => g.player)) st.player = true;
   ensureCapital(ctx, st, gs); // v7.0.0: 首都は必ず集落（capitalSettlementId と capitalGroupId を一致させる）
   const causes = []; if (cause) causes.push({ targetId: cause, relation: "caused_by", basis: "plausible" }); if (threat) causes.push({ targetId: threat, relation: "reaction_to", basis: "strong" });

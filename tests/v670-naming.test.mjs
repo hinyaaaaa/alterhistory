@@ -19,7 +19,7 @@ await check("宗教は〇〇教、分派は〇〇教〇〇派（分派がさら�
 await check("世界の中の名前: 文化は〇〇人（重ならない）、宗教は〇〇教、国号に市国・部族がなく、名前は長い", () => {
   const w = createNewWorld({ worldSeed: "n670", spec: { resolution: { targetCells: 3000 } } }).w, civ = w.civ; safeAdvance(w, 36, { chunk: 12 });
   const cu = Object.values(civ.cultures).map((c) => c.name); assert.ok(cu.length > 3 && cu.every((n) => /人$/.test(n) && !/の人々|系$/.test(n)), cu.slice(0, 5).join(","));
-  assert.equal(new Set(cu).size, cu.length, "文化名は重ならない"); const rl = Object.values(civ.religions).map((r) => r.name); assert.ok(rl.length > 0 && rl.every((n) => /教/.test(n) && !/信仰/.test(n)), rl.slice(0, 5).join(","));
+  assert.equal(new Set(cu).size, cu.length, "文化名は重ならない"); const rl = Object.values(civ.religions).map((r) => r.name); assert.ok(rl.every((n) => /教/.test(n) && !/信仰/.test(n)), rl.slice(0, 5).join(","));
   assert.equal(new Set(rl).size, rl.length, "宗教名は重ならない"); const sts = Object.values(civ.states); assert.ok(sts.length > 0 && sts.every((s) => !/市国|部族/.test(s.name)), sts.slice(0, 5).map((s) => s.name).join(","));
   const lens = sts.map((s) => (s.nameBase ?? s.name).length), avg = lens.reduce((a, b) => a + b, 0) / lens.length; assert.ok(avg >= 4.2 && Math.min(...lens) >= 3, `語根の平均 ${avg}・最小 ${Math.min(...lens)}`);
   assert.ok(Object.values(civ.languages).every((l) => !l.name || /語$/.test(l.name)));

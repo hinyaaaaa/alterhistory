@@ -44,7 +44,7 @@ assert.ok(!(await page.isVisible("#fs")), "閉じると全面画面は消える"
 /* 表示・検索・歯車・パネルの畳み */
 await page.click("#bl"); assert.ok((await page.locator("#lay input[type=checkbox]").count()) >= 10, "18 層"); await page.click("#bs"); await page.fill("#search-q", "ナ"); await page.waitForTimeout(150); assert.ok((await page.textContent("#srch")).length > 5);
 await page.click("#gear"); assert.ok(await page.isVisible("#gearmenu"), "歯車メニュー"); await page.click("#gear");
-await page.click("#ph"); v = await visible(); assert.ok(v.inView && v.drawn, "パネルを畳んでも地図"); await page.click("#ph");
+await page.click("#pe"); await page.waitForTimeout(400); v = await visible(); assert.ok(v.inView && v.drawn, "パネルを畳んでも地図"); assert.ok(await page.evaluate(() => document.body.classList.contains("min")), "縁を押すと畳む"); await page.click("#pe"); await page.waitForTimeout(400); assert.ok(!(await page.evaluate(() => document.body.classList.contains("min"))), "もう一度押すと開く"); { const hub = await page.evaluate(() => document.querySelector(".v-rb.on")?.dataset.hub); if (hub) { await page.click(`.v-rb[data-hub="${hub}"]`); await page.waitForTimeout(400); assert.ok(await page.evaluate(() => document.body.classList.contains("min")), "開いている入口をもう一度押すと畳む"); await page.click(`.v-rb[data-hub="${hub}"]`); await page.waitForTimeout(400); assert.ok(!(await page.evaluate(() => document.body.classList.contains("min"))), "畳んでいるとき入口を押すと開く"); } }
 /* モード切替 */
 await page.click('#mode [data-m="c"]'); await page.waitForTimeout(250); assert.ok((await page.locator('[data-hub="intervene"]').count()) === 1, "創造主へ戻れる");
 /* キー操作 */

@@ -15,7 +15,7 @@ import { depFeasible } from "./dependency.js";
 import { evaluatePeace, recordProposal } from "./negotiation.js";
 import { placeName } from "./warfare.js";
 import { totalPower } from "./power.js";
-import { GOAL_KINDS, DEMAND_KINDS, sideOf, otherSide, leaderOf, wlog, ensureWarV7, goalsOf, demandAllowed, vpWeight, surrenderRec, measure, isCapitulated } from "./war-core.js";
+import { GOAL_KINDS, DEMAND_KINDS, sideOf, otherSide, leaderOf, wlog, ensureWarV7, goalsOf, demandAllowed, vpWeight, surrenderRec, measure, isCapitulated, warSupport, MIN_WAR_MONTHS } from "./war-core.js";
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
@@ -170,18 +170,59 @@ export function conferenceScores(ctx, w, winnerSide) {
   return score;
 }
 /** 会議を始める（片側が崩れたとき）。勝者に戦争スコアが配られ、AI は要求を入れる。担当国が絡むなら決断を出して待つ。そうでなければ同じ月に締結する */
-export function beginConference(ctx, w, loserSide) {
+export function beginConference(ctx, w, loserSide, opts = {}) {
   const { civ } = ctx; if (w.phase === "conference") return; ensureWarV7(w); const win = otherSide(loserSide);
-  w.phase = "conference"; w.conf = { loserSide, winnerSide: win, openedAt: civ.monthIndex, scores: conferenceScores(ctx, w, win), bids: [], seq: 0, wait: null };
+  const priorCap = {}; for (const id of [...w.sides.a, ...w.sides.d]) priorCap[id] = !!w.surrender?.[id]?.capitulated; /* v7.5.0: 招集された会議で拒んだとき、降伏していなかった国を戻す */
+  w.phase = "conference"; w.conf = { loserSide, winnerSide: win, openedAt: civ.monthIndex, scores: conferenceScores(ctx, w, win), bids: [], seq: 0, wait: null, name: conferenceName(ctx, w, win), convened: !!opts.convened, priorCap, counterUsed: false };
   for (const id of [...w.sides.a, ...w.sides.d]) { const st = civ.states[id]; if (st) { const rec = surrenderRec(w, id); if (!rec.capitulated && w.sides[loserSide].includes(id)) { rec.capitulated = true; rec.since = civ.monthIndex; } } }
-  wlog(ctx, w, "conference", `${nm(civ, leaderOf(w, loserSide))}側が崩れ、講和会議が始まった（勝者: ${w.sides[win].map((i) => nm(civ, i)).join("・")}）`);
-  makeEvent(civ, ctx.ids, { kind: "conference_opened", title: `${nm(civ, w.aggressor)}と${nm(civ, w.defender)}の戦争で講和会議が開かれた`, participants: [{ entityId: w.id, role: "war" }, ...[...w.sides.a, ...w.sides.d].map((i) => ({ entityId: i, role: w.sides[win].includes(i) ? "winner" : "loser" }))], location: null, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], facts: { warId: w.id }, provenance: "simulation", why: "片側の主たる交戦国が降伏した" });
+  wlog(ctx, w, "conference", `${w.conf.name}が始まった（${opts.convened ? `${nm(civ, opts.by)}の要請で招集` : `${nm(civ, leaderOf(w, loserSide))}側が崩れた`}・出席: ${[...w.sides.a, ...w.sides.d].map((i) => nm(civ, i)).join("・")}・勝者: ${w.sides[win].map((i) => nm(civ, i)).join("・")}）`);
+  makeEvent(civ, ctx.ids, { kind: "conference_opened", title: `${w.conf.name}が開かれた（${nm(civ, w.aggressor)}と${nm(civ, w.defender)}の戦争）`, participants: [{ entityId: w.id, role: "war" }, ...[...w.sides.a, ...w.sides.d].map((i) => ({ entityId: i, role: w.sides[win].includes(i) ? "winner" : "loser" }))], location: null, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], facts: { warId: w.id }, provenance: "simulation", why: opts.convened ? "いずれかの側の要請で招集された" : "片側の主たる交戦国が降伏した" });
   const C = w.conf, players = w.sides[win].filter((i) => civ.states[i]?.player && alive(civ, i)), pl = w.sides[loserSide].filter((i) => civ.states[i]?.player && alive(civ, i));
   for (const id of w.sides[win].filter((i) => alive(civ, i) && !civ.states[i]?.player).sort((a, b) => (C.scores[b] ?? 0) - (C.scores[a] ?? 0) || (a < b ? -1 : 1))) for (const d of autoDemands(ctx, w, id, C.scores[id] ?? 0, loserSide)) C.bids.push({ ...d, seq: ++C.seq, ai: true });
   const raise = ctx.decisions?.raise;
   if (players.length && raise) { const id = players[0], d = raise(ctx, { kind: "conference", key: `cf|${w.id}|${id}`, stateId: id, title: `講和会議: ${nm(civ, leaderOf(w, loserSide))}側が降伏した`, body: `戦争スコア ${C.scores[id] ?? 0}。戦争目的の枠の中で、要求を買える。競合する要求は費用が上がる。`, options: [{ id: "auto", ja: "戦争目的に沿った要求で締結する", hint: "予算の範囲で、目的に沿う要求を自動で選ぶ" }, { id: "manual", ja: "要求を自分で選ぶ（会議を開く）", hint: "conference.bid で要求を入れ、conference.finish で締結する" }, { id: "finish", ja: "いまの要求で締結する", hint: "入札済みの要求だけで終える（なければ白紙に近い講和）" }], payload: { warId: w.id, state: id } }); if (d) { C.wait = d.id; C.player = id; return; } }
-  if (pl.length && raise) { const id = pl[0], terms = previewDemands(ctx, w); const d = raise(ctx, { kind: "peace_terms", key: `pt|${w.id}|${id}`, stateId: id, title: `講和の条件が示された（${nm(civ, leaderOf(w, win))}側）`, body: terms.length ? terms.map((x) => `${nm(civ, x.by)}: ${DEMAND_KINDS[x.kind].ja}（${nm(civ, x.target)}）`).join(" ／ ") : "大きな要求はない。", options: [{ id: "accept", ja: "条件をのむ", hint: "講和が結ばれ、戦争が終わる" }], payload: { warId: w.id, state: id } }); if (d) { C.wait = d.id; C.player = id; return; } }
+  if (pl.length && raise && raiseLoserTerms(ctx, w, pl[0])) return;
   finishConference(ctx, w);
+}
+/** 会議の名前: 「開催都市＋講和会議」。開催都市は、勝者の盟主の首都。同じ名前があれば年を添える */
+export function conferenceName(ctx, w, winnerSide) {
+  const civ = ctx.civ, wl = civ.states[leaderOf(w, winnerSide)], cap = civ.groups[wl?.capitalGroupId], place = cap ? placeName(ctx, cap) : "名もなき地"; let n = `${place}講和会議`;
+  if (Object.values(civ.wars).some((x) => x !== w && x.conf?.name === n || x.peace?.conference === n)) n = `${place}講和会議（${civ.date?.year ?? Math.floor(civ.monthIndex / 12)}年）`; return n;
+}
+/** 敗者の担当国へ、条件の決断（のむ／拒む（招集された会議だけ）／逆提案（1 度だけ））を出す。出せたら true */
+export function raiseLoserTerms(ctx, w, id, { second = false } = {}) {
+  const { civ } = ctx, C = confOf(w), raise = ctx.decisions?.raise; if (!C || !raise) return false; const terms = previewDemands(ctx, w), win = C.winnerSide;
+  const options = [{ id: "accept", ja: "条件をのむ", hint: "講和が結ばれ、戦争が終わる" }];
+  if (C.convened && !C.priorCap?.[id]) options.push({ id: "reject", ja: "会議を決裂させる", hint: "戦いが続く。兵力と国内の安定が少し削られる" });
+  if (!C.counterUsed) options.push({ id: "counter", ja: "逆提案する（要求を減らしてもらう）", hint: "要求の重いほうの半分を外す案。勝者側が疲れているほど通りやすい。1 度だけ" });
+  const d = raise(ctx, { kind: "peace_terms", key: `pt|${w.id}|${id}${second ? "|2" : ""}`, stateId: id, title: `${C.name}: 講和の条件が示された（${nm(civ, leaderOf(w, win))}側）`, body: terms.length ? terms.map((x) => `${nm(civ, x.by)}: ${DEMAND_KINDS[x.kind].ja}（${nm(civ, x.target)}）`).join(" ／ ") : "大きな要求はない。", options, payload: { warId: w.id, state: id } });
+  if (d) { C.wait = d.id; C.player = id; return true; } return false;
+}
+/** 敗者が会議を決裂させる（招集された会議だけ）。戦いが続く。降伏していなかった国は降伏から戻り、兵力と安定が少し削られる */
+export function rejectTerms(ctx, w, byId) {
+  const { civ } = ctx, C = confOf(w); if (!C || w.phase !== "conference") return { ok: false, error: "いま講和会議は開かれていない" };
+  if (!C.convened) return { ok: false, error: "降伏のあとの会議は、決裂させられない" }; if (!w.sides[C.loserSide].includes(byId)) return { ok: false, error: "敗者の側の国だけが決裂させられる" };
+  for (const id of w.sides[C.loserSide]) { const rec = surrenderRec(w, id), st = civ.states[id]; if (!C.priorCap?.[id]) { rec.capitulated = false; rec.resist = 1; rec.askedAt = civ.monthIndex; rec.pending = null; } if (st) { st.army = Math.max(0, (st.army ?? 0) * 0.92); st.stability = clamp((st.stability ?? 0.5) - 0.03); } }
+  w.phase = "active"; w.confRefusedAt = civ.monthIndex; wlog(ctx, w, "conference_failed", `${C.name}は決裂した（${nm(civ, byId)}が条件を拒んだ）`);
+  makeEvent(civ, ctx.ids, { kind: "conference_failed", title: `${C.name}が決裂した`, participants: [{ entityId: w.id, role: "war" }, { entityId: byId, role: "state" }], location: null, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], facts: { warId: w.id }, provenance: "simulation", why: `${nm(civ, byId)}が条件を拒んだ` }); delete w.conf; return { ok: true };
+}
+/** 敗者の逆提案: 費用の重い要求の半分を外す案。勝者側の疲れで通りやすさが決まる（決定的）。通れば外して締結、通らなければ条件はそのまま */
+export function counterTerms(ctx, w, byId) {
+  const { civ } = ctx, C = confOf(w); if (!C || w.phase !== "conference") return { ok: false, error: "いま講和会議は開かれていない" }; if (C.counterUsed) return { ok: false, error: "逆提案は 1 度だけ" };
+  C.counterUsed = true; const { costs } = priceBids(ctx, w, C.bids), order = C.bids.map((b, i) => ({ b, c: costs[i] ?? 0 })).sort((x, y) => y.c - x.c || x.b.seq - y.b.seq), cut = new Set(order.slice(0, Math.ceil(order.length / 2)).map((x) => x.b.seq));
+  const ws = w.sides[C.winnerSide].filter((i) => alive(civ, i)), sup = ws.length ? ws.reduce((a, i) => a + warSupport(ctx, w, civ.states[i]), 0) / ws.length : 60, p = clamp(0.25 + (60 - sup) / 120 + (C.bids.length > 3 ? 0.1 : 0), 0.1, 0.85), u = (hashSeed(w.id, byId, "counter") % 1000) / 1000;
+  if (!C.bids.length) return { ok: true, accepted: true, trimmed: 0, p }; if (u >= p) { wlog(ctx, w, "counter_rejected", `${nm(civ, byId)}の逆提案は退けられた`); return { ok: true, accepted: false, p }; }
+  C.bids = C.bids.filter((b) => !cut.has(b.seq)); wlog(ctx, w, "counter_accepted", `${nm(civ, byId)}の逆提案が通り、要求が ${cut.size} 件外された`); return { ok: true, accepted: true, trimmed: cut.size, p };
+}
+/** 会議の招集（いつでも。開戦から MIN_WAR_MONTHS 後）。優勢な側が招集すれば、劣勢な側が敗者になる。劣勢な側の招集は、AI の勝者が応じたときだけ */
+export function convene(ctx, w, byId) {
+  const { civ } = ctx; ensureWarV7(w); if (w.status !== "active" || w.phase !== "active") return { ok: false, error: "いまは会議を招集できない（戦争が進行中の局面ではない）" };
+  const mySide = sideOf(w, byId); if (!mySide) return { ok: false, error: "この戦争に参加していない" }; const age = civ.monthIndex - w.startedAt;
+  if (age < MIN_WAR_MONTHS) return { ok: false, error: `開戦から ${MIN_WAR_MONTHS} か月は、会議を招集できない（あと ${MIN_WAR_MONTHS - age} か月）` };
+  if (Math.abs(w.score ?? 0) < 5) return { ok: false, error: "戦況が拮抗している。会議の前に、白紙講和か要求つきの講和を申し込んでください" };
+  const lead = mySide === "a" ? w.score : -w.score, loserSide = lead >= 0 ? otherSide(mySide) : mySide;
+  if (lead < 0) { const wl = civ.states[leaderOf(w, otherSide(mySide))]; if (wl && !wl.player) { const sup = warSupport(ctx, w, wl); if (!(sup < 60 || age >= 24 || Math.abs(w.score) >= 30)) return { ok: false, error: `${wl.name}は会議に応じない（戦争支持 ${sup}。優勢なうちは続ける構え）` }; } }
+  beginConference(ctx, w, loserSide, { convened: true, by: byId }); return { ok: true, loserSide, name: w.peace?.conference ?? w.conf?.name ?? w.peace?.name ?? null, phase: w.phase };
 }
 const previewDemands = (ctx, w) => { const C = w.conf; const { costs } = priceBids(ctx, w, C.bids); return C.bids.filter((_, i) => costs[i] != null); };
 /** 入札（担当国）。{ ok, cost, error } */
@@ -198,7 +239,7 @@ export function conferenceView(ctx, w) { const C = confOf(w); if (!C) return nul
 export function finishConference(ctx, w) {
   const { civ } = ctx, C = confOf(w); if (!C || w.phase !== "conference") return; const kept = [], spent = {};
   for (const b of [...C.bids].sort((x, y) => x.seq - y.seq)) { const trial = [...kept, b], { per } = priceBids(ctx, w, trial); if ((per[b.by] ?? 0) <= (C.scores[b.by] ?? 0) + 1e-9) kept.push(b); else wlog(ctx, w, "bid_dropped", `${nm(civ, b.by)}の要求「${DEMAND_KINDS[b.kind].ja}」は戦争スコアが足りず落ちた`); void spent; }
-  const done = applyDemands(ctx, w, kept); sign(ctx, w, C.winnerSide, done, "講和会議で、戦争スコアに応じた要求が通った", "conference");
+  const done = applyDemands(ctx, w, kept); sign(ctx, w, C.winnerSide, done, "講和会議で、戦争スコアに応じた要求が通った", "conference"); if (w.peace) w.peace.conference = C.name ?? null; /* v7.5.0: 会議の名前（開催都市＋講和会議）を残す */
   w.victor = C.winnerSide; w.phase = "ended"; const outcome = C.winnerSide === "a" ? "aggressor_victory" : "defender_victory";
   endWar(ctx, w, outcome, { kind: "conference" }); delete w.conf;
 }
@@ -233,7 +274,7 @@ export function stepAutoPeace(ctx, w) {
   const all = [...w.sides.a, ...w.sides.d]; if (all.some((i) => civ.states[i]?.player)) return false;
   const A = civ.states[w.aggressor], D = civ.states[w.defender]; if (!A?.alive || !D?.alive) return false;
   const eA = evaluatePeace(civ, w, D, A, { kind: "white" }), eD = evaluatePeace(civ, w, A, D, { kind: "white" }), age = mi - w.startedAt;
-  if (eA.accept && eD.accept && age >= 6) { const why = [...eA.factors, ...eD.factors].filter((x) => x.v > 0.4).sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.ja).join("・"); sign(ctx, w, w.score >= 0 ? "a" : "d", [], `双方が疲弊し、白紙講和を受け入れた（${why || "戦況の膠着"}）`, "negotiated"); w.phase = "ended"; endWar(ctx, w, "negotiated", { kind: "white" }); return true; }
+  if (eA.accept && eD.accept && age >= 20) { /* v7.5.0: 双方が受け入れる白紙講和は、開戦から 20 か月（約 1 年半）たってから。史実の戦争のように、一年で終わりにくい */ const why = [...eA.factors, ...eD.factors].filter((x) => x.v > 0.4).sort((a, b) => b.v - a.v).slice(0, 3).map((x) => x.ja).join("・"); sign(ctx, w, w.score >= 0 ? "a" : "d", [], `双方が疲弊し、白紙講和を受け入れた（${why || "戦況の膠着"}）`, "negotiated"); w.phase = "ended"; endWar(ctx, w, "negotiated", { kind: "white" }); return true; }
   if (age > warMaxMonths(civ.date.year, all.length)) { sign(ctx, w, w.score >= 0 ? "a" : "d", [], "最大期間に達し、どちらも決め手を欠いた（長期化による疲弊）", "negotiated"); w.phase = "ended"; endWar(ctx, w, "stalemate", { kind: "white" }); return true; }
   return false;
 }

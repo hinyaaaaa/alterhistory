@@ -49,6 +49,7 @@ export function pWar() {
         clearHl();
       },
     };
+  (S.fold ??= {}).endedWars ??= true; // v7.5.0: 終結した戦争は、既定で畳む
   const inW = (x) => mine && [...x.sides.a, ...x.sides.d].includes(mine),
     live = all.filter((x) => x.status === "active");
   box.append(
@@ -384,6 +385,8 @@ function warControls(x, me, cur, commit, d) {
   box.append(h("div", { class: "wc-row" }, h("b", {}, `戦術（${cur_t.length}／${slots}）`), h("div", { class: "wc-t" }, ...Object.entries(TACTICS).filter(([id]) => avail.has(id)).map(([id, t]) => { const on = cur_t.includes(id); return h("button", { class: "v-chip" + (on ? " on" : ""), "data-tactic": id, title: t.note, onclick: () => { const next = on ? cur_t.filter((q) => q !== id) : cur_t.length < slots ? [...cur_t, id] : [...cur_t.slice(1), id], r = act({ type: "war.setTactics", stateId: me, warId: x.id, tactics: next }); if (!r.ok) notify("error", r.error ?? "変えられませんでした"); S.hooks.panel(); } }, t.ja); }))));
   const sr = x.surrender?.[me]; void sr;
   box.append(h("div", { class: "wact" }, x.phase === "conference" ? btn("講和会議を開く", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-conf" }) : btn("講和を申し込む", () => import("../v7/war-screens.js").then((m) => m.openPeace(x.id)), "p", { id: "war-peace" }), btn("戦場を地図で見る", () => { const cs = [...(x.ops?.battles ?? []).slice(-6).map((b) => b.cell), ...(x.occupied ?? []).slice(-6).map((g) => c.groups[g]?.cell)].filter((v) => v != null); S.war = null; S.full = null; S.screen = null; S.hooks.render(); if (cs.length) S.hooks.focusCell?.(cs[cs.length - 1]); }, "", { id: "war-look" })));
+  if (x.status === "active" && x.phase === "active" && (x.sides.a.includes(me) || x.sides.d.includes(me))) box.lastChild?.append?.(btn("講和会議を招集する", () => { const r = act({ type: "conference.convene", stateId: me, warId: x.id }); if (!r.ok) { notify("error", r.error ?? "招集できませんでした"); return; } S.hooks.panel(); if (S.w.civ.wars[x.id]?.phase === "conference") import("../v7/war-screens.js").then((m) => m.openPeace(x.id)); }, "", { id: "war-convene" })); // v7.5.0: 会議はいつでも招集できる（劣勢な側の招集は、AI の勝者が応じたときだけ）
+  if (x.status === "active" && x.phase !== "conference") box.lastChild?.append?.(btn("参戦を求める", () => import("../v7/call-screens.js").then((m) => m.openCall(x.id)), "", { id: "war-call" })); // v7.5.0: 敵の盟主に対する戦争目標の分け前を見返りに、他国へ参戦を求める
   return box;
 }
 function warBoard(x, me) {

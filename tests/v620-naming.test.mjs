@@ -17,6 +17,6 @@ console.log("=== 世界での命名（500 か月）===");
 const R = createNewWorld({ worldSeed: "naming-t1", spec: { resolution: { targetCells: 3000 } }, magic: { enabled: false } }); const w = R.w, civ = w.civ;
 dispatch(w, { type: "founding.delegate", authority: A.ADMIN }); assert.ok(dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 500 }).ok);
 const sts = Object.values(civ.states);
-await check("戦争に名前が付き、重複しない", () => { const ws = Object.values(civ.wars); if (!ws.length) return; const names = ws.map((x) => x.name); assert.ok(names.every((n) => /戦争$/.test(n)), names.join()); assert.equal(new Set(names).size, names.length); });
+await check("戦争に名前が付き、重複しない", () => { const ws = Object.values(civ.wars); if (!ws.length) return; const names = ws.map((x) => x.name); assert.ok(names.every((n) => n && /(戦争|の乱|の役|の変|の戦い|合戦|之戦|之乱|之役|征伐|攻め|遠征|征服|平定|侵攻|襲撃|略奪|奪還の戦|の反乱|内戦|聖戦|争い|統一戦|糾合|戦)$/.test(n) && !/征討戦争/.test(n)), names.join()); /* v7.5 A: 戦争名は史実の型（〜戦争・〜の乱・〜の役・〜合戦…）。「征討戦争」は出さない */ assert.equal(new Set(names).size, names.length); });
 await check("戦闘名は地形の呼び名などで区別され、『第n次』は乱発されない", () => { const used = Object.keys(civ.battleNames ?? {}), ord = used.filter((n) => /^第.次/.test(n)); assert.ok(ord.length <= Math.max(2, used.length * 0.02), `${ord.length}/${used.length}`); });
 console.log(failed ? `\n${failed} 件失敗` : "\nすべて成功"); process.exit(failed ? 1 : 0);

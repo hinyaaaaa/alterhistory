@@ -1,0 +1,21 @@
+// v7.5.0 B2: 戦争ページの「参戦を求める」。画面を開き、国と見返りを選んで求めると、結果が戦争に残る。
+import { launch, root } from "./lib.mjs";
+import { pathToFileURL } from "node:url"; import path from "node:path"; import assert from "node:assert/strict";
+const { browser, page } = await launch({ width: 1280, height: 853 }); const errs = []; page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+await page.goto(pathToFileURL(path.join(root, "index.html")).href); await page.waitForSelector("#new"); await page.evaluate(() => { window.__v6.S.fastStart = true; });
+await page.click("#new"); await page.fill("#seed", "call-1"); await page.selectOption("#cells", "3000"); await page.click("#gen"); await page.waitForSelector("#delegate", { timeout: 120000 }); await page.click("#delegate"); await page.waitForTimeout(500);
+const info = await page.evaluate(async () => { const v = window.__v6, S = v.S; v.run({ type: "time.advance", months: 600 }); v.run({ type: "clock.setSpeed", speed: 0 }); const xs = Object.values(S.w.civ.states).filter((s) => s.alive && !s.dependency).sort((a, b) => b.pop - a.pop).slice(0, 5), [a, d] = xs; v.run({ type: "control.take", stateId: a.id });
+  for (const x of xs) for (const y of xs) if (x !== y) y.relations[x.id] = 40; const { declareWar } = await import("./js/core/civ/diplomacy.js"); const r = { ok: !!declareWar(S.w.sim.ctx, a, d, { reason: "conquest" }) }; const w = Object.values(S.w.civ.wars).find((x) => x.status === "active" && x.sides.a.includes(a.id)); return { ok: r?.ok, war: w?.id, me: a.id, foe: d.id }; });
+assert.ok(info.war, JSON.stringify(info));
+await page.evaluate((id) => { const S = window.__v6.S; S.hub = "war"; S.war = id; S.hooks.render(); }, info.war);
+await page.waitForSelector("#war-call", { timeout: 10000 }); await page.evaluate(() => document.querySelector("#war-call").click());
+await page.waitForSelector('[id^="call-"]:not(#call-send):not(#call-close)', { timeout: 10000 });
+const n = await page.evaluate(() => document.querySelectorAll('[id^="call-"]').length); assert.ok(n >= 3, "候補が並ぶ " + n);
+const picked = await page.evaluate((war) => { const S = window.__v6.S, w = S.w.civ.wars[war], row = [...document.querySelectorAll('[id^="call-"]')].find((x) => x.id !== "call-send" && x.id !== "call-close" && !/応じない|参戦した|断られた/.test(x.textContent)); if (!row) return null; row.click(); return row.id.slice(5); }, info.war);
+assert.ok(picked, "求められる候補がある");
+await page.evaluate(() => document.querySelector('[data-goal="reparations"]').click()); await page.waitForSelector("#call-send:not([disabled])", { timeout: 5000 });
+await page.evaluate(() => document.querySelector("#call-send").click()); await page.waitForTimeout(300);
+const res = await page.evaluate((a) => { const w = window.__v6.S.w.civ.wars[a.war]; return { rec: w.calls?.[a.picked] ?? null, goal: (w.goals ?? []).find((g) => g.by === a.picked && g.via === "call") ?? null }; }, { war: info.war, picked });
+assert.ok(res.rec && ["joined", "declined"].includes(res.rec.result) && res.rec.goal === "reparations", JSON.stringify(res)); if (res.rec.result === "joined") assert.ok(res.goal && res.goal.kind === "reparations");
+const again = await page.evaluate(() => document.querySelector("#call-send")?.disabled); assert.ok(again, "同じ国へは 2 度求められない");
+assert.deepEqual(errs, [], "コンソールの未処理例外が無い"); console.log("v750-call e2e OK", JSON.stringify(res.rec)); await browser.close();

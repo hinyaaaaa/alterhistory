@@ -251,3 +251,23 @@ export function allianceDiagram(civ, onPick) {
     box.append(h("p", { class: "n" }, `ほか ${blocs.length - MAX_BLOCS} つの陣営（小さい順に省略）`));
   return box;
 }
+
+/* ---------- v7.5.0: 盟約（同盟）の名前。結成の前に名前を見せて確かめる／盟主は後から変えられる ---------- */
+import { S, act } from "./store.js";
+import { suggestAllianceName, cleanAllianceName } from "../../core/wcde/war-alliance.js";
+/** 結成前の名前の案（自動命名。変更できる） */
+export const pactNameSuggest = (S2, me) => { try { return suggestAllianceName(S.w.sim.ctx, { kind: S2.purpose, leaderId: me, memberIds: S2.members ?? [] }) ?? ""; } catch { return ""; } };
+/** 結成に使う名前（入力があればそれ。なければ案）。命令側でも整形される */
+export const pactNameValue = (S2, me) => cleanAllianceName(S2.name) ?? pactNameSuggest(S2, me);
+/** 「同盟の名前」の入力欄。案が入っていて、書き換えられる（空にすると案に戻る） */
+export function pactNameField(S2, me) {
+  const sug = pactNameSuggest(S2, me), input = h("input", { id: "pact-name", type: "text", maxlength: "48", placeholder: sug, "aria-label": "同盟の名前", style: "flex:1;min-width:8em", onchange: (e) => { S2.name = cleanAllianceName(e.target.value); e.target.value = S2.name ?? ""; } });
+  input.value = S2.name ?? sug; return h("div", { class: "rowb" }, h("small", { class: "tp" }, "同盟の名前（結成前に変えられます）"), input);
+}
+/** 盟主だけが、結成後に名前を変えられる */
+export function pactRenameRow(p, me) {
+  if (p.leaderId !== me) return null;
+  if (S.pren !== p.id) return h("button", { class: "v-btn s", "data-rename": p.id, onclick: () => { S.pren = p.id; S.hooks.panel(); } }, "名前を変える");
+  const input = h("input", { id: "pact-rename", type: "text", maxlength: "48", "aria-label": "新しい名前" }); input.value = p.name;
+  return h("div", { class: "rowb" }, input, h("button", { class: "v-btn s p", id: "pact-rename-ok", onclick: () => { const r = act({ type: "alliance.rename", stateId: me, pactId: p.id, name: input.value }); if (r.ok) S.pren = null; else S.hooks.panel(); } }, "決める"), h("button", { class: "v-btn s g", onclick: () => { S.pren = null; S.hooks.panel(); } }, "やめる"));
+}

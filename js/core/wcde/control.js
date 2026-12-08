@@ -6,6 +6,7 @@
 import { POLITY } from "../civ/states.js";
 import { makeEvent } from "../civ/events.js";
 import { dropStaleDecisions } from "./decisions.js";
+import { cleanStateName, STATE_NAME_MAX } from "./domains/naming.js";
 
 const fail = (error) => ({ ok: false, error });
 export const controlledState = (civ) => { const id = civ.wcde.control.stateId; return id ? civ.states[id] ?? null : null; };
@@ -53,7 +54,7 @@ export function creatorEditState(w, { stateId, changes }) {
 /** 文化・言語・宗教の名前の編集（定義の編集。歴史の事実は変えない） */
 export function creatorRename(w, { kind, id, name }) {
   const { civ } = w, table = { culture: civ.cultures, language: civ.languages, religion: civ.religions }[kind]; if (!table) return fail("対象は culture / language / religion");
-  const e = table[id]; if (!e) return fail("その定義がありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 30) return fail("名前は 1〜30 文字");
+  const e = table[id]; if (!e) return fail("その定義がありません"); const n = cleanStateName(name), over = typeof name === "string" && [...name.trim()].length > STATE_NAME_MAX; if (!n || over) return fail(`名前は 1〜${STATE_NAME_MAX} 文字`); // v7.5 A: 漢字・かな・ローマ字・混在を受け付け、制御文字を除く
   const before = e.name; e.name = n; if (kind === "culture") e.nameFixed = true;
   (civ.wcde.edits ??= []).push({ at: civ.monthIndex, authority: "creator_intervention", targetId: id, property: "name", before, after: n });
   return { ok: true };

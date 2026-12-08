@@ -4,7 +4,7 @@ import { registerDecision } from "./decisions.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { negotiatePeace, peaceWorthProposing } from "./negotiation.js";
 import { capitulate, surrenderRec, leaderOf, otherSide, wlog } from "./war-core.js";
-import { finishConference, autoDemands } from "./war-peace.js";
+import { finishConference, autoDemands, rejectTerms, counterTerms, raiseLoserTerms } from "./war-peace.js";
 import { registerAllianceDecisions } from "./war-alliance.js";
 
 
@@ -31,5 +31,10 @@ export function registerWarDecisions() {
     if (opt === "auto") { const mine = C.bids.filter((b) => b.by === p.state); if (!mine.length) for (const x of autoDemands(ctx, w, p.state, C.scores[p.state] ?? 0, C.loserSide)) C.bids.push({ ...x, seq: ++C.seq }); }
     finishConference(ctx, w); return { ok: true, note: "講和が結ばれた" };
   });
-  registerDecision("peace_terms", (ctx, d) => { const { civ } = ctx, w = civ.wars[d.payload.warId]; if (w && w.phase === "conference") finishConference(ctx, w); return { ok: true, note: "条件をのみ、講和が結ばれた" }; });
+  registerDecision("peace_terms", (ctx, d, opt) => {
+    const { civ } = ctx, w = civ.wars[d.payload.warId]; if (!w || w.phase !== "conference" || !w.conf) return { ok: true, note: "会議はすでに終わっていた" };
+    if (opt === "reject") { const r = rejectTerms(ctx, w, d.payload.state); return { ok: true, note: r.ok ? "会議を決裂させた。戦いが続く" : r.error }; }
+    if (opt === "counter") { const r = counterTerms(ctx, w, d.payload.state); if (r.ok && r.accepted) { finishConference(ctx, w); return { ok: true, note: `逆提案が通った（要求を ${r.trimmed} 件外して締結）` }; } if (r.ok) { raiseLoserTerms(ctx, w, d.payload.state, { second: true }); return { ok: true, note: "逆提案は退けられた。条件はそのまま" }; } return { ok: true, note: r.error }; }
+    finishConference(ctx, w); return { ok: true, note: "条件をのみ、講和が結ばれた" };
+  });
 }

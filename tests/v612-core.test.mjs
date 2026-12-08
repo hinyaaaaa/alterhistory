@@ -43,7 +43,7 @@ await check("役職の効果は軽く（上限あり）、全部置くと維持�
 });
 await check("役職をすべて置くと、税収の効果は小さく、維持費（国庫）が毎期引かれる。アルゴリズム国家は効果ゼロ", () => {
   const w = fresh(), L = alive(w), big = L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0])), st = own(w, big), ai = alive(w).find((x) => x !== st); /* 維持費の検査は、役職の数に見合う規模の国で行う（世界の状態に依らない） */ const ids = REGIMES[st.regime && REGIMES[st.regime] ? st.regime : "estates_monarchy"].offices; // v7.2.0: 政体が一度も変わらない国は st.regime が空（旧版は早くから設定されていた）
-  st.offices = ids.map((id) => ({ id, holder: { name: "x", look: 0 } })); const fx = stateFx(st); assert.ok(fx.office.count === ids.length); assert.equal(stateFx(ai).tax, 0); assert.equal(stateFx(ai).stab, 0);
+  st.offices = ids.map((id) => ({ id, holder: { name: "x", look: 0 } })); const fx = stateFx(st); assert.ok(fx.office.count === ids.length); ai.offices = []; /* v7.5.0: AI の国にも官制が置かれるようになった（posts.js）。「役職が無ければ効果ゼロ」を確かめるため、役職を外した国で見る */ assert.equal(stateFx(ai).tax, 0); assert.equal(stateFx(ai).stab, 0);
   // 維持費は、同じ世界・同じ国で「役職をすべて置く」場合と「置かない」場合を比べて確かめる（国庫の増え方は国の経済に依るので、固定の上限とは比べない）
   const w2 = fresh(), L2 = alive(w2), st2 = own(w2, L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0]))); st2.offices = [];
   st.treasury = 1000; st2.treasury = 1000; for (let i = 0; i < 3; i++) { w.sim.advanceMonth(); w2.sim.advanceMonth(); } assert.ok(st.treasury < st2.treasury, `維持費が引かれる ${st.treasury} < ${st2.treasury}`);
