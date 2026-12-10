@@ -46,7 +46,7 @@ N("a.w07", "{party}の集会に、人々が詰めかける", "「敗戦は、内
   ["穏健な愛国派を取り込み、主導権を握る", "leg+2 stab+1 mil+2 scar:radical-1 flag:w7", [["a.w15", 12, 0.4]]],
   ["選挙で堂々と戦わせる", "stab+1 scar:radical+1 flag:w7", [["a.w08", 6, 0.8]]],
 ], ["scar:radical+1 flag:w7", [["a.w08", 8, 0.8]]]);
-N("a.w08", "{party}が、議会の第一党に迫る", "選挙で{party}は票を倍に増やし、議会は混乱している。党首は{officer}。", { w: 1, only: true }, [
+N("a.w08", "{party}が、議会の第一党に迫る", "選挙で{party}は{vote}％の票を得て、{opp}（{voteOpp}％）に迫った。議会は混乱している。党首は{officer}。", { w: 1, only: true }, [
   ["{party}との連立に応じる", "leg-3 stab+2 mil+3 scar:radical+1 flag:coalition", [["a.w10", 8, 0.6], ["a.w12", 14, 0.3]]],
   ["他の党をまとめて、{party}を締め出す", "stab-2 leg+1 scar:radical-1", [["a.w11", 10, 0.4], ["a.w09", 8, 0.3]]],
   ["議会を解散し、非常時を宣言する", "stab-3 leg-4 mil+4 scar:radical+1", [["a.w11", 6, 0.5], ["a.w17", 9, 0.4]]],
@@ -68,7 +68,7 @@ N("a.w11", "{officer}が、クーデターを企てている", "{party}に近い
 ], ["stab-2", [["a.w12", 5, 0.8]]]);
 N("a.w12", "{coup}：首都で兵が動く", "夜明け前、{officer}に率いられた部隊が、官庁と放送局を占拠した。", { w: 1, only: true }, [
   ["抵抗せず、権限を譲る", "leg-4 stab-2 mil+4 rebel:coup", [["a.w13", 12, 0.5], ["a.w18", 8, 0.5]]],
-  ["忠実な部隊で反撃する", "stab-3 mil+2", [["a.w13", 3, 0.7], ["a.w14", 5, 0.3]]],
+  ["忠実な部隊で反撃する", "stab-3 mil+2", [["a.w13", 3, "coup"], ["a.w14", 5, "!coup"]]],
   ["国外へ逃れ、亡命政府を名乗る", "leg-6 stab-4 rebel:coup relR-3", [["a.w13", 6, 0.6]]],
 ], ["stab-4 leg-4 rebel:coup", [["a.w13", 8, 0.6]]]);
 N("a.w13", "{cw}が始まる", "クーデターに従う部隊と従わない部隊が各地で衝突し、国は二つに裂けた。", { w: 1, only: true }, [
@@ -76,10 +76,10 @@ N("a.w13", "{cw}が始まる", "クーデターに従う部隊と従わない部
   ["外国に助けを求める", "relF+4 tre+6 leg-4 rebel:secession", [["a.w14", 14, 0.6], ["a.w18", 12, 0.3]]],
   ["停戦を呼びかけ、交渉に応じる", "stab-1 leg-2 rebel:secession", [["a.w18", 10, 0.6]]],
 ], ["stab-5 pop-2 rebel:secession", [["a.w14", 14, 0.5]]]);
-N("a.w14", "{cw}が鎮圧され、{party}は壊滅する", "党首{officer}は捕らえられ、軍法会議のあと、処刑された。", { w: 1, only: true }, [
-  ["見せしめの処刑を行い、党を根絶する", "stab+1 leg-2 tens+3 scar:radical-4 scar:defeat-1 unflag:w7 crush:party cwend", [["a.w15", 14, 0.5]]],
-  ["恩赦を出し、和解を呼びかける", "leg+3 stab+2 scar:radical-3 scar:resentment-2 unflag:w7 crush:party cwend", [["a.w15", 10, 0.6]]],
-  ["戒厳令を続ける", "stab-1 mil+4 tens+1 scar:radical-2 scar:coupfear+1 crush:party cwend", [["a.w17", 12, 0.4]]],
+N("a.w14", "{cw}が鎮圧され、{party}は壊滅する", "党首{officer}は捕らえられ、軍法会議にかけられた。", { w: 1, only: true }, [
+  ["見せしめの処刑を行い、党を根絶する", "stab+1 leg-2 tens+3 scar:radical-4 scar:defeat-1 unflag:w7 execute:officer crush:party cwend", [["a.w15", 14, 0.5]]],
+  ["恩赦を出し、和解を呼びかける", "leg+3 stab+2 scar:radical-3 scar:resentment-2 unflag:w7 pardon:officer crush:party cwend", [["a.w15", 10, 0.6]]],
+  ["戒厳令を続ける", "stab-1 mil+4 tens+1 scar:radical-2 scar:coupfear+1 exile:officer crush:party cwend", [["a.w17", 12, 0.4]]],
 ], ["scar:radical-2 unflag:w7 crush:party cwend", [["a.w15", 16, 0.4]]]);
 N("a.w15", "国が、立ち直りはじめる", "物価は落ち着き、人々は働き口を取り戻しつつある。", { w: 1, only: true }, [
   ["復興のために、公共の事業を興す", "tre-5 stab+3 tens-3 scar:resentment-2", []],
@@ -134,7 +134,7 @@ N("a.v06", "貴族の反乱が、諸侯を巻き込む", "各地の城が、王�
   ["諸侯の一部を寝返らせる", "nob-3 tre-4 stab+1", [["a.v04", 9, 0.3], ["a.v09", 10, 0.3]]],
 ], ["stab-3 rebel:secession", [["a.v07", 6, 0.6]]]);
 N("a.v07", "{cw}：革命派と旧体制派が、各地で戦う", "どちらも決め手を欠き、戦線は村から村へと揺れ動いている。", { w: 1, only: true }, [
-  ["国中から兵を集め、決戦を挑む", "army-8 tre-8 stab-4", [["a.v08", 10, 0.5], ["a.v10", 8, 0.5]]],
+  ["国中から兵を集め、決戦を挑む", "army-8 tre-8 stab-4", [["a.v08", 10, "rebel"], ["a.v10", 8, "!rebel"]]],
   ["外国の干渉を呼ぶ", "relF+4 leg-4 tre+4", [["a.v08", 14, 0.5]]],
   ["地方ごとに休戦し、時間を稼ぐ", "stab-2 leg-2 army-3", [["a.v10", 12, 0.6]]],
 ], ["stab-5 pop-3 army-5 cwend", [["a.v10", 12, 0.6]]]);
@@ -161,11 +161,11 @@ N("a.v11", "軍の政権が、国を治めはじめる", "{palace}事件のあ�
 
 // ===== 第三の連鎖: 選挙と民主制の侵食（不満 → 反多元主義の政党が選挙で伸びる → 制度が削られる）=================================================
 N("a.e01", "総選挙の季節が来る", "議会の任期が満ち、各党は有権者の支持を競っている。", { w: 2.5, e: [3, 5], rg: "dem", nfl: ["e1"], root: true }, [
-  ["公正な選挙を保証する", "leg+3 stab+1 flag:e1", [["a.e02", 3, 0.45]]],
+  ["公正な選挙を保証する", "leg+3 stab+1 flag:e1", [["a.e02", 3, "elect"], ["a.e07", 8, "!elect"]]],
   ["与党に有利になるよう、区割りと報道を操作する", "leg-3 stab+1 flag:e1", [["a.e03", 4, 0.6]]],
   ["選挙を延期し、非常時を理由にする", "leg-5 stab-1 flag:e1", [["a.e04", 6, 0.5]]],
 ], ["flag:e1", [["a.e02", 3, 0.4]]]);
-N("a.e02", "{party}が、急速に票を伸ばす", "不満の受け皿になった{party}は、既成の政党を批判して、勢いを増している。", { w: 1, only: true }, [
+N("a.e02", "{party}が、急速に票を伸ばす", "不満の受け皿になった{party}は、既成の政党を批判して、世論調査で{vote}％まで支持を伸ばしている（{opp}は{voteOpp}％）。", { w: 1, only: true }, [
   ["連立を拒み、少数の政権で臨む", "stab-2 leg+1", [["a.e05", 9, 0.5]]],
   ["{party}の主張の一部を取り込む", "leg+1 stab+1 scar:radical+1", [["a.e06", 8, 0.5]]],
   ["{party}の指導者を、検察に訴える", "stab-2 leg-1 scar:radical+1", [["a.e05", 7, 0.5], ["a.e07", 9, 0.3]]],
@@ -206,10 +206,11 @@ N("a.e09", "一党が、国家を支配する", "選挙は続いているが、�
   ["民意を問い直す国民投票を行う", "leg+2 stab-1", []],
 ], ["stab+1", []]);
 
-import { NODES2, TRIGGERS, buildArcEvents } from "./arcs-data2.js"; // 第二弾: 古代〜現代の連鎖と、自然に始まる条件
-export { TRIGGERS };
+import { NODES2, TRIGGERS as TRIGGERS2, buildArcEvents } from "./arcs-data2.js";
+import { NODES3, TRIGGERS3 } from "./arcs-data3.js"; // 第二弾: 古代〜現代の連鎖と、自然に始まる条件
+export const TRIGGERS = Object.freeze([...TRIGGERS2, ...TRIGGERS3]);
 /** カタログ（events-data.js の EVENTS と同じ形）。arch は "arc"（効果は選択肢ごとにすべて明示する） */
-export const ARC_EVENTS = buildArcEvents([...NODES, ...NODES2]);
+export const ARC_EVENTS = buildArcEvents([...NODES, ...NODES2, ...NODES3]);
 
 /** 通りうる経路の数。根（自然に始まるノード）から終点までを、選択肢（「何もしない」を含む）と次の出来事の組み合わせで数える（循環は 1 経路に 1 度まで） */
 export function countPaths(events = ARC_EVENTS) {

@@ -14,13 +14,13 @@ const { w: w0 } = createNewWorld({ worldSeed: "v750-b3", spec: { resolution: { t
 dispatch(w0, { type: "founding.delegate", authority: A.ADMIN }); assert.ok(dispatch(w0, { type: "time.advance", authority: A.ADMIN, months: 600 }).ok);
 const BASE = serializeWorld(w0), fresh = () => deserializeWorld(BASE);
 const two = (w) => Object.values(w.civ.states).filter((s) => s.alive && !s.dependency).sort((a, b) => b.pop - a.pop).slice(0, 2);
-const mk = (w, { age = 12, score = 40 } = {}) => { const [a, d] = two(w), war = declareWar(w.sim.ctx, a, d, { reason: "conquest" }); war.startedAt -= age; war.score = score; return { war, a, d }; };
+const mk = (w, { age = MIN_WAR_MONTHS + 1, score = 40 } = {}) => { const [a, d] = two(w), war = declareWar(w.sim.ctx, a, d, { reason: "conquest" }); war.startedAt -= age; war.score = score; return { war, a, d }; };
 const live = (w) => { decisionsOf(w.civ).live = true; };
 
 console.log("=== 会議の招集 ===");
-await check("開戦から 9 か月は招集できない。戦況が拮抗していても招集できない（理由つき）", () => {
+await check("開戦から 14 か月は招集できない。戦況が拮抗していても招集できない（理由つき）", () => {
   const w = fresh(), { war, a } = mk(w, { age: 2 }); const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /か月/.test(r.error), r.error);
-  const w2 = fresh(), m2 = mk(w2, { score: 2 }); const r2 = convene(w2.sim.ctx, m2.war, m2.a.id); assert.ok(!r2.ok && /拮抗/.test(r2.error), r2.error); assert.equal(MIN_WAR_MONTHS, 9);
+  const w2 = fresh(), m2 = mk(w2, { score: 2 }); const r2 = convene(w2.sim.ctx, m2.war, m2.a.id); assert.ok(!r2.ok && /拮抗/.test(r2.error), r2.error); assert.equal(MIN_WAR_MONTHS, 14);
 });
 await check("優勢な側が招集すると、会議が開かれ（またはすぐ締結され）、会議名は「開催都市＋講和会議」。締結後も名前が残る", () => {
   const w = fresh(), { war, a, d } = mk(w, { score: 45 }); live(w); const r = convene(w.sim.ctx, war, a.id); assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.loserSide, "d");
@@ -28,7 +28,7 @@ await check("優勢な側が招集すると、会議が開かれ（またはす�
   const ev = Object.values(w.civ.events ?? {}).find((e) => e.kind === "conference_opened"); assert.ok(!ev || /講和会議が開かれた/.test(ev.title));
 });
 await check("劣勢な側の招集は、AI の勝者が戦争支持の高いうちは応じない。長引けば応じる", () => {
-  const w = fresh(), { war, a, d } = mk(w, { age: 12, score: -10 }); d.fatigue = 0; const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /応じない/.test(r.error), JSON.stringify(r));
+  const w = fresh(), { war, a, d } = mk(w, { age: MIN_WAR_MONTHS + 1, score: -10 }); d.fatigue = 0; const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /応じない/.test(r.error), JSON.stringify(r));
   const w2 = fresh(), m2 = mk(w2, { age: 30, score: -10 }); live(w2); const r2 = convene(w2.sim.ctx, m2.war, m2.a.id); assert.ok(r2.ok, JSON.stringify(r2)); assert.equal(r2.loserSide, "a");
 });
 await check("命令 conference.convene: 担当国から招集できる。参加していない国・存在しない戦争は不可", () => {

@@ -15,7 +15,7 @@ await check("連鎖の行き先はすべて実在し、次の出来事は連鎖�
 await check("通りうる経路の数が 1 万を超える（根から終点まで、選択肢×次の出来事）", () => { const c = countPaths(); assert.ok(c.paths >= 10000 && c.roots >= 13 && c.nodes >= 90, JSON.stringify({ paths: c.paths, roots: c.roots, nodes: c.nodes })); });
 await check("敗戦の記録が「痕跡」になり、賠償の出来事が予約される（原因→結果）", () => {
   const R = createNewWorld({ worldSeed: "arc-test", spec: { resolution: { targetCells: 3000 } }, magic: { enabled: false } }), w = R.w; dispatch(w, { type: "founding.delegate", authority: A.ADMIN }); dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 120 });
-  const st = Object.values(w.civ.states).find((s) => s.alive); st.scar = { defeat: 3 }; (st.flags ??= {}).lostWarAt = w.civ.monthIndex; dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 2 });
+  const st = Object.values(w.civ.states).find((s) => s.alive); st.scar = { defeat: 3, reparation: 2 }; (st.flags ??= {}).lostWarAt = w.civ.monthIndex; dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 2 });
   assert.ok(st.evq?.some((q) => q.id === "a.w01") || st.evSeen?.["a.w01"] != null, "予約されていない");
 });
 await check("創造主は、出来事の強制・指導者の解任・痕跡の設定を直接命令できる", () => {

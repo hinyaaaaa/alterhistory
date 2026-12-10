@@ -1,6 +1,9 @@
 // v7.5 A (E-3): 人物の wiki（全画面）。為政者の名前をダブルクリック → 経歴・家系・上下関係・関わった出来事・関係図。人物から人物へリンクで移れ、戻る/進む・Esc で閉じる。
 //   読むだけ（世界は変えない）。今の人物台帳（civ.figures: parents・children・houseId・history）だけを使う。
 //   「就いた役職の履歴・経歴」は、B 分野の任命基盤（postsOf・holderOf・careerOf）が届いてから足す（この画面には出さない）。
+import { traitJa as traitJa0, CAREER_TRAITS } from "../../core/wcde/traits.js";
+import { TRAITS as OFFICER_TRAITS } from "../../core/wcde/corps.js";
+const traitJa = (k) => { const j = traitJa0(k); return j !== k ? j : (OFFICER_TRAITS[k]?.ja ?? OFFICER_TRAITS[k]?.name ?? k); }; // 基本の特性（為政者・人物）か、軍人の特性
 import { h, sv, colorOf } from "../v6/common.js";
 import { S } from "../v6/store.js";
 import { civ } from "./panels-common.js";
@@ -65,7 +68,7 @@ function careerBox(f) {
   const c = civ(), posts = f.posts ?? [], cur = posts.filter((p) => p.to == null), past = posts.filter((p) => p.to != null).slice(-8).reverse(), kv = (a, b) => h("div", {}, h("span", { class: "v-mut" }, a), b);
   const sk = Object.entries(f.skill ?? {}).filter(([, v]) => v > 0.05).map(([k, v]) => `${OFFICE_DOMAIN_JA[k] ?? k} ${Math.round(v * 100)}`).join("・");
   return h("div", { class: "v-kv" }, kv("現職", cur.length ? cur.map((p) => `${postLabel(c, f, p)}（${yearOf(p.from)}〜）`).join("、") : f.role === "leader" && !f.archived ? `${c.states[f.stateId]?.name ?? "—"}の為政者` : "なし"),
-    past.length ? kv("これまで", past.map((p) => `${postLabel(c, f, p)}（${yearOf(p.from)}〜${yearOf(p.to)}${p.why ? "・" + p.why : ""}）`).join("、")) : null, sk ? kv("能力", sk) : null, (f.traits ?? []).length ? kv("特性", f.traits.join("・")) : null);
+    past.length ? kv("これまで", past.map((p) => `${postLabel(c, f, p)}（${yearOf(p.from)}〜${yearOf(p.to)}${p.why ? "・" + p.why : ""}）`).join("、")) : null, sk ? kv("能力", sk) : null, (f.traits ?? []).length ? kv("特性", f.traits.map((k) => traitJa(k)).join("・")) : null, f.career ? kv("経歴の特性", `${traitJa(f.career)}（${CAREER_TRAITS[f.career]?.why ?? ""}）`) : null);
 }
 export function personSpec(sc) {
   const f = fig(sc.id); if (!f) return null; const c = civ(), st = c.states[f.stateId], house = f.houseId && c.houses?.[f.houseId], seq = sequence(f), n = nav();

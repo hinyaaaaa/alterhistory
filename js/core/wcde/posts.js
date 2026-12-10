@@ -5,6 +5,7 @@
 //   ・年齢で引退・病没する。後任は自動で上がる（軍は副官から。国政は担当国なら候補から、AI なら新しい人）。
 //   ・AI は、役職の構成も決める（官僚の肥大で減らし、戦争・不安・財政の悩みに合う分野を足す）。決定的（hashSeed）。理由は出来事に残す。
 //   ・A 分野の人物 wiki は、postsOf・holderOf・careerOf を読むだけ（書かない）。
+import { appointerSkill, headAppointBonus } from "./org-effects.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 import { OFFICES, officeInfo, officeJa, REGIMES, regimeOf, checkOffices, officeEffects } from "./regimes.js";
@@ -101,8 +102,8 @@ function fill(ctx, st, e, why) {
   let f = null;
   if (tracked(st)) { const best = (st.talent ?? []).map((id) => civ.figures[id]).filter((x) => x && x.diedAt == null).sort((a, b) => (b.skill?.[i.dom] ?? 0.3) - (a.skill?.[i.dom] ?? 0.3))[0]; if (best) { f = best; st.talent = st.talent.filter((x) => x !== best.id); } }
   if (f) { e.p = { sk: f.skill?.[i.dom] ?? 0.4, tr: f.traits ?? [], born: f.bornAt, backer: f.backer ?? BACKER_OF[i.dom] }; e.holder = { name: f.name, look: f.look ?? 0 }; e.figureId = f.id; openPost(civ, f, postIdOf.office(e.id), st, why); }
-  else { e.p = personOf(civ, [st.id, e.id], i.dom, mi); e.holder = { name: nameOf(ctx, st, rngOf(hashSeed(civ.historySeed, "pname", st.id, e.id, mi))), look: Math.floor(rngOf(hashSeed(civ.historySeed, "plook", st.id, e.id, mi))() * 12) }; e.figureId = null; if (tracked(st)) { f = figureFrom(ctx, st, e.holder.name, e.p, i.dom, e.holder.look); openPost(civ, f, postIdOf.office(e.id), st, why); e.figureId = f.id; } }
-  e.since = mi; e.mult = postMult(i.dom, e.p); st.interpDirty = true; return f;
+  else { const as = appointerSkill(st, e.id); e.p = personOf(civ, [st.id, e.id], i.dom, mi, as == null ? {} : { minSk: clamp(0.15 + 0.3 * (as - 0.5), 0.05, 0.3) }); /* 任命する役職の担い手が有能なほど、よい人物が選ばれる */ e.holder = { name: nameOf(ctx, st, rngOf(hashSeed(civ.historySeed, "pname", st.id, e.id, mi))), look: Math.floor(rngOf(hashSeed(civ.historySeed, "plook", st.id, e.id, mi))() * 12) }; e.figureId = null; if (tracked(st)) { f = figureFrom(ctx, st, e.holder.name, e.p, i.dom, e.holder.look); openPost(civ, f, postIdOf.office(e.id), st, why); e.figureId = f.id; } }
+  e.since = mi; e.mult = postMult(i.dom, e.p); st.interpDirty = true; if (headAppointBonus(st, e.id)) nudge(st, e.p.backer, headAppointBonus(st, e.id)); return f;
 }
 /** 担当国の候補（人物台帳に入る）を、分野ごとに 2 人まで保つ。古い候補は台帳から外す */
 function refillTalent(ctx, st) {

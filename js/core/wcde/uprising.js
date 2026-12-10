@@ -3,6 +3,7 @@
 //   ・国家をつくる反乱（分離独立は必ず／諸侯・宗教は選んで）は、建国と同じ流れ（国名→政体→役職→為政者→技術・ドクトリン）。首都は反乱の中心地。領域は中心地の周りから WCDE が決める。
 //   ・国家をつくらない反乱（民衆蜂起・クーデター、諸侯・宗教で国家をつくらないとき）は、成功したら新しい体制（政体・役職・為政者）に変わる。鎮圧されたら、安定度と人口を失う。
 //   ・役職は、いつでも組み替えられる（費用なし。出来事として記録する）。
+import { orgCondError } from "./org-effects.js";
 import { reachable } from "../civ/population.js";
 import { spatialOf, invalidateMonthCaches } from "../civ/spatial.js";
 import { distKm } from "../civ/states.js";
@@ -111,7 +112,7 @@ export function setOffices(w, { stateId, offices }) {
 /** v7.5.0: 組織図の組み替え（いつでも・費用なし）。役職・矢印・状態・表示名・位置をまとめて受ける。担当者は残る人を引き継ぐ */
 export function setOrg(w, { stateId, org }) {
   const { civ, sim } = w, ctx = sim.ctx, st = civ.states[stateId]; if (!st?.alive) return fail("その国家は存在しません");
-  const rg = regimeOf(st), err = checkOrg(rg, org); if (err) return fail(err);
+  const rg = regimeOf(st), err = checkOrg(rg, org) ?? orgCondError(ctx, st, org); if (err) return fail(err); /* R13: 条件付きの称号は、その国の宗教・文化が解禁するものだけ */
   const before = (st.offices ?? []).map((o) => o.id), ids = orgToOffices(org); assignOffices(ctx, st, ids, { keep: st.offices, org });
   const added = ids.filter((x) => !before.includes(x)).map(officeJa), removed = before.filter((x) => !ids.includes(x)).map(officeJa);
   if (st.leader) st.leader.title = nameOf(org, headOf(org), officeJa(headOf(org)));

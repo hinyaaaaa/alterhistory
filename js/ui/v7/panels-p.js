@@ -1,5 +1,6 @@
 // v7 左パネル（担当国のモード）: 状況・内政・軍と戦争・外交・世界・年表。値を変えるだけの操作はここ（滑り棒）。
 //   1 回の決定は確認カード、集中して作る作業は全面画面（screens.js）。docs/UI_RULES.md §4。
+import { openPerson, personLink } from "./person-view.js";
 import { H2, H3, Btn, Card, Row, Chips, Tabs, Mut, Slider, Spark, Gauge, Ring, Delta, h, n0, pct } from "./ui.js";
 import { S, act, creator, stateName, aliveStates, controlled } from "../v6/store.js";
 import { colorOf, polityJa, FACTION_JA, FACTION_COL } from "../v6/common.js";
@@ -144,6 +145,7 @@ export function pDiploP() {
       box.append(h("div", { class: "v-card", style: "margin-bottom:8px" }, h("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, h("b", { style: "font:700 14px var(--mi)" }, blocName(c, b)), warring ? h("span", { class: "v-tag v-t-h" }, "交戦中") : null, h("small", { class: "v-mut", style: "margin-left:auto" }, `${b.members.length}か国`)), ...b.members.slice(0, 8).map((id) => h("div", { class: "v-bm", onclick: () => S.hooks.select(id) }, h("i", { class: "v-dt", style: `--c:${colorOf(id)}` }), stateName(id), id === b.leader ? h("small", { class: "v-t-a" }, "盟主") : null))));
     }
   }
+  { const others = aliveStates().filter((s) => s.id !== st.id).sort((a, b) => b.pop - a.pop).slice(0, 12); if (others.length) { box.append(H3("相手国の為政者", "名前を押すと人物ページ")); for (const s of others) box.append(h("div", { class: "v-kvr" }, h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); S.hooks.select(s.id); } }, s.name), personLink(h("span", {}, s.leader?.name ?? "—"), s.leaderFigureId))); } } // v7.5.1: 外交の一覧から人物ページへ
   box.append(H3("条約・使節・制裁"), legacy(pDiplo()));
   return box;
 }
@@ -164,7 +166,7 @@ export function pChron() {
   if (!list.length) box.append(Mut("条件に合う出来事はありません。"));
   for (const { ev, cat } of list) {
     const col = CAT[cat][1], who = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().states[id]);
-    box.append(h("div", { class: "v-ev", style: `--c:${col}` }, h("div", { class: "yr" }, String(ev.date.year), h("small", {}, `${ev.date.month}月`)), h("div", { class: "rl" }, h("i")), h("div", { class: "bd" }, h("b", {}, ev.title ?? ev.kind), ev.why ? h("p", { class: "why" }, "因: " + ev.why) : null, who.length ? h("p", {}, ...who.slice(0, 4).map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", onclick: (e) => { e.preventDefault(); S.hooks.select(id); } }, stateName(id)))) : null)));
+    box.append(h("div", { class: "v-ev", style: `--c:${col}` }, h("div", { class: "yr" }, String(ev.date.year), h("small", {}, `${ev.date.month}月`)), h("div", { class: "rl" }, h("i")), h("div", { class: "bd" }, h("b", {}, ev.title ?? ev.kind), ev.why ? h("p", { class: "why" }, "因: " + ev.why) : null, who.length ? h("p", {}, ...who.slice(0, 4).map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", onclick: (e) => { e.preventDefault(); S.hooks.select(id); } }, stateName(id)))) : null, (() => { const ppl = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().figures?.[id] ?? civ().figArchive?.[id]).slice(0, 4); return ppl.length ? h("p", {}, ...ppl.map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", title: "人物ページを開く", onclick: (e) => { e.preventDefault(); openPerson(id); } }, (civ().figures?.[id] ?? civ().figArchive?.[id]).name))) : null; })())));
   }
   if (list.length >= n) box.append(Btn("さらに表示", () => { S.chronN = n + 60; S.hooks.panel(); }, "g", { wide: true }));
   return box;

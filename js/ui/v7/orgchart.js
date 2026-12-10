@@ -31,13 +31,15 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
         sv("rect", { width: W, height: H, rx: 9, fill: "var(--panel, #1b222b)", stroke: from ? "#fff" : sel ? "#d8b45a" : hit ? "#6fc28a" : "rgba(255,255,255,.22)", "stroke-width": sel || from || hit ? 2.2 : 1 }),
         sv("text", { x: 10, y: 21, fill: "currentColor", "font-size": 13, "font-weight": 700 }, nameOf(n).length > 11 ? nameOf(n).slice(0, 10) + "…" : nameOf(n)),
         sv("text", { x: 10, y: 39, fill: "currentColor", "font-size": 10, opacity: 0.6 }, `${OFFICE_DOMAIN_JA[info?.dom] ?? ""}${n.name != null && byId.get(n.id) ? "　（" + byId.get(n.id).ja + "）" : ""}`.slice(0, 22)),
+        sv("text", { x: W - 8, y: H - 7, "text-anchor": "end", "font-size": 9, opacity: 0.55 }, `維持 ${info?.tier ?? 1}`), // v7.5.1: 役職の維持の重さ（段）
         ...n.status.map((s, i) => sv("g", { transform: `translate(${W - 6 - (i + 1) * 20} -9)` }, sv("circle", { cx: 9, cy: 9, r: 9, fill: "#d8b45a" }), sv("text", { x: 9, y: 13, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "#222" }, SHORT[s]))));
       gn.append(g);
     }
+    { const units = O.nodes.reduce((a, n) => a + (officeInfo(n.id)?.tier ?? 1), 0); up.textContent = `維持費 ${units} 段（人口が多いほど重い）`; up.title = "役職の維持の重さの合計。国庫から 3 か月ごとに引かれる"; }
   };
 
   // ---- 右の欄（選んだ役職）と左の欄（候補） ----
-  const side = h("div", { class: "ogc-side" }), cand = h("div", { class: "ogc-cand" }), err = h("div", { class: "ogc-err" }), cnt = h("span", { class: "ogc-cnt" });
+  const side = h("div", { class: "ogc-side" }), cand = h("div", { class: "ogc-cand" }), err = h("div", { class: "ogc-err" }), cnt = h("span", { class: "ogc-cnt" }), up = h("span", { class: "ogc-cnt", style: "margin-left:8px" });
   const toggleStatus = (n, s) => { if (n.status.includes(s)) n.status = n.status.filter((x) => x !== s); else { for (const o of O.nodes) o.status = o.status.filter((x) => x !== s); n.status.push(s); } draw(); panel(); };
   const panel = () => {
     const n = S.sel ? node(S.sel) : null; side.replaceChildren(); cnt.textContent = `${O.nodes.length} 役職`;
@@ -67,7 +69,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
   const close = () => root.remove();
   const bar = h("div", { class: "ogc-bar" }, h("b", {}, title), h("small", {}, `${tierOf(regime)}　${summaryOf(regime).split("｜")[1] ?? ""}`), tool("move", "移動"), tool("command", "指揮の矢印"), tool("appoint", "任命の矢印"),
     h("button", { class: "ogc-tool", onclick: () => { autoLayout(O); draw(); center(); } }, "自動配置"), h("button", { class: "ogc-tool", onclick: () => center() }, "全体を表示"),
-    h("button", { class: "ogc-tool", onclick: () => { Object.assign(O, defaultOrg(regime)); S.sel = null; draw(); panel(); list(); center(); } }, "既定に戻す"), search, cnt,
+    h("button", { class: "ogc-tool", onclick: () => { Object.assign(O, defaultOrg(regime)); S.sel = null; draw(); panel(); list(); center(); } }, "既定に戻す"), search, cnt, up,
     h("button", { class: "ogc-tool ok", id: "ogc-save", onclick: () => { const e = checkOrg(regime, O); if (e) { err.textContent = e; return; } onSave?.(clone(O)); close(); } }, "この組織図にする"), h("button", { class: "ogc-tool", onclick: close }, "閉じる"));
   root.append(bar, err, h("div", { class: "ogc-body" }, h("div", { class: "ogc-left" }, h("b", {}, `候補（${lib.length}）`), cand), h("div", { class: "ogc-main" }, svg), side));
   if (note) err.textContent = note;

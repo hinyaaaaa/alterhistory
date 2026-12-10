@@ -1,4 +1,5 @@
 // v6.16.0: 政体 24 種と進化・従属・盟約（3 か国以上）・新しい条約・外交画面。
+import { defaultOrg } from "../js/core/wcde/org.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
@@ -26,7 +27,8 @@ const w = V().S.w, civ = w.civ, ctx = w.sim.ctx, alive = () => Object.values(civ
 
 await check("政体は 30 種。役職は単純な政体で少なく、複雑な政体で多い。主席の役職がある", () => {
   assert.equal(Object.keys(REGIMES).length, 30); for (const [k, r] of Object.entries(REGIMES)) assert.ok(r.offices.includes(r.ruler), k + " の首長の役職");
-  assert.ok(REGIMES.elder_council.offices.length <= 20 && REGIMES.chiefs_league.offices.length <= 25 && REGIMES.mobilized_state.offices.length >= 60 && REGIMES.parliamentary_republic.offices.length >= 60);
+  for (const id of Object.keys(REGIMES)) assert.ok(REGIMES[id].offices.length >= 25, `${id}: 役職の候補は xlsx の候補（約 30 件以上）`); /* v7.5.0: 役職は xlsx のライブラリ（政体ごとに候補 30 件前後）。最初に置く件数は、組織図の既定（defaultOrg）が決める */
+  assert.ok(defaultOrg("elder_council").nodes.length <= defaultOrg("parliamentary_republic").nodes.length + 4);
   for (const k of ["parliamentary_republic", "presidential_republic", "technocracy", "direct_democracy", "council_republic", "aristocratic_republic"]) assert.ok(REGIMES[k], k);
 });
 await check("評議会共和制は危機のときだけ。新しい側の政体ほど段が高い。変更の規模は系統をまたぐほど大きい", () => {

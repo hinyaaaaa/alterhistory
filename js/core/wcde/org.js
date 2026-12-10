@@ -28,15 +28,17 @@ export const summaryOf = (regime) => OFFICE_LIB[regime]?.sum ?? "";
 const KEEP = { 基礎型: 8, 中間型: 12, 高度型: 16 };
 
 /** 既定の組織図（その政体の候補から一から作る）。元首＋各状態の担い手＋分野ごとの代表。矢印と配置も自動 */
+/** v7.5.1: 既定の組織図に置かない候補: 王家の身内・名誉の称号・摂政など、実務の席でないもの（絶対君主制に「皇后」「摂政」が並ぶなどの不自然を避ける）。選べないわけではなく、手で足せる */
+const ROYAL = /(皇后|王妃|皇太子|王太子|皇太后|太后|摂政|女官|侍従|乳母|名誉|公爵夫人|王女|皇女|后妃|側室|王子|皇子|太上皇|上皇|先王|先帝)/;
 export function defaultOrg(regime) {
   const cs = candidates(regime); if (!cs.length) return { nodes: [], links: [] };
   const pick = [cs[0]], status = new Map([[cs[0].id, ["head"]]]), used = new Set([cs[0].id]);
   const STRICT = { gov: /^(首相|宰相|大宰相|総理|内閣総理大臣|首席大臣|首席宰相|執政官|行政長官|政府首班|政府評議会議長|閣僚会議議長|首席執政|総督)/, leg: /(議長|民会の議長|議会代表)$/, jud: /(最高裁判所長官|大法官|裁判所長官|最高法院長|最高検察総長|検事総長|司法長官)/, mil: /(元帥|最高司令官|総司令官|参謀総長|統合参謀|国防大臣|軍事長官)/, rel: /(教皇|大祭司|総主教|大司教|カリフ|最高神官|大神官|宗教最高|最高宗教)/ };
   for (const s of ["gov", "leg", "jud", "mil", "rel"]) {
-    const ok = (x) => x.idx > 0 && !x.cond && !used.has(x.id) && x.dom !== "ruler", c = cs.find((x) => ok(x) && STRICT[s].test(x.ja)) ?? cs.find((x) => ok(x) && x.flags.includes(FLAG[s]) && s !== "gov" && s !== "mil") ?? (s === "mil" ? cs.find((x) => ok(x) && x.dom === "mil") : null);
+    const ok = (x) => x.idx > 0 && !x.cond && !used.has(x.id) && x.dom !== "ruler" && !ROYAL.test(x.ja), c = cs.find((x) => ok(x) && STRICT[s].test(x.ja)) ?? cs.find((x) => ok(x) && x.flags.includes(FLAG[s]) && s !== "gov" && s !== "mil") ?? (s === "mil" ? cs.find((x) => ok(x) && x.dom === "mil") : null);
     if (c) { pick.push(c); used.add(c.id); status.set(c.id, [s]); } else if (s === "gov") status.get(cs[0].id).push("gov"); // 政府首班がいなければ、元首が兼ねる
   }
-  /* 元首の別称（国王／皇帝など）は、同じ国に併存させない（R15） */ const K = KEEP[tierOf(regime)] ?? 8, byField = new Map(); for (const c of cs) { if (c.idx === 0 || c.cond || c.dom === "ruler" || used.has(c.id) || /(国王|女王|皇帝|女帝|大統領|国家元首|国家主席|首長|族長|総統)$/.test(c.ja)) continue; (byField.get(c.field) ?? byField.set(c.field, []).get(c.field)).push(c); }
+  /* 元首の別称（国王／皇帝など）は、同じ国に併存させない（R15） */ const K = KEEP[tierOf(regime)] ?? 8, byField = new Map(); for (const c of cs) { if (c.idx === 0 || c.cond || c.dom === "ruler" || used.has(c.id) || ROYAL.test(c.ja) || /(国王|女王|皇帝|女帝|大統領|国家元首|国家主席|首長|族長|総統)$/.test(c.ja)) continue; (byField.get(c.field) ?? byField.set(c.field, []).get(c.field)).push(c); }
   const lists = [...byField.values()]; for (let r = 0; pick.length < K && lists.some((l) => l[r]); r++) for (const l of lists) if (l[r] && pick.length < K) { pick.push(l[r]); used.add(l[r].id); }
   const nodes = pick.map((c) => ({ id: c.id, name: null, x: 0, y: 0, status: status.get(c.id) ?? [] })), links = [];
   const head = nodes[0], gov = nodes.find((n) => n.status.includes("gov")) ?? head, fieldOf = new Map(cs.map((c) => [c.id, c.field]));

@@ -18,7 +18,7 @@ if (pos) { await page.mouse.click(pos.x, pos.y); await page.waitForTimeout(250);
 /* 担当して、為政者の名前をダブルクリック → 人物ページ（全画面） */
 await page.evaluate(() => { const S = window.__v6.S, st = Object.values(S.w.civ.states).filter((s) => s.alive && s.leaderFigureId).sort((a, b) => b.pop - a.pop)[0]; S.hooks.select(st.id); }); await page.waitForSelector("#cc.on");
 await page.evaluate(() => { const el = [...document.querySelectorAll("#cc span")].find((e) => e.title?.includes("人物ページ")); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); }); await page.waitForSelector("#fs.on"); await page.waitForTimeout(200);
-const wiki = await page.textContent("#fb"); assert.ok(wiki.includes("関係図") && wiki.includes("家系") && wiki.includes("上下関係") && wiki.includes("関わった出来事"), "人物ページの節"); assert.ok(!wiki.includes("役職・経歴"), "役職の欄は B 分野の基盤が届くまで出さない"); await bad("#fb", "人物ページ");
+const wiki = await page.textContent("#fb"); assert.ok(wiki.includes("関係図") && wiki.includes("家系") && wiki.includes("上下関係") && wiki.includes("関わった出来事"), "人物ページの節"); assert.ok(wiki.includes("役職・経歴"), "役職の欄（B 分野の基盤が統合された v7.5.0 以降は出る）"); await bad("#fb", "人物ページ");
 assert.ok((await page.locator("#fb svg.v-pg").count()) === 1, "関係図");
 const nodes = await page.locator("#fb svg.v-pg g.v-pn").count(); assert.ok(nodes >= 1);
 if (nodes > 1) { await page.evaluate(() => { const g = [...document.querySelectorAll("#fb svg.v-pg g.v-pn")][1]; g.dispatchEvent(new MouseEvent("click", { bubbles: true })); }); await page.waitForTimeout(200); const n = await page.evaluate(() => window.__v6.S.personNav); assert.ok(n.stack.length >= 2, "リンクで人物から人物へ"); }

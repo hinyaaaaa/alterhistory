@@ -8,6 +8,8 @@ import { ensureProfile, nameFor, languageOfGroup } from "./language.js";
 import { regnalOf, epithetGen, leaderRng, baseOfLeader, dynastyName, restartsOnDynasty } from "./naming.js";
 import { recentEventsFor, asCauses } from "../../civ/graph.js";
 import { enqueue } from "../../civ/compaction-queue.js";
+import { stepTraits } from "../traits.js";
+import { stepCharacter } from "../ai-character.js";
 
 const AGE_MIN = 14 * 12;
 /** 人物を作る（civ.figures）。parents は既知の親の人物ID（なければ null＝未知） */
@@ -19,7 +21,7 @@ const newHouse = (ctx, st, founder) => { const { civ, ids } = ctx; const id = id
 
 /** 国家の現在の指導者に人物を結びつける。後継の手順（継承者の誕生・登位・簒奪）をここで事実として残す */
 export function stepPeople(ctx) {
-  const { civ, ids } = ctx, mi = civ.monthIndex; if (!civ.options.wcde) return; civ.figures ??= {}; civ.houses ??= {}; 
+  const { civ, ids } = ctx, mi = civ.monthIndex; if (!civ.options.wcde) return; stepTraits(ctx); stepCharacter(ctx); // v7.5.1: 為政者の特性（基本・経歴） civ.figures ??= {}; civ.houses ??= {}; 
   for (const st of Object.values(civ.states)) {
     if (!st.alive) continue; const L = st.leader; let cur = st.leaderFigureId ? civ.figures[st.leaderFigureId] : null;
     const heirFig = st.heirFigureId ? civ.figures[st.heirFigureId] : null;

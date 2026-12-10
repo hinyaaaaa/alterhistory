@@ -1,5 +1,6 @@
 // v6.12.0: 軍。担当国の軍団（名前のある部隊）を一覧し、指揮官・副官の人事、部隊の編成（改名・分割・統合・兵の移動・再訓練）、作戦の命令（進軍・包囲・守備・撤退・待機）を出す。
 //   軍団の位置と行軍ルートは地図に出る。命令は担当国だけ。実際の移動と戦闘は戦争エンジンが毎月進める。
+import { personLink } from "../v7/person-view.js";
 import { h, btn, holdBtn, pct, n0, lb, bar, face, FACTION_JA } from "./common.js";
 import { notify } from "./notify.js";
 import { covertChance, COVERT, NUKE, canNuke } from "../../core/wcde/special-ops.js";
@@ -507,8 +508,7 @@ export function pMilitary() {
         S.corpsNew = null;
       },
     };
-  box.append(
-    lb("総司令官", ""),
+  const chiefsBox = h("div", {},
     ...SERVICE_KEYS.filter((k) => view.usable[k]).map((k) => {
       const ch = view.chiefs[k],
         pool = view.pool.filter((q) => (q.service ?? "land") === k),
@@ -585,7 +585,7 @@ export function pMilitary() {
               h(
                 "div",
                 { class: "cr2" },
-                `${cp.rank ?? ""} ${cp.commander.name}${cp.commander.dead ? "（戦死）" : ""}・${placeOf(cp.at)}`,
+                personLink(h("span", {}, `${cp.rank ?? ""} ${cp.commander.name}`), cp.commander.figureId ?? cp.commander.id), `${cp.commander.dead ? "（戦死）" : ""}・${placeOf(cp.at)}`,
               ),
               h(
                 "div",
@@ -604,7 +604,9 @@ export function pMilitary() {
       ),
     );
   }
-  box.append(lb("特殊な作戦", "OPERATIONS"), opsBox(st));
+  // v7.5.1: 軍団の面は「軍団の一覧」を先に。総司令官の任命・特殊な作戦は、使うときだけ開く（折りたたみ。中身は同じ）
+  const fold = (title, key, body, hint, closed = true) => { (S.fold ??= {})[key] ??= closed; const open = !S.fold[key]; return h("div", { class: "v-fold" }, h("div", { class: "lb", style: "cursor:pointer", role: "button", tabindex: "0", onclick: () => { S.fold[key] = !S.fold[key]; S.hooks.panel(); } }, `${open ? "▾" : "▸"} ${title}`, hint ? h("small", {}, hint) : null), open ? body : null); };
+  box.append(fold("総司令官", "chiefs", chiefsBox, "各軍に 1 人・任命と解任", false), fold("特殊な作戦", "ops", opsBox(st), "核・隠密の作戦"));
   void pct;
   return box;
 }

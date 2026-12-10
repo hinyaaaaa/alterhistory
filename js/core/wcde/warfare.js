@@ -7,6 +7,7 @@
 //     Battle   = 会戦・包囲の陥落・海戦・上陸戦の結果（直近の記録）。戦闘名は土地の名前から自動で付く（固有の史実名は持たない）。
 //   決定性: 乱数は (historySeed, 月, 戦争, 作戦, 用途) のハッシュから導く（ctx.rng を消費しない＝他の領域の乱数を動かさない）。
 //   戦力の定義は power.js（戦争研究所と共通）。技術・ドクトリン・補給・士気・地形・要塞が結果に効く。
+import { initCourse, stepCourse, courseFx, courseNote, scoreDamp } from "./war-course.js";
 import { makeEvent } from "../civ/events.js";
 import { byState, neighborGroups } from "../civ/spatial.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
@@ -79,7 +80,7 @@ const stageOf = (civ, g) => (g?.settlementId ? groupStage(civ, g) ?? "village" :
 
 // ---- 戦争の開始・部隊・戦域
 export function initWar(ctx, w) {
-  w.ops = initOps(); syncForces(ctx, w); ensureTheaters(ctx, w);
+  w.ops = initOps(); syncForces(ctx, w); ensureTheaters(ctx, w); initCourse(ctx, w); // v7.5.1: 戦争の展開（粘り・季節・経過の記録）
   w.name ??= warNameFor(ctx, w, () => { const g = ctx.civ.groups[ctx.civ.states[w.defender]?.capitalGroupId], p = g ? placeName(ctx, g) : null; return p && p !== "名もなき地" ? p : null; }); // v6.2.0: 戦争名（〇〇戦争・第二次〇〇戦争）
 }
 const capCell = (civ, st) => civ.groups[st.capitalGroupId]?.cell ?? null;
@@ -222,7 +223,7 @@ function fight(ctx, w, { kind, A, D, camp, g, garrison = 0, bias = 1, lossA = 1,
   const domA = (ops.dom?.air ?? 0) * 0.15 * (A.side === "a" ? 1 : -1) + (ops.dom?.space ?? 0) * 0.1 * (A.side === "a" ? 1 : -1), airEdge = naval ? 0 : clamp(airSupport(sA) - airSupport(sD) + domA, -0.3, 0.3); /* v6.13.0: 制空権。空軍の差が地上戦の戦力に掛かる（両軍とも空軍が無ければ 0） */
   const rnd = 0.75 + 0.5 * U(civ, w.id, mi, camp.id, "r"), atk = pA * rnd * bias * (1 + airEdge), win = force ?? (atk > pD ? "A" : "D"), q = Math.max(1, win === "A" ? atk / (pD + 1e-9) : pD / (atk + 1e-9)), engaged = 0.5 + 0.5 * U(civ, w.id, mi, camp.id, "e");
   const loserLoss = clamp(0.06 + 0.07 * Math.min(q, 3), 0.05, 0.3) * engaged, winnerLoss = clamp(loserLoss * (0.35 + 0.35 / q), 0.01, 0.2);
-  const apply = (F, st, frac, lost) => { const arm = st.army, dead = Math.min(arm, F.size * frac * (1 - (fx(st).attr ?? 0))); st.army = Math.max(0, arm - dead); st.warLoss = clamp((st.warLoss ?? 0) + (arm ? dead / arm * 0.6 : 0), 0, 0.7); F.size = Math.max(0, F.size - dead); lossOf(st, F, dead); F.lastBattle = mi; F.morale = clamp(F.morale + (lost ? -(0.1 + 0.9 * frac) * (1 - 0.8 * clamp((fx(st).coh ?? 0) + (cpOf(st, F) ? corpsFx(cpOf(st, F), st).coh : 0), 0, 0.9)) : 0.05)); const grs = byState(ctx).get(st.id) ?? []; if (grs.length && dead > 0) { const gg = grs[Math.floor(U(civ, w.id, mi, camp.id, st.id, "g") * grs.length)]; gg.pop = Math.max(1, gg.pop - dead * 0.8); } w.casualties += dead; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + dead; return dead; };
+  const apply = (F, st, frac, lost) => { const arm = st.army, dead = Math.min(arm, F.size * frac * (1 - (fx(st).attr ?? 0))); st.army = Math.max(0, arm - dead); st.warLoss = clamp((st.warLoss ?? 0) + (arm ? dead / arm * 0.6 : 0), 0, 0.7); F.size = Math.max(0, F.size - dead); lossOf(st, F, dead); F.lastBattle = mi; F.morale = clamp(F.morale + (lost ? -(0.1 + 0.9 * frac) * (1 - 0.8 * clamp((fx(st).coh ?? 0) + (cpOf(st, F) ? corpsFx(cpOf(st, F), st).coh : 0), 0, 0.9)) : 0.05)); const grs = byState(ctx).get(st.id) ?? []; if (grs.length && dead > 0) { /* v7.5.1: 兵の死は、国の集団に人口に応じて広く負わせる。1 つの集団（首都など）が一度の会戦で消えて、首都の集落が宙に浮かないように（集団ごとの上限は 25%、下限は半分） */ const tot = grs.reduce((a, g) => a + g.pop, 0) || 1, left = dead * 0.8; for (const gg of grs) gg.pop = Math.max(gg.pop * 0.5, gg.pop - Math.min(left * gg.pop / tot, gg.pop * 0.25)); } w.casualties += dead; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + dead; return dead; };
   const deadA = apply(A, sA, (win === "A" ? winnerLoss : loserLoss) * lossA, win !== "A"), deadD = D ? apply(D, sD, (win === "A" ? loserLoss : winnerLoss) * lossD, win === "A") : (sD.army = Math.max(0, sD.army - garrison * 0.03), garrison * 0.03);
   const mx = (s) => s.military?.exp ?? null; { const eA = mx(sA); if (eA) { if (win === "A") eA.won = (eA.won ?? 0) + 1; else eA.lost = (eA.lost ?? 0) + 1; } if (D) { const eD = mx(sD); if (eD) { if (win === "D") eD.defended = (eD.defended ?? 0) + 1; else eD.lost = (eD.lost ?? 0) + 1; } } }
   const big0 = kind === "siege" || kind === "landing" || A.size + (D?.size ?? 0) >= 600, winSt = win === "A" ? sA : sD, loseSt = win === "A" ? sD : sA, name = battleName(ctx, w, kind, g), _xp = (((A.corpsId || A.lead) && corpsAfterBattle(ctx, sA, A, win === "A", name, big0)), ((D?.corpsId || D?.lead) && corpsAfterBattle(ctx, sD, D, win === "D", name, big0))), sign = (win === "A" ? A.side : other(A.side)) === "a" ? 1 : -1;
@@ -306,6 +307,7 @@ function advance(ctx, w, camp) {
   if (camp.waiting) { if (pendingOf(civ).some((x) => x.id === camp.waiting)) return; camp.waiting = null; } /* v6.12.0: 会戦の決断を待っている（決断が無くなっていたら再開） */ const g = civ.groups[camp.targetGroupId]; if (!g || holderSide(w, g, civ) !== foe) { camp.phase = "done"; camp.result = "moot"; return; }
   if (F.size < 1 || F.morale < 0.15) { camp.phase = "done"; camp.result = "failed"; return; }
   const capc = capCell(civ, st) ?? g.cell, dist = distKm(world, capc, g.cell), own = g.stateId && sideOf(w, g.stateId) === side; F.cell = g.cell; const cf = cpOf(st, F) ? corpsFx(cpOf(st, F), st) : { logi: 0, siege: 0 }; F.supply = camp.kind === "landing" ? 0.7 : own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
+  { const cfx = courseFx(ctx, st, mi); if (cfx.attr && !own && camp.kind !== "landing") { const lost = F.size * cfx.attr * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.004); } /* 冬の凍えと夏の疫病 */ if (F.supply < 0.25 && !own && camp.kind !== "landing" && U(civ, w.id, mi, camp.id, "halt") < 0.12) { camp.phase = "done"; camp.result = "stalled"; courseNote(ctx, w, { kind: "supply", text: `${st.name}の軍は補給が続かず、${placeName(ctx, g)}への進撃を断念した`, place: g.cell }); return; } }
   if (F.supply < 0.4) { const lost = F.size * 0.01 * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.03); } // 補給が切れると、戦わずに消耗する
   if (camp.kind === "landing") { const sea = seaTheater(w), ctl = sea ? (side === "a" ? sea.control : -sea.control) : 0; if (ctl < -0.3) { camp.phase = "done"; camp.result = "failed"; return; }
       { const risk = crossingRisk(st, distKm(world, capCell(civ, st) ?? g.cell, g.cell)); if (U(civ, w.id, mi, camp.id, "wreck") < risk * WRECK_SCALE) { const frac = clamp(0.05 + 0.3 * U(civ, w.id, mi, camp.id, "wreckn"), 0.05, 0.35), lost = F.size * frac; st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.08); w.casualties += lost; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + lost; ops.stats.wrecks = (ops.stats.wrecks ?? 0) + 1; foldWreck(ops, mi, camp, F, g, lost, placeName(ctx, g)); if (F.size < 1) { camp.phase = "done"; camp.result = "failed"; return; } } } /* v6.18.0: 渡海の事故 */ camp.progress += 0.18 + 0.4 * (fx(st).landing ?? 0); if (camp.progress < 1) return; }
@@ -315,7 +317,7 @@ function advance(ctx, w, camp) {
   if (Dn && U(civ, w.id, mi, camp.id, "eng") < (camp.kind === "siege" ? 0.25 : 0.45)) { const site = fieldSite(ctx, w, camp, g), bd = ctx.decisions?.battle(ctx, w, { camp, A: F, D: Dn, g, site }); if (bd) { camp.waiting = bd; return; } /* v6.12.0: 大きな戦いは、担当国が選択肢で進める（決断） */ fieldEngage(ctx, w, camp, F, Dn, g, { site }); if (camp.phase === "done") return; }
   else {
     const atkP = landPower(civ, st, F.size) * moraleF(F) * (0.5 + 0.5 * F.supply) * cmdMult(st, F, "atk"), co = F.corpsId ? 1 + 0.4 * Math.min(2, Math.max(0, Object.values(ops.campaigns).filter((c2) => c2.id !== camp.id && c2.phase === "active" && c2.side === side && c2.targetGroupId === camp.targetGroupId && ops.forces[c2.forceId]?.corpsId).length)) : 1, ratio = atkP / (garrison * (1 + terrainBonus(world, g.cell)) + 1);
-    const rate = WAR_TEMPO * (camp.kind === "siege" ? clamp(0.035 * ratio * (1 + 2 * (fx(st).siege ?? 0) + cf.siege + (fx(st).strike ?? 0) + 0.5 * airSupport(st)) * co, 0.01, 0.22) : clamp(0.06 * ratio, 0.02, 0.3)); camp.progress = clamp(camp.progress + rate * (0.6 + 0.4 * F.supply), 0, 1.2);
+    const rate = WAR_TEMPO * courseFx(ctx, st, mi, w).move * (camp.kind === "siege" ? clamp(0.035 * ratio * (1 + 2 * (fx(st).siege ?? 0) + cf.siege + (fx(st).strike ?? 0) + 0.5 * airSupport(st)) * co, 0.01, 0.22) : clamp(0.06 * ratio, 0.02, 0.3)); camp.progress = clamp(camp.progress + rate * (0.6 + 0.4 * F.supply), 0, 1.2);
     if (camp.kind === "siege") { const l = F.size * 0.004 * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - l); F.size -= l; lossOf(st, F, l); w.casualties += l; ops.stats.dead[st.id] = (ops.stats.dead[st.id] ?? 0) + l; }
   }
   if (camp.progress >= 1) {
@@ -342,8 +344,8 @@ export function stepWar(ctx, w) {
   // 士気の回復（戦っていない部隊）と、疲労・補給の反映。戦況は士気の差でゆっくり動く
   for (const f of Object.values(ops.forces)) { const st = civ.states[f.stateId]; if (f.lastBattle < mi - 1) f.morale = clamp(f.morale + 0.015 + 0.02 * (fx(st).coh ?? 0) - 0.02 * (effective(civ, st, "fatigue") ?? 0)); }
   const mor = (side) => { const fs = forcesOf(w, side); const tot = fs.reduce((s, f) => s + f.size, 0); return tot ? fs.reduce((s, f) => s + f.morale * f.size, 0) / tot : 0; };
-  const mA = mor("a"), mD = mor("d"); w.score = clamp(w.score + (mA - mD) * 2.5, -100, 100); ops.broken.a = mA < 0.15 ? ops.broken.a + 1 : 0; ops.broken.d = mD < 0.15 ? ops.broken.d + 1 : 0;
-  ops.lastMi = mi; snapOps(ctx, w); if (ops.dom) for (const k in ops.dom) ops.dom[k] = r3(ops.dom[k] * 0.97); if (ctx.decisions?.skirmish && mi % 3 === 0) for (const dm of ["air", "space"]) ctx.decisions.skirmish(ctx, w, dm);
+  const mA = mor("a"), mD = mor("d"); w.score = clamp(w.score + (mA - mD) * 2.5 * scoreDamp(ctx, w), -100, 100); ops.broken.a = mA < 0.15 ? ops.broken.a + 1 : 0; ops.broken.d = mD < 0.15 ? ops.broken.d + 1 : 0;
+  ops.lastMi = mi; snapOps(ctx, w); stepCourse(ctx, w); if (ops.dom) for (const k in ops.dom) ops.dom[k] = r3(ops.dom[k] * 0.97); if (ctx.decisions?.skirmish && mi % 3 === 0) for (const dm of ["air", "space"]) ctx.decisions.skirmish(ctx, w, dm);
   // v7.0.0: 自動終戦（スコア ±80・軍の壊滅・最大期間）を廃止。国ごとの降伏 → 片側が崩れたら講和会議へ。AI どうしの戦争だけ、理由つきで自動終結する。
   if (w.aiCallDue != null && ctx.civ.monthIndex > w.aiCallDue) { delete w.aiCallDue; const A_ = ctx.civ.states[w.aggressor], D_ = ctx.civ.states[w.defender]; if (A_?.alive && D_?.alive) aiCallsAtStart(ctx, w, A_, D_); } // v7.5.0: AI の参戦要求（war-alliance.js）
   stepSurrender(ctx, w); for (const side of ["a", "d"]) if (sideCollapsed(w, side)) { beginConference(ctx, w, side); return; }

@@ -1,5 +1,6 @@
 // v6.5.0: 戦争ページ。一覧は左のパネル、詳細は全面タブ（地図を覆う）。HoI4 風に、戦場の小さな地図・戦線の綱引き・両陣営の戦力バー・士気を出す。
 //   経過は「主要な流れ」だけを種類ごとに色分け（外交・同盟・戦闘・占領・講和）。講和条約は名前のリンクで外交の講和条約ページへ飛ぶ。
+import { courseSection } from "../v7/war-course-view.js";
 import { TACTICS, availableTactics, tacticSlots } from "../../core/wcde/war-tactics.js";
 import { h, btn, pct, n0, colorOf } from "./common.js";
 import { notify } from "./notify.js";
@@ -418,6 +419,7 @@ function warDetail(x) {
     const mil = x.ops.mil ?? (() => { const o = { a: 0, d: 0 }; for (const [id, v] of Object.entries(x.ops.stats?.dead ?? {})) { const sd = x.sides.a.includes(id) ? "a" : x.sides.d.includes(id) ? "d" : null; if (sd) o[sd] += v; } return o; })(), cv = x.ops.civ ?? { a: 0, d: 0 };
     out.append(h("div", { class: "lb" }, "兵力と損害"), h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)), h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))));
   }
+  try { out.append(courseSection(x)); } catch (e) { console.warn("courseSection", e); } // v7.5.1: 戦争の経過（季節の戦役・攻囲・会戦・補給・戦局の逆転）
   out.append(h("div", { class: "lb" }, "経緯", h("small", {}, "戦いを押すと、地図がその場所へ移ります")), flowOf(x));
   if (board?.ctl) out.append(board.ctl());
   void colorOf;

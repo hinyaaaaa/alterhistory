@@ -101,7 +101,7 @@ N("f.g08", "将軍が、最高の権力を握る", "戦いのあと、{officer}�
 ], ["stab+1 cwend", []]);
 
 // ===== 飢饉と一揆、天命が革まる（古代〜近世）=============================================================================================
-N("c.f01", "凶作が続き、飢えが広がる", "倉は空き、人々は、草の根と樹の皮で命をつないでいる。", { w: 2, e: [1, 3], lows: true, root: true }, [
+N("c.f01", "凶作が続き、飢えが広がる", "倉は空き、人々は、草の根と樹の皮で命をつないでいる。", { w: 2, e: [0, 4], root: true }, [
   ["倉を開き、備蓄を配る", "tre-7 stab+3 tens-3 scar:hunger-1 flag:c1", [["c.f04", 12, 0.35]]],
   ["年貢を軽くし、徴発を止める", "tre-5 stab+2 nob-2 flag:c1", [["c.f04", 10, 0.3]]],
   ["取り立てを続け、備えを優先する", "tre+6 stab-3 tens+4 scar:hunger+1 scar:resentment+1 flag:c1", [["c.f02", 6, 0.7]]],
@@ -301,9 +301,10 @@ export { NODES2 };
 export const TRIGGERS = Object.freeze([
   { root: "b.s01", p: 0.004, d: 2, when: (k) => k.her && k.era <= 3 && k.stab < 0.55 && !k.recent("s1", 240) },
   { root: "f.g01", p: 0.02, d: 3, when: (k) => k.era >= 1 && k.era <= 3 && k.recentWar && k.stab >= 0.35 && !k.recent("g1", 360) },
-  { root: "c.f01", p: 0.006, d: 2, when: (k) => k.era >= 1 && k.era <= 3 && k.stab < 0.5 && k.poor && !k.recent("c1", 240) },
+  { root: "c.f01", p: 0.3, d: 2, when: (k) => k.era <= 4 && k.famine && !k.recent("c1", 240) }, // v7.5.1: 実際に飢えが起きた国（集団の飢え）から始まる
   { root: "h.p01", p: 1, d: 6, when: (k) => k.era >= 2 && k.era <= 3 && k.plagueNew && !k.recent("h1", 240) },
   { root: "g.r01", p: 0.003, d: 3, when: (k) => k.era >= 2 && k.era <= 4 && !k.recent("gr", 360) },
+  { root: "g.r01", p: 0.6, d: 6, when: (k) => k.newFaith && k.era >= 1 && k.era <= 5 && !k.recent("gr", 240) }, // v7.5.1: 宗教の分派が実際に生まれた国で、異端の連鎖が始まる
   { root: "l.i01", p: 0.01, d: 3, when: (k) => k.era >= 4 && k.stab < 0.75 && !k.recent("l1", 360) },
   { root: "m.c01", p: 0.003, d: 2, when: (k) => k.era >= 4 && !k.recent("m1", 360) },
   { root: "p.s01", p: 0.004, d: 2, when: (k) => k.era >= 4 && k.dem && !k.recent("ps", 120) },

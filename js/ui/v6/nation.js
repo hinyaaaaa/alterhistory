@@ -2,6 +2,7 @@
 //   情報: 旗・国名・成立年・政体・指導者・主要指標・文化／宗教／言語の構成・支持勢力。国名・政体・指導者・国旗はいつでも変えられ、代償が出る（identity.js）。
 import { regimePreview } from "../../core/wcde/org.js";
 import { nationData } from "../v7/nation-data.js";
+import { situationPanel } from "../v7/situation.js";
 import { personLink } from "../v7/person-view.js";
 import { h, lb, btn, pct, n0, r2, face, hemi, colorOf, FACTION_JA, FACTION_COL } from "./common.js";
 import { S, run, act, creator, aliveStates, controlled } from "./store.js";
@@ -365,6 +366,7 @@ export function tInfoV(st, mine) {
   );
   const fv = factionsView(st);
   if (fv) out.append(fv);
+  try { out.append(situationPanel(st)); } catch (e) { console.warn("situationPanel", e); } // v7.5.1: 痕跡・連鎖・工作・創造主の命令
   try { out.append(nationData(st)); } catch (e) { console.warn("nationData", e); } // v7.5 A: 国の基礎データと、出来事の 2 つの一覧
   return out;
 }

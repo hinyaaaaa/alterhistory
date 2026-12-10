@@ -21,7 +21,26 @@ export function syllablesOf(phon) {
 }
 // 子音は、日本語として自然に読める基本の子音（k s t n m r h）を必ず入れ、濁音・半濁音・半母音は少数だけ足す（v6.15.0）
 const CORE = ["k", "s", "t", "n", "m", "r", "h"], EXTRA = ["g", "d", "z", "b", "y", "w", "p"];
-const rootPhon = (id) => { const r = rngOf(hashSeed(id, "phon")); const c = [...shuffle(r, CORE).slice(0, 4 + Math.floor(r() * 3)), ...shuffle(r, EXTRA).slice(0, 1 + Math.floor(r() * 3))], v = ["a", ...shuffle(r, ["i", "u", "e", "o"]).slice(0, 2 + Math.floor(r() * 3))]; return { c, v, coda: r() < 0.4, geminate: r() < 0.12, endV: shuffle(r, v).slice(0, 1 + Math.floor(r() * 2)), vowelInitial: Math.round(r() * 12) / 100, changes: [] }; };
+// v7.5.1: 言語の「型」。言語ごとに、音の種類を絞り（子音 4〜6・母音 3〜4）、型に合う響きにする。型ごとに、好む子音・母音・語末・語頭が違うので、国や人の名前の響きが言語ごとに揃う。
+//   pool: 好む子音（ここから 4〜5 を選ぶ）／extra: 稀に足す子音／v: 母音の候補（先頭から 3〜4 つ）／harmony: 母音調和（1 語の母音を同じ仲間にそろえやすい）／coda 撥音／gem 促音／vi 語頭が母音の率
+const ARCH = Object.freeze({
+  liquid: { ja: "流れる音", pool: ["r", "n", "m", "k", "t", "s"], extra: ["h", "y"], v: ["a", "o", "u", "e"], harmony: [["a", "o"], ["u", "o"]], coda: 0.5, gem: 0.04, vi: 0.12 },
+  stop: { ja: "破裂音", pool: ["k", "t", "p", "g", "d"], extra: ["s", "r"], v: ["a", "e", "o", "u"], harmony: [["a", "e"], ["a", "o"]], coda: 0.2, gem: 0.4, vi: 0.03 },
+  soft: { ja: "柔らかい音", pool: ["n", "m", "y", "w", "h"], extra: ["r", "s"], v: ["u", "o", "a", "i"], harmony: [["u", "o"], ["u", "a"]], coda: 0.15, gem: 0, vi: 0.2 },
+  sibilant: { ja: "擦る音", pool: ["s", "z", "t", "k", "h"], extra: ["n", "m"], v: ["i", "e", "a", "u"], harmony: [["i", "e"], ["i", "a"]], coda: 0.3, gem: 0.2, vi: 0.06 },
+  open: { ja: "開いた音", pool: ["k", "h", "r", "n", "m"], extra: ["s", "t"], v: ["a", "i", "u", "e", "o"], harmony: [["a", "i", "e"], ["a", "u", "o"]], coda: 0.1, gem: 0.02, vi: 0.35 },
+  heavy: { ja: "重い音", pool: ["g", "d", "b", "k", "r", "t"], extra: ["z", "n"], v: ["o", "u", "a"], harmony: [["o", "u"]], coda: 0.6, gem: 0.3, vi: 0.04 },
+  bright: { ja: "明るい音", pool: ["h", "s", "m", "r", "n", "t"], extra: ["k", "y"], v: ["i", "e", "a"], harmony: [["i", "e"], ["e", "a"]], coda: 0.05, gem: 0, vi: 0.1 },
+});
+const ARCH_IDS = Object.keys(ARCH);
+const rootPhon = (id) => {
+  const r = rngOf(hashSeed(id, "phon")), arch = ARCH_IDS[hashSeed(id, "arch") % ARCH_IDS.length], A = ARCH[arch];
+  const c = [...shuffle(r, A.pool).slice(0, 4 + Math.floor(r() * 2)), ...shuffle(r, A.extra).slice(0, r() < 0.6 ? 1 : 0)].filter((x, i, a) => a.indexOf(x) === i);
+  while (c.length < 4) c.push(pick(r, CORE.filter((x) => !c.includes(x))));
+  const v = A.v.slice(0, 3 + (r() < 0.45 ? 1 : 0));
+  return { arch, c, v, coda: r() < A.coda, geminate: r() < A.gem, endV: shuffle(r, v).slice(0, 1 + Math.floor(r() * 2)), vowelInitial: Math.round(A.vi * (0.6 + 0.8 * r()) * 100) / 100, harmony: A.harmony.map((h) => h.filter((x) => v.includes(x))).filter((h) => h.length >= 2), changes: [] };
+};
+export const archJa = (phon) => ARCH[phon?.arch]?.ja ?? "";
 /** 子言語: 親を受け継ぎ、音変化を1〜2回 */
 const childPhon = (id, parent) => {
   const r = rngOf(hashSeed(id, "change")), p = { ...parent, c: [...parent.c], v: [...parent.v], endV: [...parent.endV], changes: [...parent.changes] }, n = 1 + Math.floor(r() * 2);
@@ -32,7 +51,7 @@ const childPhon = (id, parent) => {
     else if (k === 2) { p.coda = !p.coda; p.changes.push({ kind: "coda", to: p.coda }); }
     else { const pool = VOWELS.filter((x) => !p.v.includes(x)); if (pool.length) { const to = pick(r, pool); p.v.push(to); p.changes.push({ kind: "vowel_gain", to }); } }
   }
-  p.endV = [...new Set(p.endV.filter((x) => p.v.includes(x)))]; if (!p.endV.length) p.endV = [p.v[0]];
+  p.endV = [...new Set(p.endV.filter((x) => p.v.includes(x)))]; if (!p.endV.length) p.endV = [p.v[0]]; p.harmony = (p.harmony ?? []).map((h) => h.filter((x) => p.v.includes(x))).filter((h) => h.length >= 2);
   return p;
 };
 /** 言語の音素表（なければ作る。親があれば親から）。決定的で、呼ばれた順序に依らない */
@@ -45,9 +64,11 @@ export function ensureProfile(civ, langId) {
 }
 /** 音節列から語を作る。同じ音節の連続は避ける。語末に母音の傾向・撥音・促音 */
 function word(rng, phon, n, endBias = 0.6) {
-  const syl0 = syllablesOf(phon), syl = syl0.flatMap((x) => (CORE.includes(x.c) ? [x, x, x] : [x])), parts = []; let prev = null; // 基本の子音の音節を 3 倍の重みで（濁音・半濁音・半母音は少なめ）
+  const syl0 = syllablesOf(phon), parts = []; let prev = null;
+  const cls = phon.harmony?.length ? phon.harmony[Math.floor(rng() * phon.harmony.length)] : null, inCls = (x) => !cls || cls.includes(x.v); // 母音調和: 1 語の母音を、同じ仲間にそろえやすい（8 割）
   for (let i = 0; i < n; i++) {
-    let s, tries = 0; do { s = (i === 0 && rng() >= phon.vowelInitial) ? pick(rng, syl.filter((x) => x.c)) : (rng() < (i === 0 ? phon.vowelInitial : 0.02) && !(prev && !prev.c) ? pick(rng, syl.filter((x) => !x.c)) : pick(rng, syl)); } while (prev && s.kana === prev.kana && ++tries < 6);
+    const pool = (rng() < 0.8 ? syl0.filter(inCls) : syl0), syl = pool.length ? pool : syl0, w3 = syl.flatMap((x) => (phon.c.slice(0, 4).includes(x.c) ? [x, x, x] : [x])); // 型の中心の子音は 3 倍の重み
+    let s, tries = 0; do { s = (i === 0 && rng() >= phon.vowelInitial) ? pick(rng, w3.filter((x) => x.c)) : (rng() < (i === 0 ? phon.vowelInitial : 0.02) && !(prev && !prev.c) ? pick(rng, w3.filter((x) => !x.c)) : pick(rng, w3)); } while (prev && (s.kana === prev.kana || (s.c && s.c === prev.c)) && ++tries < 10); // 同じ仮名・同じ子音が続かない（音の並びの規則）
     parts.push(s); prev = s;
   }
   if (rng() < endBias) { const last = parts[parts.length - 1], v = pick(rng, phon.endV), c = last.c; if (ok(c, v)) parts[parts.length - 1] = { c, v, kana: kanaOf(c, v) }; }

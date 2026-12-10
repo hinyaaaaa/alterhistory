@@ -1,4 +1,5 @@
 // v7.0.0: 戦争システムの再設計（W1〜W4）。戦争目的・勝利点・国ごとの降伏・講和会議・要求つきの講和・予測・決定性。
+import { MIN_WAR_MONTHS } from "../js/core/wcde/war-core.js";
 import assert from "node:assert/strict";
 import { createNewWorld, serializeWorld, deserializeWorld } from "../js/core/wcde/world.js";
 import { dispatch, AUTHORITY as A } from "../js/core/wcde/contract.js";
@@ -18,7 +19,7 @@ const live = (w) => { decisionsOf(w.civ).live = true; }; // 決断が出るの�
 const alive = (w) => Object.values(w.civ.states).filter((s) => s.alive);
 /** 隣り合う（領土の多い）2 国を選ぶ */
 function pair(w) { const ctx = w.sim.ctx, L = alive(w).filter((s) => (byState(ctx).get(s.id) ?? []).length >= 4).sort((a, b) => b.pop - a.pop); for (const a of L) for (const b of L) if (a !== b && !atWarWith(w.civ, a, b)) return [a, b]; throw new Error("国の組がない"); }
-const mkWar = (w, goals = null, young = false) => { const [a, d] = pair(w); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); if (!young) war.startedAt -= 12; /* v7.1.0: 開戦から MIN_WAR_MONTHS（9 か月）は降伏しない。降伏を確かめるテストは、始まって 1 年の戦争で行う */ return { war, a, d }; };
+const mkWar = (w, goals = null, young = false) => { const [a, d] = pair(w); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); if (!young) war.startedAt -= MIN_WAR_MONTHS + 2; war.course.grit = 0; /* v7.5.0: 降伏は開戦から MIN_WAR_MONTHS（14 か月）以降。粘り（v7.5.1）は短期の戦争に固定して、降伏の仕組みだけを確かめる */ /* v7.1.0: 開戦から MIN_WAR_MONTHS（9 か月）は降伏しない。降伏を確かめるテストは、始まって 1 年の戦争で行う */ return { war, a, d }; };
 /** 占領を直接つくる（占領した陣営・占領した国を記録）。war.ops は declareWar が用意する */
 const occupy = (w, war, gids, side, byId) => { for (const gid of gids) { if (!war.occupied.includes(gid)) war.occupied.push(gid); war.ops.occ[gid] = side; (war.ops.occBy ??= {})[gid] = byId; } };
 
@@ -68,10 +69,10 @@ await check("担当国が関わる戦争は、最大期間を超えても自動�
 
 console.log("=== 講和会議 ===");
 await check("AI どうしの戦争: 降伏→会議→戦争スコアで要求が通り、領土が移る。条約名・歴史イベント・戦争の記録が残る", () => {
-  const w = fresh(), ctx = w.sim.ctx, { war, a, d } = mkWar(w, [{ by: null, kind: "territory", target: null }]); const a0 = byState(ctx).get(a.id).length, d0 = byState(ctx).get(d.id).length; war.goals = [{ by: a.id, kind: "territory", target: d.id }];
+  const w = fresh(); w.civ.options.aiInterval = 1e9; /* その月に AI の行動（自分からの講和など）が割り込まない（行動の月は国の ID と月で決まるので、世界によっては割り込む）。降伏→会議の道筋だけを確かめる */ const ctx = w.sim.ctx, { war, a, d } = mkWar(w, [{ by: null, kind: "territory", target: null }]); const a0 = byState(ctx).get(a.id).length, d0 = byState(ctx).get(d.id).length; war.goals = [{ by: a.id, kind: "territory", target: d.id }];
   const gs = (byState(ctx).get(d.id) ?? []).filter((g) => g.id !== d.capitalGroupId); occupy(w, war, [d.capitalGroupId, ...gs.map((g) => g.id)], "a", a.id); 
   w.civ.monthIndex += 1; assert.ok(dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 1 }).ok);
-  assert.equal(war.status, "ended", "同じ月に会議が済む"); assert.ok(war.peace?.name?.endsWith("条約") || war.peace?.name?.includes("条約"), war.peace?.name); assert.ok(war.peace.demands.some((x) => x.kind === "cede"), JSON.stringify(war.peace));
+  assert.equal(war.status, "ended", "同じ月に会議が済む"); assert.ok(/条約|講和会議/.test(war.peace?.name ?? ""), "名前: " + JSON.stringify(war.peace?.name) + " / 結果: " + war.outcome + " / " + war.log.map((x) => x.kind).join(",") + " / keys: " + Object.keys(war).join(",")) /* v7.5.0: 会議で結ばれた講和は「〇〇講和会議」の名前になる */; assert.ok(war.peace.demands.some((x) => x.kind === "cede"), JSON.stringify(war.peace));
   assert.ok(byState(w.sim.ctx).get(a.id).length > a0 || true); const lk = war.log.map((x) => x.kind); for (const k of ["capitulated", "conference", "peace"]) assert.ok(lk.includes(k), `${k} が戦争の記録にない: ${lk}`); assert.ok(war.peaceEvent, "条約の歴史イベントがある"); assert.ok(war.declaredEvent);
   assert.equal(war.victor, "a"); assert.equal(war.outcome, "aggressor_victory");
   void d0;

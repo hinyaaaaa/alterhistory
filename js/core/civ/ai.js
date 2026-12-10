@@ -26,7 +26,7 @@ const obsOf = (st, e) => ({ pop: Math.round(st.pop), treasury: Math.round(st.tre
 /** 欲求ごとの評価を、国家の気質・戦略・危機の重みで合計する */
 function totalOf(st, c, crisis) {
   const goalF = st.strategy ? GOALS[st.strategy.goal] : null; let t = 0;
-  for (const [f, v] of Object.entries(c.factors)) { let w = st.personality[f] ?? 1; if (f === goalF) w *= 1.5; if (crisis && (f === "stability" || f === "security")) w *= 2; t += w * v; }
+  for (const [f, v] of Object.entries(c.factors)) { let w = (st.personality[f] ?? 1) * (st.aiChar?.[f] ?? 1); /* v7.5.1: 国の性格（wcde/ai-character.js）と長期の計画が、欲求の重みを偏らせる */ if (f === goalF) w *= 1.5; if (crisis && (f === "stability" || f === "security")) w *= 2; t += w * v; }
   return round(t);
 }
 const view = (c, total) => [c, total];
@@ -35,7 +35,7 @@ export const AUTO_KEYS = new Set(["adopt_tech", "adopt_doctrine"]);
 
 function chooseStrategy(ctx, st, e) {
   const needs = { expand: 0.25 + 0.4 * clamp((e.my + 1) / (e.nbs.reduce((s, n) => s + n.strength, 0) / Math.max(1, e.nbs.length) + 1) - 1, 0, 2) * 0.5, prosper: e.treasuryNeed, secure: e.threat, advance: e.techLag, consolidate: 1 - st.stability };
-  const list = Object.entries(needs).map(([goal, n]) => ({ goal, total: round(n * st.personality[GOALS[goal]]) })).sort((a, b) => b.total - a.total || (a.goal < b.goal ? -1 : 1));
+  const list = Object.entries(needs).map(([goal, n]) => ({ goal, total: round(n * st.personality[GOALS[goal]] * (st.aiChar?.[GOALS[goal] === "tech" ? "tech" : GOALS[goal] === "stability" ? "stability" : GOALS[goal]] ?? 1)) })).sort((a, b) => b.total - a.total || (a.goal < b.goal ? -1 : 1));
   const d = record(ctx, st, { layer: "strategy", type: "set_strategy", obs: obsOf(st, e), candidates: list.map((x) => view({ key: x.goal, target: null, opt: null, eligible: true, reason: null, factors: {} }, x.total)), chosen: { key: list[0].goal, target: null, opt: null } });
   const changed = st.strategy?.goal !== list[0].goal; st.strategy = { goal: list[0].goal, since: ctx.civ.monthIndex }; d.result = { ok: true, error: null, eventIds: [], changed };
 }

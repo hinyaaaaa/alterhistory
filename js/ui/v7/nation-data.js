@@ -24,7 +24,7 @@ export function nationFacts(st) {
   const owner = ownerMap(c, world), nb = new Set(); for (const x of cells) for (let k = world.mesh.neighborOffsets[x]; k < world.mesh.neighborOffsets[x + 1]; k++) { const o = owner.get(world.mesh.neighborIds[k]); if (o && o !== st.id) nb.add(o); }
   const allies = new Set(); for (const id of c.activeTreatyIds ?? []) { const t = c.treaties[id]; if (t?.type === "alliance" && (t.a === st.id || t.b === st.id)) allies.add(t.a === st.id ? t.b : t.a); }
   const blocs = Object.values(c.wcde?.alliances?.items ?? {}).filter((a) => (a.members ?? a.memberIds ?? []).some((m) => (m?.id ?? m) === st.id)).map((a) => a.name).filter(Boolean);
-  const cap = capitalCell(c, st), leaders = Object.values(c.figures ?? {}).filter((f) => f.stateId === st.id && f.role === "leader").sort((a, b) => (a.history[0]?.at ?? 0) - (b.history[0]?.at ?? 0));
+  const cap = capitalCell(c, st), leaders = Object.values(c.figures ?? {}).filter((f) => f.stateId === st.id && f.role === "leader").concat(Object.values(c.figArchive ?? {}).filter((f) => f.stateId === st.id && f.role === "leader").map((f) => ({ ...f, history: [{ at: f.bornAt ?? 0 }] }))).sort((a, b) => (a.history[0]?.at ?? 0) - (b.history[0]?.at ?? 0)); // v7.5.1: 台帳から消えた為政者も、要約から人物ページを開ける
   const nameOf = (id) => c.states[id]?.name ?? "—", capSet = c.settlements[c.groups[st.capitalGroupId]?.settlementId];
   return { c, cells, area, sets, mine, cap, nb: [...nb], allies: [...allies], blocs, leaders, capSet, lang: top(lang)[0], rel: top(rel)[0], nameOf };
 }

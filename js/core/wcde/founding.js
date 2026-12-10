@@ -2,6 +2,8 @@
 //   流れ: 国名 → 政体（15 種）→ 役職（政体ごとに複数選択。あとでいつでも変更可）→ 為政者の顔と名前 → 首都（国家のない都市／新しい都市）→ 技術・軍事ドクトリン（WCDE の制限の範囲）。
 //   領域は首都の周りの「国家のない集団」から WCDE が決める（ユーザーは決めない）。
 //   先史が終わると phase=founding で止まり、担当して始める（フローA）か、世界に任せて始める（フローB・創造主）。
+import { applyHeadTitle } from "./org-effects.js";
+import { LEADER_TRAIT_JA, careerFromOrigin } from "./traits.js";
 import { pname } from "./domains/naming.js";
 import { LINE_BY_ID } from "./domains/doctrine.js";
 import { groupCaps, adoptable, touchAdopted, TECH } from "../civ/tech.js";
@@ -22,7 +24,7 @@ import { groupStage } from "../civ/settlements.js"; // v7.0.0
 const POLITY_CHOICES = { city_state: ["chiefdom", "tribal"], religious_polity: ["theocracy", "tribal"], agri_union: ["tribal", "chiefdom"], nomad_confederation: ["tribal", "chiefdom"] };
 const dominant = (g) => g.cohorts.reduce((b, c) => (c.share > b.share ? c : b));
 /** 為政者の特性（建国の候補者に付く。効果は出来事・継承・戦争の側が読む） */
-export const LEADER_TRAITS = Object.freeze({ valiant: "勇猛", wise: "賢明", merciful: "慈悲深い", ambitious: "野心家", devout: "敬虔", frugal: "倹約", diplomat: "外交家", strategist: "戦略家", popular: "人望", sickly: "病弱" });
+export const LEADER_TRAITS = LEADER_TRAIT_JA; // v7.5.1: 基本の特性 50 種（traits.js）
 const MAX_SEEDS = 600, REALM_REACH = 8, REALM_MAX_GROUPS = 16, LOOKS = 12, NEW_CITY_REACH = 4;
 const fail = (error) => ({ ok: false, error });
 const isSea = (w, c) => w.cell.landWater[c] === 0 || w.cell.elevation[c] <= 0, isLake = (w, c) => w.cell.landWater[c] === 2;
@@ -115,9 +117,12 @@ export function doctrineChoices(w, techKeys = []) {
 const personName = (ctx, civ, cap, rng) => pname(ctx.nameGen, civ, cap, rng) ?? "名もなき人";
 /** 役職の担当者を決める（元首は為政者）。決定的（シミュレーションの乱数を使わない） */
 export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
-  { const rg = regimeOf(st); st.org = org ? JSON.parse(JSON.stringify(org)) : orgFromIds(rg, ids, st.org && st.orgRegime === rg ? st.org : null); st.orgRegime = rg; ids = orgToOffices(st.org); } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
+  { const rg = regimeOf(st); st.org = org ? JSON.parse(JSON.stringify(org)) : orgFromIds(rg, ids, st.org && st.orgRegime === rg ? st.org : null); st.orgRegime = rg; ids = orgToOffices(st.org); applyHeadTitle(ctx, st); /* R15: 元首の別称を文化で選ぶ */ } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
   const { civ } = ctx, cap = civ.groups[st.capitalGroupId] ?? Object.values(civ.groups).find((g) => g.stateId === st.id), r = REGIMES[regimeOf(st)], old = new Map((keep ?? st.offices ?? []).map((o) => [o.id, o]));
   st.offices = ids.map((id) => { if (id === (headOf(st.org) ?? r.ruler)) return { id, holder: { name: st.leader.name, look: st.leader.look ?? 0 }, since: old.get(id)?.since ?? civ.monthIndex }; const o = old.get(id); if (o) return o; const rng = leaderRng(civ, st, "office", id); return { id, holder: { name: personName(ctx, civ, cap, rng), look: Math.floor(rng() * LOOKS) }, since: civ.monthIndex }; });
+  { /* v7.5.1: 組織図が作り直されて外れた席の担当者は、人物の記録の「現職」を閉じる（古い保存・政体の変化で、席と人物の対応が宙に浮かないように） */
+    const now = new Set(st.offices.map((o) => o.id)); for (const o of old.values()) { if (now.has(o.id) || !o.figureId) continue; const f = civ.figures?.[o.figureId], last = f?.posts?.[f.posts.length - 1]; if (last && last.to == null) { last.to = civ.monthIndex; last.why = "官制の改革"; } }
+  }
   st.interpDirty = true; return st.offices;
 }
 /** AI の国家など、役職を持たない国家に、標準の役職を置く（読み取りのたびに呼んでよい） */
@@ -153,7 +158,7 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   st.regime = spec.regime; if (np) { st.nameBase = np.base; st.nameSfx = np.sfx ?? ""; st.titleYear = civ.date.year; }
   st.nameLang ??= ctx.nameLangOf?.(cap) ?? null; st.regnal = {}; delete st.throneNames; delete st.epithets; // 国の言語が決まったので、名乗りの型を決め直す
   if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; }
-  const ld = spec.leader ?? {}; if (Number.isFinite(ld.age) && ld.age >= 14 && ld.age <= 90) st.leader.bornAt = civ.monthIndex - Math.round(ld.age * 12 * lifeScale(civ, st)); if (Array.isArray(ld.traits)) st.leader.traits = ld.traits.filter((k) => LEADER_TRAITS[k]).slice(0, 3);
+  const ld = spec.leader ?? {}; if (Number.isFinite(ld.age) && ld.age >= 14 && ld.age <= 90) st.leader.bornAt = civ.monthIndex - Math.round(ld.age * 12 * lifeScale(civ, st)); if (Array.isArray(ld.traits)) st.leader.traits = ld.traits.filter((k) => LEADER_TRAITS[k]).slice(0, 3); { const cr = careerFromOrigin(ld.origin); if (cr) st.leader.career = cr; st.leader.origin = ld.origin ?? null; }
   if (spec.flag) st.flag = normalizeFlag(spec.flag);
   st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = nameOf(spec.org, headOf(spec.org), officeJa(headOf(spec.org) ?? REGIMES[spec.regime].ruler));
   assignOffices(ctx, st, spec.offices, { org: spec.org });

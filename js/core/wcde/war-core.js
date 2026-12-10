@@ -140,7 +140,7 @@ export function stepSurrender(ctx, w) {
     }
     if (rec.resist > 0) { rec.resist++; const lose = (st.army ?? 0) * 0.01; st.army = Math.max(0, (st.army ?? 0) - lose); } // 抗戦: 降伏ゲージは維持され、毎月、民意と兵力が削られる
     const collapse = rec.zero >= 12; // 支持 0 が 1 年続けば、占領が少なくても国は持たない（民意が 0 でも降伏しない、を防ぐ）
-    if ((rec.vpPct >= rec.limit || collapse) && mi - w.startedAt >= MIN_WAR_MONTHS) { if (askOrCapitulate(ctx, w, st, rec, collapse)) out.push(st); }
+    if ((rec.vpPct >= rec.limit || collapse) && mi - w.startedAt >= MIN_WAR_MONTHS + 14 * (w.course?.grit ?? 0)) { if (askOrCapitulate(ctx, w, st, rec, collapse)) out.push(st); }
   }
   return out;
 }

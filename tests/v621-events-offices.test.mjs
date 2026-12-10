@@ -68,10 +68,10 @@ await check("政体ごとに役職があり、効果は乱数でなく役職の�
 await check("同じ名前なら、いつ読んでも同じ効果（乱数でない）。欠点には名前がある。全役職にバフが 1 つ以上ある", () => {
   for (const id of Object.keys(OFFICES)) { const a = officeInfo(id), b = officeInfo(id); assert.deepEqual(a, b); if (a.dom !== "ruler") assert.ok(Object.keys(a.fx).length >= 1, id); if (a.debuff) assert.ok(DEBUFF_JA[a.debuff], a.debuff); }
 });
-await check("近代の政体は 60 個以上、史実の官名（総理大臣・国務長官・党書記…）が入っている", () => {
-  for (const id of ["presidential_republic", "parliamentary_republic", "planned_socialist", "parliamentary_monarchy"]) assert.ok(REGIMES[id].offices.length >= 60, `${id} ${REGIMES[id].offices.length}`);
+await check("近代の政体は役職の候補が 25 個以上（xlsx のライブラリ。v7.5.0 で 30 件前後になった）、史実の官名（総理大臣・国務長官・党書記…）が入っている", () => {
+  for (const id of ["presidential_republic", "parliamentary_republic", "planned_socialist", "parliamentary_monarchy"]) assert.ok(REGIMES[id].offices.length >= 25, `${id} ${REGIMES[id].offices.length}`);
   const names = (rid) => REGIMES[rid].offices.map((o) => OFFICES[o][0]);
-  assert.ok(names("presidential_republic").includes("国務長官")); assert.ok(names("estates_monarchy").includes("伯")); assert.ok(names("aristocratic_republic").includes("護民官")); assert.ok(names("bureaucratic_state").includes("御史大夫"));
+  assert.ok(names("presidential_republic").includes("国務長官")); assert.ok(names("estates_monarchy").includes("伯爵")); assert.ok(names("aristocratic_republic").includes("執政官")); assert.ok(names("bureaucratic_state").includes("吏部尚書"));
 });
 
 console.log("=== 国策 ===");

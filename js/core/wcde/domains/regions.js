@@ -21,6 +21,7 @@ export function geoKindOf(world, p) {
   return GRASS.has(b) ? "grass" : "plain";
 }
 const SUFFIX = Object.freeze({ mountain: ["山地", "連山", "山脈"], valley: ["河谷", "川流域", "川辺"], coast: ["海岸", "沿岸", "浜"], forest: ["森林", "林野", "樹海"], desert: ["砂漠", "荒野"], wetland: ["湿原", "沼沢"], plain: ["平野", "平原", "野"], grass: ["草原", "平原", "野"], cold: ["凍土", "北辺"], highland: ["高原", "高地"], sea: ["海", "大海"], bay: ["湾", "内海"], lake: ["湖", "湖沼"] });
+const DIRS = Object.freeze(["北", "南", "東", "西", "上", "下", "奥", "外", "中", "大"]);
 const rootsOf = (civ) => Object.values(civ.languages ?? {}).filter((l) => !l.parent && (l.phon || l.phonDropped === undefined)).map((l) => l.id).sort();
 /** 州の言語: 位置の区画（緯度・経度 20 度）→ 世界にある祖語のひとつ。隣り合う州は同じ言語になりやすい */
 function regionLang(civ, world, p) {
@@ -32,9 +33,10 @@ function regionLang(civ, world, p) {
 export function provinceNameOf(ctxOrCiv, provinceId, world = null) {
   const civ = ctxOrCiv?.civ ?? ctxOrCiv, w = world ?? ctxOrCiv?.world; if (!civ || !w?.cell || !Number.isInteger(provinceId) || provinceId < 0 || provinceId >= w.cell.landWater.length) return null;
   const lang = regionLang(civ, w, provinceId); if (!lang) return null;
-  const r = rngOf(hashSeed(civ.historySeed, "provname", provinceId)), kind = geoKindOf(w, provinceId), word = nameFor(civ, r, lang, "place", { max: 4 }); if (!word) return null;
+  const r = rngOf(hashSeed(civ.historySeed, "provname", provinceId)), kind = geoKindOf(w, provinceId), word = nameFor(civ, r, lang, "place", { max: 5 }) /* v7.5.1: 言語の音を絞ったぶん、名前の長さに余裕を持たせて重なりを避ける */; if (!word) return null;
   const sfx = SUFFIX[kind], t = sfx[Math.floor(r() * sfx.length)];
-  return `${word}${t}`;
+  const pre = r() < 0.45 ? DIRS[Math.floor(r() * DIRS.length)] : ""; // 方位・位置の語（北ハナ平野・奥ハナ山地…）。言語の音を絞ったぶん、同じ名前が重ならないようにする
+  return `${pre}${word}${t}`;
 }
 /** 地方名の一覧（州ごと。作業用。重いので UI は必要な州だけ provinceNameOf で引く） */
 export function provinceNames(ctx, ids) { const out = {}; for (const p of ids) out[p] = provinceNameOf(ctx, p); return out; }

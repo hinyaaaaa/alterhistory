@@ -1,4 +1,6 @@
 // v6 M0/M5: 命令の定義。どの権限で・どの段階で・何を変えられるか（権限の表）。すべて dispatch（contract.js）を通る。
+import { runOp } from "./covert.js";
+import { creatorDeclareWar, creatorMakePeace, creatorSetRelation, creatorKillFigure, creatorSetFlag } from "./creator-direct.js";
 import { setPace } from "./pace.js";
 import { AUTHORITY as A, defineCommand, safeAdvance } from "./contract.js";
 import { foundAsPlayer, foundAsCreator, delegateToWorld, refreshCandidates, foundingOptions } from "./founding.js";
@@ -147,6 +149,14 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   defineCommand("creator.forceEvent", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorForceEvent(w.sim.ctx, c) }); // v7.5.0: 創造主の直接命令（出来事・解任・痕跡）
   defineCommand("creator.dismissLeader", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorDismissLeader(w.sim.ctx, c) });
   defineCommand("creator.setScar", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetScar(w.sim.ctx, c) });
+  // v7.5.1: 創造主の直接上書き（宣戦・講和・関係値・人物の生死・旗）
+  defineCommand("creator.declareWar", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorDeclareWar(w.sim.ctx, c) });
+  defineCommand("creator.makePeace", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorMakePeace(w.sim.ctx, c) });
+  defineCommand("creator.setRelation", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetRelation(w.sim.ctx, c) });
+  defineCommand("creator.killFigure", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorKillFigure(w.sim.ctx, c) });
+  defineCommand("creator.setFlag", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetFlag(w.sim.ctx, c) });
+  // v7.5.1: 担当国の間接的な工作（資金援助・報道・武器の供与・候補者の擁立・軍との接触）。直接命令の代わり
+  defineCommand("ops.run", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId]; const r = runOp(w.sim.ctx, st, { targetId: c.targetId ?? c.stateId, kind: c.kind, side: c.side }); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
   defineCommand("creator.rename", { authorities: [A.CREATOR], phases: ["founding", "running"], apply: (w, c) => creatorRename(w, c) });
   // 創造主の介入（計算値への一時的な補正。AI・プレイヤーは呼べない）
   defineCommand("creator.intervene", { authorities: [A.CREATOR], validate: (w, c) => { const p = planIntervention(w, c); return p.ok ? null : p; }, apply: (w, c) => createIntervention(w, c) });

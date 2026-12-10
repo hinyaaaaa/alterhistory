@@ -12,6 +12,7 @@ import { REGIMES, regimeOf, officeJa, canonRegime } from "./regimes.js";
 import { switchRegime, changeScale, playerRegimeOptions } from "./regime-evolution.js";
 import { normalizeFlag } from "../names/flag.js";
 import { LEADER_TRAITS } from "./founding.js";
+import { careerFromOrigin } from "./traits.js";
 import { addShock, recentShocks } from "./shocks.js";
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r3 = (x) => Math.round(x * 1000) / 1000, fail = (error) => ({ ok: false, error });
 export const ORIGINS_HEREDITARY = Object.freeze(["王の子（嫡出）", "王の子（庶子）", "王の弟", "王の甥", "将軍", "宰相", "養子", "聖職者"]);
@@ -79,7 +80,7 @@ export function changeLeader(ctx, st, { mode = "abdicate", cand }) {
   if (!cand || typeof cand.name !== "string" || !cand.name.trim() || cand.name.length > 30) return fail("後継者を選んでください");
   const cost = changeCost(st, mi, "leader", { mode }), cap = civ.groups[st.capitalGroupId], old = L.name, heirOk = cand.heir && st.heirFigureId && civ.figures?.[st.heirFigureId]?.diedAt == null;
   if (heirOk && mode !== "depose") { L.bornAt -= 1; /* 継承者が登位する（people.js の継承の経路） */ }
-  else { st.heirFigureId = null; const rg = regnalOf(st, cand.name.trim(), leaderRng(civ, st, "swap"), epithetGen(ctx, st, cap)); L.name = rg.name; L.birthName = rg.birth; L.bornAt = mi - Math.round(clamp(Number(cand.age) || 30, 14, 90) * 12 * lifeScale(civ, st)); L.traits = (cand.traits ?? []).filter((k) => LEADER_TRAITS[k]).slice(0, 3); if (Number.isFinite(cand.look)) L.look = cand.look; L.deposed = mode !== "abdicate"; L.kin = mode === "abdicate"; }
+  else { st.heirFigureId = null; const rg = regnalOf(st, cand.name.trim(), leaderRng(civ, st, "swap"), epithetGen(ctx, st, cap)); L.name = rg.name; L.birthName = rg.birth; L.bornAt = mi - Math.round(clamp(Number(cand.age) || 30, 14, 90) * 12 * lifeScale(civ, st)); L.traits = (cand.traits ?? []).filter((k) => LEADER_TRAITS[k]).slice(0, 3); L.origin = cand.origin ?? null; L.career = careerFromOrigin(cand.origin); if (Number.isFinite(cand.look)) L.look = cand.look; L.deposed = mode !== "abdicate"; L.kin = mode === "abdicate"; }
   st.stability = clamp(st.stability - cost.stab); shakeFactions(st, cost.fac); addShock(st, mi, "leader", cost.legit, cost.years);
   if (mode === "depose") eventOf(ctx, st, "leader_deposed", `${st.name}で、${old}が退けられた`, { by: "player" }); ctx._byState = null; return { ok: true, cost, mode };
 }

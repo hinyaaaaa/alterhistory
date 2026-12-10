@@ -4,6 +4,7 @@
 //   ・役職（st.offices）は政体ごとに選べる一覧があり、建国のとき・その後いつでも組み替えられる。
 //     役職は安定度に小さく効く（分野が揃うほど。上限あり）。担当者は人名と顔を持つ。
 //   ・選べる政体は、成立する集団（または国家の首都の集団）が知っている技術で絞る（WCDE の制限）。
+import { libMod, orgEffects } from "./org-effects.js";
 import { groupCaps, POLITY_CAP } from "../civ/tech.js";
 import { OFFICE_LISTS, MODERN_REGIMES, MODERN_EXTRA, SIMPLE_CAP } from "./offices-data.js";
 import { POLITY_LIST, MIGRATE_REGIME, DEFAULT_BY_CORE } from "./polity30.js";
@@ -96,13 +97,13 @@ export function officeInfo(id) {
   const tag = TAGS[id], letter = tag?.b ?? DEFAULT_TAG[dom], strong = letter === letter.toUpperCase(), mult = strong ? 1.5 : 1, fx = {}, fac = {};
   for (const [k, v] of Object.entries(BUFF[letter.toLowerCase()] ?? {})) fx[k] = r4(v * mult); if (FAC[dom]) fac[FAC[dom][0]] = r4(FAC[dom][1] * mult);
   const db = tag?.d ? DEBUFF_FX[tag.d] : null; if (db) { for (const [k, v] of Object.entries(db[1])) fac[k] = r4((fac[k] ?? 0) + v); if (db[2]) fx.stab = r4((fx.stab ?? 0) + db[2]); }
-  const deb = db ? db[0] : null, info = { id, ja: o[0], dom, fx, fac, tier: (TIER0[dom] ?? 1) + (strong ? 1 : 0) + (deb === "costly" ? 1 : 0), debuff: deb, strong }; infoCache.set(id, info); return info;
+  const deb = db ? db[0] : null, info = { id, ja: o[0], dom, fx, fac, tier: (TIER0[dom] ?? 1) + (strong ? 1 : 0) + (deb === "costly" ? 1 : 0), debuff: deb, strong }; if (id.startsWith("AH-OFF-")) libMod(id, info); /* v7.5.1: 候補ごとの個別の効果 */ infoCache.set(id, info); return info;
 }
 /** 国家の役職すべての効果（置いた役職の合計＋官僚肥大＋元首の力量）。上限あり（軽いバフ・デバフ）。mi: 摂政の期限の判定に使う */
 export function officeEffects(st, mi = null) {
   const o = { stab: 0, tax: 0, mil: 0, cult: 0, tech: 0, dipl: 0, scout: 0, fac: {}, units: 0, count: 0, comfort: 0, extra: 0, domains: 0 }, doms = new Set();
   for (const x of st.offices ?? []) { const i = officeInfo(x.id); if (!i) continue; o.count++; o.units += i.tier; if (i.dom !== "ruler") doms.add(i.dom); for (const [k, v] of Object.entries(i.fx)) o[k] += v * (x.mult ?? 1); for (const [k, v] of Object.entries(i.fac)) o.fac[k] = (o.fac[k] ?? 0) + v; } // v7.5.0: x.mult は保有者の能力・特性による倍率（0.8〜1.2。posts.js）
-  o.domains = doms.size; if (o.count) { o.comfort = clampN(5 + Math.round(2 * Math.log2((st.pop ?? 0) / 5000 + 1)), 5, 20); o.extra = Math.max(0, o.count - o.comfort); o.stab -= Math.min(0.05, 0.003 * o.extra); o.fac.commoners = (o.fac.commoners ?? 0) - Math.min(0.08, 0.004 * o.extra); }
+  orgEffects(st, o, officeInfo); /* v7.5.1: 組織図の状態・矢印の効果 */ o.domains = doms.size; if (o.count) { o.comfort = clampN(5 + Math.round(2 * Math.log2((st.pop ?? 0) / 5000 + 1)), 5, 20); o.extra = Math.max(0, o.count - o.comfort); o.stab -= Math.min(0.05, 0.003 * o.extra); o.fac.commoners = (o.fac.commoners ?? 0) - Math.min(0.08, 0.004 * o.extra); }
   const L = st.leader, reg = L?.regent && (mi == null || L.regent.until > mi) ? L.regent : null, skill = reg ? reg.skill : L?.skill, ld = typeof skill === "number" ? skill - 0.5 : 0; o.stab += ld * 0.05; o.tax += ld * 0.06; o.mil += ld * 0.05; o.tech += ld * 0.04; o.dipl += ld * 0.2; // v7.3.0: 指導者の能力は、技術・外交にも効く
   o.stab = r4(clampN(o.stab, -0.06, 0.06)); o.tax = r4(clampN(o.tax, -0.12, 0.12)); o.mil = r4(clampN(o.mil, -0.08, 0.08)); o.cult = r4(clampN(o.cult, -0.1, 0.1)); o.tech = r4(clampN(o.tech, -0.1, 0.1)); o.dipl = r4(clampN(o.dipl, -0.3, 0.3)); o.scout = r4(clampN(o.scout, -0.25, 0.25)); for (const k of Object.keys(o.fac)) o.fac[k] = r4(clampN(o.fac[k], -0.12, 0.12));
   return o;
