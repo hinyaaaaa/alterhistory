@@ -7,7 +7,8 @@
 //     ldr:die|assn|coup|abd 指導者の交代／rebel:coup|revolution|noble|religious|separatist 反乱／regime:rev|mil|rep|mon 政体の移行／warby:R:理由 相手が宣戦／war:R:理由 自ら宣戦
 //   条件の記法: e1-4（時代: 技術の進み具合 0〜5）／po:kingdom,empire（内部の政体）／her・nher（世襲か）／war・nwar／lows・highs（安定度）／poor・rich／big・small／coast／rival・friend／only（連鎖でだけ起きる）／w2（起きやすさ）
 //   連鎖の記法: 次の出来事の id:何か月後:確率（@012 を付けると、その番号の選択肢を選んだときだけ）
-import { ARC_EVENTS } from "./arcs-data.js"; // v7.5.0: 因果の連鎖（敗戦→賠償→不満→過激な政党→クーデター→内戦 など）
+import { ARC_EVENTS } from "./arcs-data.js";
+import { buildGenerated } from "./events-gen.js"; // v7.5.0: 因果の連鎖（敗戦→賠償→不満→過激な政党→クーデター→内戦 など）
 export const CATEGORIES = Object.freeze({ ppl: "人物", dyn: "王家継承", cou: "政変・革命", dip: "外交", war: "戦争・軍事", rel: "宗教", eco: "経済・社会", dis: "災害・疫病", cul: "文化・技術", odd: "奇譚" });
 /** 型ごとの効果: [強行, 懐柔, 賭け, 何もしない] */
 export const ARCH = Object.freeze({
@@ -334,6 +335,10 @@ E("union_formed","eco","crisis","労働組合の結成","{place}の工場で、�
 E("satire_cartoons","cul","crisis","風刺画の流行","政府を笑いものにする風刺画が、町じゅうに貼られている。",["取り締まる","一笑に付す","風刺画の作者を招く"],"e3-4");
 E("bank_run_small","eco","fiscal","銀行への取り付け","{place}の銀行に、預金を引き出そうとする人が列をなしている。",["国が預金を保証する","貸し出しを制限する","市場に任せる"],"e3-5");
 for (const e of ARC_EVENTS) EVENTS.push(e); // v7.5.0
+// v7.6: 突発の出来事を合計 10000 個にする。足りない分を、events-gen.js が型 × 時代の語彙 × 背景から作る（連鎖専用 only は数えない）
+export const SUDDEN_TARGET = 10000;
+{ const have = EVENTS.filter((e) => !e.cond.only).length;
+  for (const e of buildGenerated((id, cat, arch, title, body, opts, cond, inc) => { const ev = { id, cat, arch, title, body, opts, cond: parseCond(cond), ch: [], x: null, incidents: inc, gen: true }; ev.cond.w = 0.1; return ev; }, SUDDEN_TARGET - have)) EVENTS.push(e); }
 export const EVENT_BY_ID = Object.freeze(Object.fromEntries(EVENTS.map((e) => [e.id, e])));
 
 // ---- v7.5 A: 出来事の分類（scope）。"affairs" = 国家運営に関わる／"ambient" = 国家運営に直接関わらない（使節の到着・日食や彗星・祭礼・旅人・伝説など）。
@@ -341,5 +346,8 @@ export const EVENT_BY_ID = Object.freeze(Object.fromEntries(EVENTS.map((e) => [e
 //   catalog: カタログ（EVENTS）の id ごとの分類。kind: civ.events の種類ごとの分類。どちらにも無いものは affairs。
 export const AMBIENT_EVENT_IDS = Object.freeze(["omen_comet", "omen_eclipse", "star_priestess", "shaman_vision", "first_envoy", "great_embassy", "harvest_festival", "ancestor_feast", "pilgrim_caravan", "stranger_traders", "wandering_smith", "wandering_scholar", "hunt_good", "famous_poet", "sleeping_king_legend", "lost_city_found", "world_fair", "legend_forms", "national_identity"]);
 export const AMBIENT_KINDS = Object.freeze(["culture_diverged", "language_diverged", "ruin_discovered", "climate_shift", "ideology_emerged", "culture_contact", "religion_spread", "settlement_renamed", "diplomat_arrived"]);
-const AMB = new Set(AMBIENT_EVENT_IDS); for (const e of EVENTS) { e.scope = AMB.has(e.id) ? "ambient" : "affairs"; e.major = e.scope === "affairs" && ["succession_crisis", "coup_threat", "rebel_peasant", "rebel_noble", "war_threat", "plague", "disaster", "tragedy_royal", "crisis"].includes(e.arch); } // major: 時間を止める重大ニュースにしてよい重さの印
+const AMB = new Set(AMBIENT_EVENT_IDS); for (const e of EVENTS) { e.scope = AMB.has(e.id) || (e.gen && e.arch === "omen") ? "ambient" : "affairs"; e.major = e.scope === "affairs" && ["succession_crisis", "coup_threat", "rebel_peasant", "rebel_noble", "war_threat", "plague", "disaster", "tragedy_royal", "crisis"].includes(e.arch); } // major: 時間を止める重大ニュースにしてよい重さの印
 export const EVENT_SCOPE = Object.freeze({ ...Object.fromEntries(EVENTS.map((e) => [e.id, e.scope])), ...Object.fromEntries(AMBIENT_KINDS.map((k) => [k, "ambient"])) });
+
+/** 時代（0〜5）ごとの、突発で起きうる出来事の一覧。毎月の抽選で 1 万件を走査しないための索引（保存しない） */
+export const EVENTS_BY_ERA = Object.freeze([0, 1, 2, 3, 4, 5].map((era) => EVENTS.filter((ev) => !ev.cond.only && (!ev.cond.e || (ev.cond.e[0] <= era && era <= ev.cond.e[1])))));

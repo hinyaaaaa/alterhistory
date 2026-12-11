@@ -8,7 +8,8 @@
 import { hashSeed } from "../civ/civ-state.js";
 import { makeEvent, withCause } from "../civ/events.js";
 import { enthrone } from "../civ/states.js";
-import { REGIMES, regimeOf, officeJa, regimeGate } from "./regimes.js";
+import { REGIMES, regimeOf, officeJa, regimeGate, defaultOffices } from "./regimes.js";
+import { assignOffices } from "./founding.js";
 import { regimeCandidates, switchRegime, familyOf, changeScale, pressureOf, playerRegimeOptions } from "./regime-evolution.js";
 import { effective } from "./domains/effective.js";
 import { initPolitics } from "./domains/politics.js";
@@ -223,7 +224,29 @@ function stepState(ctx, st) {
   };
   let x = u; for (const k of ["revolution", "coup", "reform"]) { if (x < hz[k]) { igniteArc(ctx, st, { kind: k }); return; } x -= hz[k]; }
 }
-export function stepTransitions(ctx) { const { civ } = ctx; if (!civ.options.wcde || civ.monthIndex % 3 !== 0) return; for (const st of Object.values(civ.states)) if (st.alive) stepState(ctx, st); }
+export function stepTransitions(ctx) { const { civ } = ctx; if (!civ.options.wcde || civ.monthIndex % 3 !== 0) return; for (const st of Object.values(civ.states)) if (st.alive) stepState(ctx, st); stepAIGovernance(ctx); }
+
+// ---- v7.6: 国家 AI も、担当国と同じ手で政体を変え、官制を整える（以前は、政情の数値に任せて受け身で変わるだけだった）
+/** 年に 1 度（国ごとに時期をずらす）、政体を見直す。変えるときは、担当国と同じ pursueRegime（政局を始め、危機で方法を選ぶ。失敗もある）を通る。
+ *  動機: 変える圧力・新しい政体への憧れ（技術が進み、選べる政体が自国より新しいとき）・隣国の政体。小国・戦時・政局中・直近に変えた国は動かない */
+function aiRegime(ctx, st) {
+  const { civ } = ctx, mi = civ.monthIndex, P = (st.politics ??= initPolitics(st)); if (st.arc || st.warIds?.length || mi - (P.lastRegimeChange ?? -9999) < 120 || mi - (P.arcEnd ?? -9999) < 60) return;
+  const pr = pressureOf(ctx, st), cands = regimeCandidates(ctx, st, pr).filter((c) => c.gap >= 1 || pr > 0.45); if (!cands.length) return;
+  const maxGap = Math.max(...cands.map((c) => c.gap)), want = 0.05 + 0.3 * pr + 0.05 * Math.min(3, Math.max(0, maxGap)); // 新しい政体が選べるほど、動きやすい
+  if (U(civ, st, mi, "airg") >= want) return;
+  let x = U(civ, st, mi, "airp") * cands.reduce((a, c) => a + c.w, 0); let pick = cands[cands.length - 1].id; for (const c of cands) { x -= c.w; if (x <= 0) { pick = c.id; break; } }
+  pursueRegime(ctx, st, pick);
+}
+/** 官制（役職の組織図）がない国に、いまの政体の標準の官制を置く。1 回に 2 国まで（人物の生成が重いので） */
+function aiOffices(ctx) {
+  const { civ } = ctx; let n = 0;
+  for (const st of Object.values(civ.states)) { if (n >= 2) break; if (!st.alive || st.player || st.offices || (st.pop ?? 0) < 3000 || !st.leader) continue; try { assignOffices(ctx, st, defaultOffices(regimeOf(st))); n++; } catch { st.offices = []; } }
+}
+export function stepAIGovernance(ctx) {
+  const { civ } = ctx, mi = civ.monthIndex, q = mi / 3;
+  for (const st of Object.values(civ.states)) { if (!st.alive || st.player) continue; if ((q + hashSeed(st.id, "gov") % 4) % 4 === 0) aiRegime(ctx, st); }
+  aiOffices(ctx);
+}
 
 /** 画面用: 国の政情（3 つの数値と進行中の局面） */
 export function situationOf(st) {

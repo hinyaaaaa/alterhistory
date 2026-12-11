@@ -25,6 +25,8 @@ export const TRAITS = Object.freeze({
   fortifier: { ja: "築城の名手", def: 0.05, coh: 0.03, line: "position" }, raider: { ja: "奇襲の達人", off: 0.04, line: "special" }, orbital_mind: { ja: "軌道の目", off: 0.05, svc: "space" }, uplink: { ja: "通信の達人", coh: 0.06, svc: "space" },
 });
 const TRAIT_KEYS = Object.keys(TRAITS), traitsFor = (svc) => TRAIT_KEYS.filter((k) => !TRAITS[k].svc || TRAITS[k].svc === svc);
+/** v7.6: 軍団の名は「番号＋編成」に、駐屯・担当の方面を添える（「第二軍団（北方軍）」。史実の軍管区・方面軍・艦隊の呼び方）。色や印の名は、反乱軍・党派の軍だけに使う */
+const REGION = { land: ["中央軍", "北方軍", "東方軍", "南方軍", "西方軍", "辺境軍"], sea: ["本国艦隊", "北洋艦隊", "東洋艦隊", "南洋艦隊", "西洋艦隊", "遠洋艦隊"], air: ["中央", "北部", "東部", "南部", "西部", "辺境"] };
 const ORD = ["第一", "第二", "第三", "第四", "第五", "第六", "第七", "第八", "第九", "第十", "第十一", "第十二"];
 const idOf = (S, p) => `${p}${++S.seq}`;
 export const corpsOf = (st) => st.corps?.list ?? [];
@@ -72,7 +74,7 @@ export function liveRoster(ctx, st) {
 const capOf = (st, svc) => (st.player ? SERVICE_CAP : AI_CAP)[svc];
 function newFormation(ctx, st, svc) {
   const S = st.corps, n = S.list.filter((c) => c.service === svc).length, cap = ctx.civ.groups[st.capitalGroupId];
-  const cp = { id: idOf(S, "cp"), name: `${ORD[n] ?? `第${n + 1}`}${SERVICES[svc].formation}`, service: svc, comp: "auto", weight: 1, manual: null, size: 0, at: cap?.id ?? null, order: { kind: "auto", since: ctx.civ.monthIndex }, warId: null, units: [], commander: null, officers: {}, history: [], created: ctx.civ.monthIndex };
+  const cp = { id: idOf(S, "cp"), name: `${ORD[n] ?? `第${n + 1}`}${SERVICES[svc].formation}${REGION[svc]?.[n] ? `（${REGION[svc][n]}）` : ""}`, service: svc, comp: "auto", weight: 1, manual: null, size: 0, at: cap?.id ?? null, order: { kind: "auto", since: ctx.civ.monthIndex }, warId: null, units: [], commander: null, officers: {}, history: [], created: ctx.civ.monthIndex };
   S.list.push(cp); return cp;
 }
 /** 国家の軍を、陸・海・空の部隊に分ける（まだ無ければ作る）。担当国もアルゴリズム国家も同じ。指揮官は自動で任命する（アルゴリズム国家は総司令官も） */

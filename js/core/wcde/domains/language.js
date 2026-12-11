@@ -62,6 +62,9 @@ export function ensureProfile(civ, langId) {
   for (const l of chain.reverse()) { l.phon = base ? childPhon(l.id, base) : rootPhon(l.id); base = l.phon; l.name = word(rngOf(hashSeed(l.id, "name")), l.phon, 3 + (hashSeed(l.id) % 2), 0) + "語"; }
   return L.phon;
 }
+/** v7.6: 長音を使う率（言語の型と音素から決まる。決定的。4 割の言語は使わない） */
+const LONG_BY_ARCH = { liquid: 0.3, stop: 0.12, soft: 0.38, sibilant: 0.22, open: 0.34, heavy: 0.4, bright: 0.18 };
+const longRate = (phon) => { const h = hashSeed(String(phon.arch) + phon.c.join("") + phon.v.join(""), "longv") % 100; return h < 40 ? 0 : (LONG_BY_ARCH[phon.arch] ?? 0.2) * (0.6 + (h % 7) / 10); };
 /** 音節列から語を作る。同じ音節の連続は避ける。語末に母音の傾向・撥音・促音 */
 function word(rng, phon, n, endBias = 0.6) {
   const syl0 = syllablesOf(phon), parts = []; let prev = null;
@@ -72,12 +75,15 @@ function word(rng, phon, n, endBias = 0.6) {
     parts.push(s); prev = s;
   }
   if (rng() < endBias) { const last = parts[parts.length - 1], v = pick(rng, phon.endV), c = last.c; if (ok(c, v)) parts[parts.length - 1] = { c, v, kana: kanaOf(c, v) }; }
+  const lr = longRate(phon); if (lr > 0 && n >= 2) { const cand = parts.map((p, i) => (p.c && (i < parts.length - 1 || rng() < 0.5) ? i : -1)).filter((i) => i >= 0); if (cand.length && rng() < lr) { const at = cand[Math.floor(rng() * cand.length)]; parts[at] = { ...parts[at], kana: parts[at].kana + "ー" }; } } // v7.6: 長音（ー）。言語ごとに使う率が違う（使わない言語もある）
   let w = parts.map((p) => p.kana).join(""); if (phon.coda && rng() < 0.25) w += "ン"; if (phon.geminate && n >= 3 && rng() < 0.2) w = w.slice(0, 1) + "ッ" + w.slice(1);
   return w;
 }
 /** 読みの自然さ（v6.15.0）。促音・撥音の並び、同じ仮名の繰り返し、同じ 2 文字の反復などの「音の羅列」を除く */
 export function naturalKana(w, min = 3, max = 6) {
-  if (w.length < min || w.length > max) return false;
+  if (/[・＝]/.test(w)) { const parts = w.split(/[・＝]/); return parts.length <= 3 && parts.every((x) => x.length >= 1 && naturalKana(x, 2, max)) && w.replace(/[・＝ー]/g, "").length <= max * 2; } // v7.6: 区切りのある名は、部分ごとに確かめる
+  if (/ーー|ー[ンッ]/.test(w) || (w.match(/ー/g) ?? []).length > 1) return false;
+  const len = w.replace(/ー/g, "").length; if (len < min || len > max) return false; // 長音は字数に数えない
   if (/^[ッンー]|ッ$|ッッ|ンン|ンッ|ッン|(.)\1\1/.test(w) || /(..)\1/.test(w) || /([^ッンー])\1/.test(w)) return false; // v7.5: 同じ仮名が続く名（ガガ…）は読みにくいので避ける
   if ((w.match(/ン/g) ?? []).length > 1 || (w.match(/ッ/g) ?? []).length > 1) return false;
   const cnt = {}; for (const ch of w) { cnt[ch] = (cnt[ch] ?? 0) + 1; if (cnt[ch] > 2) return false; } // 同じ仮名は 2 回まで
@@ -117,22 +123,40 @@ const QUAL = new Set(["white", "black", "red", "great", "new", "old"]);
 /** 国号の語根の作り方 3 通り: 固有の語（地名・人名から）／自然・地形の語＋固有の語／質を表す語＋地形の語（白い川、など）。同じ言語の国は同じ響きになる */
 function stateBase(civ, rng, langId, cap) {
   const r = rng(), settle = cap?.settlementId ? civ.settlements?.[cap.settlementId]?.name : null;
-  if (settle && naturalKana(settle, 2, 6) && r < 0.4) return settle; // 首都の都市の名から（ローマ帝国のように）
-  if (r < 0.62) return nameFor(civ, rng, langId, "state");
+  // v7.6: 由来から決める。民族名（フランク→フランス）／首都の名（ローマ）／地形の語の複合／形容つきの複合。語を無作為に作るのは、どれにも当たらないときだけ
+  const ethnic = (() => { const g = cap && (civ.groups?.[cap.id] ?? cap), cu = g ? civ.cultures?.[g.cultureId ?? g.cultures?.[0]?.cultureId]?.name : null; const b = cu ? cu.replace(/(人|族)$/, "") : null; return b && naturalKana(b, 2, 6) ? b : null; })();
+  if (ethnic && r < 0.4) return ethnic; // 民族名から
+  if (settle && naturalKana(settle, 2, 6) && r < 0.65) return settle; // 首都の都市の名から（ローマ帝国のように）
+  if (r < 0.7) return nameFor(civ, rng, langId, "state");
   const geo = ROOT_KEYS.filter((k) => !QUAL.has(k));
   if (r < 0.84) { const a = rootWord(civ, langId, geo[Math.floor(rng() * geo.length)]), b = nameFor(civ, rng, langId, "place", { max: 4 }); const w = rng() < 0.5 ? a + b : b + a; return naturalKana(w, 3, 7) ? w : nameFor(civ, rng, langId, "state"); }
   const q = rootWord(civ, langId, [...QUAL][Math.floor(rng() * QUAL.size)]), g = rootWord(civ, langId, geo[Math.floor(rng() * geo.length)]), w = q + g;
   return naturalKana(w, 3, 7) ? w : nameFor(civ, rng, langId, "state");
 }
+/** v7.6: 区切り（・ ＝）の使い方。系統（祖先の言語）ごとに決まり、近縁の言語は似る。dot: 「ノヴァ・タルナ」型の率／eq: 「ミレ＝タルナ」型の率／ord: 人名を「名・姓」の順で書く率 */
+export function sepStyle(civ, langId) { const h = hashSeed(String(ancestorOf(civ, langId)), "sepstyle") % 100; return h < 25 ? { dot: 0.04, eq: 0.02, ord: 0 } : h < 55 ? { dot: 0.18, eq: 0.03, ord: 0.6 } : h < 80 ? { dot: 0.05, eq: 0.13, ord: 0 } : { dot: 0.1, eq: 0.08, ord: 0.3 }; }
+const QUALS = ["new", "old", "great", "white", "black", "red"];
+/** 地名・国名の語に、形容を前に置く複合を足す（新・古・大・白・黒・赤）。二国の合一の名は unionName */
+export const unionName = (a, b) => `${String(a).replace(/[（(].*$/, "")}＝${String(b).replace(/[（(].*$/, "")}`;
+function compound(civ, rng, langId, base, kind) {
+  const st = sepStyle(civ, langId), r = rng(); if (kind === "person" || /[・＝]/.test(base)) return base;
+  if (r < st.dot) { const q = rootWord(civ, langId, QUALS[Math.floor(rng() * QUALS.length)]); if (q && naturalKana(q, 2, 4) && q !== base) return `${q}・${base}`; }
+  // v7.6: 「＝」は、実際に二国が一つになったときの国名だけに使う（unionName）。地名・国名にランダムには付けない
+  return base;
+}
 export const nameGen = {
   /** 国号と語根。語根は言語の語から、称号は政体から（王国・帝国・朝・共和国…。称号のない国もある。称号がないときは言語固有の語尾が付く） */
-  stateParts: (civ, cap, via, rng, polity = "tribal") => { const l = languageOfGroup(cap); if (!l) return null; const base = stateBase(civ, rng, l, cap), sfx = landSuffix(civ, l); return { base, sfx, name: composeStateName(base, polity, via, civ.date.year, sfx), year: civ.date.year }; },
+  stateParts: (civ, cap, via, rng, polity = "tribal") => { const l = languageOfGroup(cap); if (!l) return null; const base = compound(civ, rng, l, stateBase(civ, rng, l, cap), "state"), sfx = landSuffix(civ, l); return { base, sfx, name: composeStateName(base, polity, via, civ.date.year, sfx), year: civ.date.year }; },
   state: (civ, cap, via, rng) => { const l = languageOfGroup(cap); return l ? nameFor(civ, rng, l, "state") + VIA[via].suffix : null; },
   person: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "person") : null; },
+  /** v7.6: 二つの名をつないだ名（ジャン＝ジャックの型）。given は「名＝名」になることがある */
+  _given: (civ, rng, l) => { const a = nameFor(civ, rng, l, "person", { max: 4 }); if (sepStyle(civ, l).eq > rng() * 1.6) { const b = nameFor(civ, rng, l, "person", { max: 4 }); if (b !== a && naturalKana(a, 2, 4) && naturalKana(b, 2, 4)) return `${a}＝${b}`; } return a; },
   /** v7.3.0: 名字＋名前（半角スペース区切り）。時代 0（部族）は名前だけ。時代 2 以降は、まれに中の名がつく。名字は同じ言語の音から */
-  personFull: (civ, g, rng, era = 1) => { const l = languageOfGroup(g); if (!l) return null; const given = nameFor(civ, rng, l, "person"); if (era <= 0) return given; let sur = nameFor(civ, rng, l, "person"), n = 0; while (sur === given && n++ < 4) sur = nameFor(civ, rng, l, "person"); const mid = era >= 2 && rng() < 0.2 ? nameFor(civ, rng, l, "person") : null; return mid && mid !== given && mid !== sur ? `${sur} ${mid} ${given}` : `${sur} ${given}`; },
+  personFull: (civ, g, rng, era = 1) => { const l = languageOfGroup(g); if (!l) return null; const given = era >= 1 ? nameGen._given(civ, rng, l) : nameFor(civ, rng, l, "person"); if (era <= 0) return given; let sur = nameFor(civ, rng, l, "person"), n = 0; while (sur === given && n++ < 4) sur = nameFor(civ, rng, l, "person"); const mid = era >= 2 && rng() < 0.2 ? nameFor(civ, rng, l, "person") : null, st = sepStyle(civ, l);
+    if (st.ord > rng()) return mid && mid !== given && mid !== sur ? `${given}・${mid}・${sur}` : `${given}・${sur}`; // 名・姓の順（欧州型）。呼び名は先頭の「名」
+    return mid && mid !== given && mid !== sur ? `${sur} ${mid} ${given}` : `${sur} ${given}`; },
   /** v7.0.0: 集落（都市・町・村）の名。集団の言語の音から */
-  place: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "place", { max: 5 }) : null; },
+  place: (civ, g, rng) => { const l = languageOfGroup(g); return l ? compound(civ, rng, l, nameFor(civ, rng, l, "place", { max: 5 }), "place") : null; },
   /** 家名（〇〇家）。人名と同じ言語の音から */
   family: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "place", { max: 5 }) : null; },
   /** 称号に添える語（「〇〇・ヴァーラ」のような通称） */

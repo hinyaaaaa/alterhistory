@@ -86,8 +86,6 @@ body.min #pe { left: calc(var(--rail-w) - 2px); }
 #callout h3 { font: 700 15px var(--mi); letter-spacing: 0.08em; margin: 0 0 4px; }
 #callout .sub { font-size: 12px; color: var(--mu); }
 #callout .bt { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-#newscall { position: absolute; z-index: var(--z-card); display: none; width: 250px; padding: 10px 12px; background: var(--p3); border: 1px solid var(--lh); border-left: 3px solid var(--wa); font-size: 12px; }
-#newscall.on { display: block; animation: v-in 0.25s; }
 /* 通知: 下端の右に最大 3 枚。重大なものは縁が赤く光る */
 #toasts { position: absolute; right: 16px; bottom: 16px; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; width: 370px; pointer-events: none; }
 body.fso #toasts { bottom: 74px; }

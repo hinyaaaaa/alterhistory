@@ -160,13 +160,16 @@ export function pWorldP() {
 
 /* ---------- 年表 ---------- */
 export function pChron() {
-  const box = h("div", {}, H2("06", "年表")), f = (S.chronF ??= { w: 1, i: 1, d: 1, m: 1 }), n = (S.chronN ??= 40), all = S.chronAll ?? false;
-  box.append(h("div", {}, ...Object.entries(CAT).map(([k, [ja]]) => h("span", { class: "v-chip" + (f[k] ? " on" : ""), onclick: () => { f[k] = f[k] ? 0 : 1; S.hooks.panel(); } }, ja)), h("span", { class: "v-chip" + (all ? " on" : ""), onclick: () => { S.chronAll = !all; S.hooks.panel(); } }, "細かい出来事も")));
-  const list = chronicle(n, { cats: f, major: !all });
+  const mine = !!me(), box = h("div", {}, H2("06", "年表")), f = (S.chronF ??= { r: 1, m: 1, d: 1, s: 1, i: 1, w: 1 }), n = (S.chronN ??= 40);
+  const sc = (S.chronS ??= { own: 1, ally: 1, world: 1 }), all = !!S.chronAll;
+  const chip = (on, label, fn) => h("span", { class: "v-chip" + (on ? " on" : ""), onclick: () => { fn(); S.hooks.panel(); } }, label);
+  box.append(h("div", {}, ...(mine ? [chip(sc.own, "自国", () => (sc.own = sc.own ? 0 : 1)), chip(sc.ally, "同盟国", () => (sc.ally = sc.ally ? 0 : 1))] : []), chip(sc.world, "世界", () => (sc.world = sc.world ? 0 : 1)), ...(mine ? [] : [chip(all, "すべての国", () => (S.chronAll = !all))])));
+  box.append(h("div", {}, ...Object.entries(CAT).map(([k, [ja]]) => chip(f[k], ja, () => (f[k] = f[k] ? 0 : 1)))));
+  const list = chronicle(n, { cats: f, scopes: sc, all: !mine && all });
   if (!list.length) box.append(Mut("条件に合う出来事はありません。"));
-  for (const { ev, cat } of list) {
+  for (const { ev, cat, scope } of list) {
     const col = CAT[cat][1], who = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().states[id]);
-    box.append(h("div", { class: "v-ev", style: `--c:${col}` }, h("div", { class: "yr" }, String(ev.date.year), h("small", {}, `${ev.date.month}月`)), h("div", { class: "rl" }, h("i")), h("div", { class: "bd" }, h("b", {}, ev.title ?? ev.kind), ev.why ? h("p", { class: "why" }, "因: " + ev.why) : null, who.length ? h("p", {}, ...who.slice(0, 4).map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", onclick: (e) => { e.preventDefault(); S.hooks.select(id); } }, stateName(id)))) : null, (() => { const ppl = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().figures?.[id] ?? civ().figArchive?.[id]).slice(0, 4); return ppl.length ? h("p", {}, ...ppl.map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", title: "人物ページを開く", onclick: (e) => { e.preventDefault(); openPerson(id); } }, (civ().figures?.[id] ?? civ().figArchive?.[id]).name))) : null; })())));
+    box.append(h("div", { class: "v-ev", style: `--c:${col}` }, h("div", { class: "yr" }, String(ev.date.year), h("small", {}, `${ev.date.month}月`)), h("div", { class: "rl" }, h("i")), h("div", { class: "bd" }, h("b", {}, ev.title ?? ev.kind), mine && scope !== "other" ? h("small", { class: "v-mut", style: "margin-left:6px" }, { own: "自国", ally: "同盟国", world: "世界" }[scope]) : null, ev.why ? h("p", { class: "why" }, "因: " + ev.why) : null, who.length ? h("p", {}, ...who.slice(0, 4).map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", onclick: (e) => { e.preventDefault(); S.hooks.select(id); } }, stateName(id)))) : null, (() => { const ppl = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().figures?.[id] ?? civ().figArchive?.[id]).slice(0, 4); return ppl.length ? h("p", {}, ...ppl.map((id) => h("a", { class: "lk", href: "#", style: "margin-right:8px", title: "人物ページを開く", onclick: (e) => { e.preventDefault(); openPerson(id); } }, (civ().figures?.[id] ?? civ().figArchive?.[id]).name))) : null; })())));
   }
   if (list.length >= n) box.append(Btn("さらに表示", () => { S.chronN = n + 60; S.hooks.panel(); }, "g", { wide: true }));
   return box;

@@ -3,11 +3,12 @@
 //   ・UI は WorldState を直接変えない。成功した Command の結果を、読み取りモデルへ反映するだけ。
 //   ・パネルの開閉・切替で、地図の位置・拡大・選択・検索条件をリセットしない。
 import { eventScope } from "../../core/wcde/events.js";
+import { circleOf, toastWorthy } from "../../core/wcde/relevance.js";
 import { toast } from "../v7/frame.js";
 import { provinceNameOf } from "../../core/wcde/domains/regions.js";
 import "./domsafe.js";
 import { createNewWorld, formatWorldDate } from "../../core/wcde/world.js";
-import { SPEEDS, timeOf, newsOf, newsFeed, isRunning, startClockJob } from "../../core/wcde/clock.js";
+import { SPEEDS, timeOf, newsOf, newsContext, isRunning, startClockJob } from "../../core/wcde/clock.js";
 import { h, btn, polityJa, n0, pct, colorOf, face, sv } from "./common.js";
 import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
 import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer, togglePanel } from "../v7/chrome.js";
@@ -210,7 +211,6 @@ function render() {
   S.map.sel = S.sel;
   S.map.corps = corpsMarkers();
   S.map.draw();
-  if (!S.newsSeen) announce();
 }
 function renderPanel() {
   S.full = null;
@@ -357,40 +357,8 @@ function renameRow(set) {
 /* ---------- 時間・ニュース（時計は上部バー） ---------- */
 function renderRight() {
   renderTop();
-  if (S.dirtyNews !== false) announce(); // v6.20.0: ニュースは、新しい出来事があったときだけ見る（毎回の再検索をしない）
 }
-/** v6.3.0: 右のニュース欄は廃止。重大でない大きな出来事は、地図のコールアウトとトースト通知で知らせる（重大ニュースは中央の確認画面） */
-function announce() {
-  const c = S.w.civ,
-    key = (n) => n.eventId ?? n.id,
-    feed = newsFeed(c, { limit: 16, minLevel: "major" });
-  if (!S.newsSeen) {
-    S.newsSeen = new Set(feed.map(key));
-    return;
-  }
-  const fresh = feed.filter((n) => n.level !== "critical" && !S.newsSeen.has(key(n))).reverse();
-  feed.forEach((n) => S.newsSeen.add(key(n)));
-  if (S.newsSeen.size > 400)
-    S.newsSeen = new Set(feed.map(key)); /* 重複防止に要る範囲だけ持つ（過去のIDをすべて持たない） */
-  if (!fresh.length) return;
-  const shown = fresh.slice(-3);
-  const last = shown[shown.length - 1],
-    sid = (last.entityIds ?? []).find((i) => c.states[i]),
-    g = sid ? c.groups[c.states[sid].capitalGroupId] : null,
-    el = $("#newscall"),
-    M = S.map;
-  if (!g || !el || !M) return;
-  const [x, y] = M.proj(M.geo.cen[g.cell * 2], M.geo.cen[g.cell * 2 + 1], M.cv.width, M.cv.height),
-    r = M.cv.clientWidth / (M.cv.width || 1),
-    px = (x * M.view.k + M.view.x) * r,
-    py = (y * M.view.k + M.view.y) * r;
-  el.replaceChildren(h("b", {}, c.states[sid].name), h("div", {}, last.title));
-  el.style.left = Math.min(Math.max(8, px + 12), M.cv.clientWidth - 260) + "px";
-  el.style.top = Math.min(Math.max(48, py + 12), M.cv.clientHeight - 80) + "px";
-  el.classList.add("on");
-  clearTimeout(S.newsT);
-  S.newsT = setTimeout(() => el.classList.remove("on"), 6000);
-}
+/* v7.6: 地図の上に出していたニュースのコールアウト（#newscall）は廃止。通知は右下だけ（eventToasts） */
 /** タイトルの中の国名を、その場でリンクにする。文中に見つからない国だけは、末尾に添える */
 function inlineLinks(title, ids) {
   const states = ids.filter((i) => S.w.civ.states[i]).sort((x, y) => S.w.civ.states[y].name.length - S.w.civ.states[x].name.length);
@@ -476,17 +444,20 @@ const JOB_BUDGET_MS = 6, INPUT_QUIET_MS = 150;
 /** 入力があったら、進行中の月を最後まで終える（クリック処理が月の途中の世界を読まないため）。入力の直後は新しい再生を始めない */
 if (typeof document !== "undefined") for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) document.addEventListener(ev, () => { S.inputAt = performance.now(); const j = S.w?._job; if (j && !j.done) j.drain(); }, { capture: true, passive: true });
 /** 進行のあと: 履歴の外部保存を進め、12 か月ごとに診断のサンプルを残す */
-/** v7.5 A (E-5): 国家運営に直接関わらない出来事（使節の到着・日食・祭礼など。eventScope が ambient）を、右下の通知（最大 3 枚の枠）に出す。時間は止めない。担当国があればその国の出来事、創造主ならすべての国のうち最近のものを最大 2 件 */
-function ambientToasts() {
-  const c = S.w.civ, ev = c.events, me = c.wcde?.control?.stateId, seen = (S.ambSeen ??= new Set());
+/** v7.6: 右下の通知は、自国・同盟国・世界全体に大きく関わる出来事だけ。世界大戦や滅亡などは「世界」、担当国がなければ世界のことだけ。時間は止めない。1 回に最大 2 件 */
+function eventToasts() {
+  const c = S.w.civ, ev = c.events, seen = (S.ambSeen ??= new Set());
   if (!S.ambInit) { for (const e of ev) seen.add(e.eventId); S.ambInit = true; return; }
-  const fresh = []; for (let i = ev.length - 1, lim = Math.max(0, ev.length - 80); i >= lim; i--) { const e = ev[i]; if (seen.has(e.eventId)) break; seen.add(e.eventId); if (eventScope(e) === "ambient" && e.kind === "event_occurred" && (!me || (e.participants ?? []).some((p) => p.entityId === me))) fresh.push(e); }
-  for (const e of fresh.slice(0, 2)) toast({ sev: "n", head: "できごと", title: e.title.length > 60 ? e.title.slice(0, 60) + "…" : e.title, ms: 6000 });
+  const circle = circleOf(c, c.wcde?.control?.stateId ?? null), cx = newsContext(c), fresh = [];
+  for (let i = ev.length - 1, lim = Math.max(0, ev.length - 80); i >= lim; i--) { const e = ev[i]; if (seen.has(e.eventId)) break; seen.add(e.eventId); const sc = toastWorthy(c, e, circle, cx); if (sc) fresh.push({ e, sc }); }
+  fresh.sort((x, y) => ({ own: 0, ally: 1, world: 2 })[x.sc] - ({ own: 0, ally: 1, world: 2 })[y.sc]);
+  const HEAD = { own: "自国", ally: "同盟国", world: "世界" };
+  for (const { e, sc } of fresh.slice(0, 2)) toast({ sev: "n", head: HEAD[sc], title: e.title.length > 60 ? e.title.slice(0, 60) + "…" : e.title, ms: 6000 });
   if (seen.size > 5000) { S.ambSeen = new Set(ev.map((e) => e.eventId)); }
 }
 function afterRun() {
   const c = S.w.civ;
-  try { ambientToasts(); } catch { /* 通知は世界に関わらない */ }
+  try { eventToasts(); } catch { /* 通知は世界に関わらない */ }
   scheduleFlush();
   if (c.monthIndex - (S.perfAt ?? -1e9) >= 12) {
     S.perfAt = c.monthIndex;

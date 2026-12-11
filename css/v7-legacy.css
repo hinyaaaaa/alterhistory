@@ -47,7 +47,6 @@
 #callout button.b:hover { background: var(--br); color: var(--on-br); }
 #callout button.b.p { background: var(--br); color: var(--on-br); }
 #callout .sw { border-radius: 0; width: 10px; height: 10px; transform: rotate(45deg); }
-#newscall b { font: 700 13px var(--mi); display: block; }
 /* 決断の札 */
 #decmodal .modalbox, #newsmodal .modalbox { text-align: left; }
 .decopt { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 10px 14px; background: var(--fill); border: 1px solid var(--ln); color: var(--tx); font: inherit; cursor: pointer; }

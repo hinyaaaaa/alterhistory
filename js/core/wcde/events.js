@@ -15,7 +15,7 @@ import { igniteArc } from "./transition.js";
 import { registerDecision, raise, DECISION_HOOKS } from "./decisions.js";
 import { isLive, pendingOf } from "./decision-state.js";
 import { queueEvent } from "./succession.js";
-import { EVENTS, EVENT_BY_ID, ARCH, EVENT_SCOPE } from "./events-data.js";
+import { EVENTS, EVENTS_BY_ERA, EVENT_BY_ID, ARCH, EVENT_SCOPE } from "./events-data.js";
 import { varOf } from "./event-variety.js";
 import { castOf, decayScars, arcEligible, applyArcToken, regimeClass, isHereditary } from "./arcs.js";
 import { TRIGGERS } from "./arcs-data.js"; // v7.5.0: 因果の連鎖
@@ -200,7 +200,7 @@ export function stepEvents(ctx) {
     else { if ((hashSeed(st.id, "evo") % 12) !== mi % 12) continue; const pop = st.pop ?? 0; go = U(civ, st.id, mi, "roll") < clamp(0.04 + 0.16 * clamp(Math.log10(Math.max(1, pop / 2000)) / 2.5), 0.04, 0.2); }
     if (!go) continue; const cx = contextOf(ctx, st), seen = st.evSeen ?? {}, pool = [];
     if (st.player) go = U(civ, st.id, mi, "roll2") < annualRate(st, cx.era) / annualRate(st, 2); if (!go) continue;
-    for (const ev of EVENTS) if (eligible(ev, st, cx, false) && mi - (seen[ev.id] ?? -9999) > 240) pool.push(ev); if (!pool.length) continue;
+    for (const ev of EVENTS_BY_ERA[Math.max(0, Math.min(5, cx.era))]) if (eligible(ev, st, cx, false) && mi - (seen[ev.id] ?? -9999) > 240) pool.push(ev); if (!pool.length) continue;
     const wt = (e) => weightFor(e, cx.era) * fitWeight(e, st, cx), tot = pool.reduce((a, e) => a + wt(e), 0); let x = U(civ, st.id, mi, "pick") * tot, pick = pool[0]; for (const e of pool) { x -= wt(e); if (x <= 0) { pick = e; break; } }
     if (st.player && live && PRE_ARCH.has(pick.arch) && !st.evPre?.[pick.id]) { foreshadow(ctx, st, pick, cx); continue; } // v7.3.0: 重い出来事は、前触れのあとに起こる
     fire(ctx, st, pick, cx);

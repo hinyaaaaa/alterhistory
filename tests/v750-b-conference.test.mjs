@@ -25,7 +25,7 @@ await check("開戦から 14 か月は招集できない。戦況が拮抗して
 await check("優勢な側が招集すると、会議が開かれ（またはすぐ締結され）、会議名は「開催都市＋講和会議」。締結後も名前が残る", () => {
   const w = fresh(), { war, a, d } = mk(w, { score: 45 }); live(w); const r = convene(w.sim.ctx, war, a.id); assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.loserSide, "d");
   assert.ok(/講和会議/.test(r.name ?? ""), r.name); assert.ok(war.phase === "ended" ? /講和会議/.test(war.peace.conference) : war.conf.convened);
-  const ev = Object.values(w.civ.events ?? {}).find((e) => e.kind === "conference_opened"); assert.ok(!ev || /講和会議が開かれた/.test(ev.title));
+  const ev = Object.values(w.civ.events ?? {}).find((e) => e.kind === "conference_opened"); assert.ok(!ev || /講和会議(（\d+年）)?が開かれた/.test(ev.title));
 });
 await check("劣勢な側の招集は、AI の勝者が戦争支持の高いうちは応じない。長引けば応じる", () => {
   const w = fresh(), { war, a, d } = mk(w, { age: MIN_WAR_MONTHS + 1, score: -10 }); d.fatigue = 0; const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /応じない/.test(r.error), JSON.stringify(r));

@@ -159,8 +159,8 @@ export function dismissPost(ctx, st, { post }) {
   const { civ } = ctx, s = seatOf(civ, st, post); if (!s) return { ok: false, error: "その席はありません（元首は任命の対象外です）" };
   if (s.kind !== "office") { const r = s.kind === "chief" ? dismissChief(st, { service: s.service }) : s.kind === "deputy" ? corpsDismiss(st, { corpsId: s.cp.id, slot: s.slot }) : { ok: false, error: "指揮官は別の人物を任命してください" }; if (r?.ok === false) return { ok: false, error: r.error ?? r.reason }; stepMilitaryPosts(ctx, st); return { ok: true }; }
   const i = officeInfo(s.e.id), old = s.e.figureId ? civ.figures[s.e.figureId] : null, oldName = s.e.holder?.name; if (!s.e.holder) return { ok: false, error: "その席は空いています" };
-  if (old) { closePost(civ, old, "解任"); nudge(st, old.backer ?? BACKER_OF[i.dom], -0.03); st.talent = [...(st.talent ?? []), old.id]; }
-  const nf = fill(ctx, st, s.e, "解任のあとの補充"); postEvent(ctx, st, "post_changed", `${st.name}で、${officeJa(s.e.id)}の${oldName ?? "前任者"}が解任され、${s.e.holder?.name ?? "後任"}が就いた`, nf); return { ok: true };
+  if (old) { closePost(civ, old, "解任"); nudge(st, old.backer ?? BACKER_OF[i.dom], -0.03); }
+  const nf = fill(ctx, st, s.e, "解任のあとの補充"); if (old) st.talent = [...(st.talent ?? []), old.id]; // v7.6: 解任した本人を、すぐ後任に選び直さない（候補へ戻すのは補充のあと） postEvent(ctx, st, "post_changed", `${st.name}で、${officeJa(s.e.id)}の${oldName ?? "前任者"}が解任され、${s.e.holder?.name ?? "後任"}が就いた`, nf); return { ok: true };
 }
 export function registerPostCommands(defineCommand, A) {
   const run = (fn) => (w, c) => { const st = w.civ.states[c.stateId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!st.player) return { ok: false, error: "任命できるのは担当国だけです" }; const r = fn(w.sim.ctx, st, c); if (r?.ok === false) return { ok: false, error: r.error }; w.sim.ctx._byState = null; return { ok: true, result: r }; };

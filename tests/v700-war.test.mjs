@@ -18,8 +18,8 @@ const BASE = serializeWorld(w0), fresh = () => deserializeWorld(BASE);
 const live = (w) => { decisionsOf(w.civ).live = true; }; // 決断が出るのは、人間が時間を進めているとき（clock.run）だけ。テストでは live を立てる
 const alive = (w) => Object.values(w.civ.states).filter((s) => s.alive);
 /** 隣り合う（領土の多い）2 国を選ぶ */
-function pair(w) { const ctx = w.sim.ctx, L = alive(w).filter((s) => (byState(ctx).get(s.id) ?? []).length >= 4).sort((a, b) => b.pop - a.pop); for (const a of L) for (const b of L) if (a !== b && !atWarWith(w.civ, a, b)) return [a, b]; throw new Error("国の組がない"); }
-const mkWar = (w, goals = null, young = false) => { const [a, d] = pair(w); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); if (!young) war.startedAt -= MIN_WAR_MONTHS + 2; war.course.grit = 0; /* v7.5.0: 降伏は開戦から MIN_WAR_MONTHS（14 か月）以降。粘り（v7.5.1）は短期の戦争に固定して、降伏の仕組みだけを確かめる */ /* v7.1.0: 開戦から MIN_WAR_MONTHS（9 か月）は降伏しない。降伏を確かめるテストは、始まって 1 年の戦争で行う */ return { war, a, d }; };
+function pair(w, k = 0) { const ctx = w.sim.ctx, L = alive(w).filter((s) => (byState(ctx).get(s.id) ?? []).length >= 4).sort((a, b) => b.pop - a.pop); let n = 0; for (const a of L) for (const b of L) if (a !== b && !atWarWith(w.civ, a, b) && n++ >= k) return [a, b]; throw new Error("国の組がない"); } // v7.6: k 番目の組（大きい順の 2 国が隣り合うとは限らないため）
+const mkWar = (w, goals = null, young = false, k = 0) => { const [a, d] = pair(w, k); const war = declareWar(w.sim.ctx, a, d, { reason: "conquest", goals }); if (!young) war.startedAt -= MIN_WAR_MONTHS + 2; war.course.grit = 0; /* v7.5.0: 降伏は開戦から MIN_WAR_MONTHS（14 か月）以降。粘り（v7.5.1）は短期の戦争に固定して、降伏の仕組みだけを確かめる */ /* v7.1.0: 開戦から MIN_WAR_MONTHS（9 か月）は降伏しない。降伏を確かめるテストは、始まって 1 年の戦争で行う */ return { war, a, d }; };
 /** 占領を直接つくる（占領した陣営・占領した国を記録）。war.ops は declareWar が用意する */
 const occupy = (w, war, gids, side, byId) => { for (const gid of gids) { if (!war.occupied.includes(gid)) war.occupied.push(gid); war.ops.occ[gid] = side; (war.ops.occBy ??= {})[gid] = byId; } };
 
@@ -105,7 +105,9 @@ await check("併合: 国が消えて土地がすべて勝者のものになる�
 console.log("=== 指揮（戦域・戦線・矢印）===");
 await check("war.setPlan: 戦域ごとの方針・司令官・戦線・矢印を保存し、矢印の目標へ軍団に行軍の命令が出る。参戦していない国・方針の誤りは拒む", async () => {
   const { corpsOf } = await import("../js/core/wcde/corps.js");
-  const w = fresh(), ctx = w.sim.ctx, { war, a, d } = mkWar(w); assert.ok(dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: a.id }).ok); assert.ok(dispatch(w, { type: "corps.refresh", authority: A.PLAYER }).ok);
+  // 行軍できる目標のある組を探す（別の世界で試す）
+  let K = 0; for (; K < 10; K++) { const w1 = fresh(), c1 = w1.sim.ctx, m1 = mkWar(w1, null, false, K); dispatch(w1, { type: "control.take", authority: A.ADMIN, stateId: m1.a.id }); dispatch(w1, { type: "corps.refresh", authority: A.PLAYER }); const l1 = corpsOf(m1.a).filter((c) => c.service === "land"); if (!l1.length) continue; let ok = false; for (const g of byState(c1).get(m1.d.id) ?? []) { const r = dispatch(w1, { type: "war.setPlan", authority: A.PLAYER, warId: m1.war.id, theater: "main", armies: [l1[0].id], commander: l1[0].commanderId ?? null, plan: { stance: "offensive", line: [g.id], arrows: [{ from: l1[0].at, to: g.id, kind: "march" }] } }); if (r.ok && r.result.ordered > 0) { ok = true; break; } } if (ok) break; }
+  const w = fresh(), ctx = w.sim.ctx, { war, a, d } = mkWar(w, null, false, K); assert.ok(dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: a.id }).ok); assert.ok(dispatch(w, { type: "corps.refresh", authority: A.PLAYER }).ok);
   const land = corpsOf(a).filter((c) => c.service === "land"); assert.ok(land.length, "陸の軍団がある"); const cp = land[0];
   assert.ok(!dispatch(w, { type: "war.setPlan", authority: A.PLAYER, warId: war.id, theater: "main", armies: [cp.id], plan: { stance: "nope" } }).ok);
   let got = null; for (const g of byState(ctx).get(d.id) ?? []) { const r = dispatch(w, { type: "war.setPlan", authority: A.PLAYER, warId: war.id, theater: "main", armies: [cp.id], commander: cp.commanderId ?? null, plan: { stance: "offensive", line: [g.id], arrows: [{ from: cp.at, to: g.id, kind: "march" }] } }); assert.ok(r.ok, r.error); if (r.result.ordered > 0) { got = { g, r }; break; } }

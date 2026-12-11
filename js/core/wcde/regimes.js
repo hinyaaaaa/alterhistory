@@ -59,6 +59,17 @@ export function regimeGate(civ, group, id0, { crisis = false } = {}) {
   }
   void POLITY_CAP; return null;
 }
+/** v7.6: 建国する国の政体を、その時代・その土地で選べるもののうち、できる限り新しいものから選ぶ（首長制・部族から始まるのは、ほかに選べないときだけ）。
+ *  最も新しい段（tier）を 1 とし、1 段下は約 0.33、2 段下は約 0.11 の重み。稀少度（rarity）と、人口・領土の下限を掛ける。決定的（rng を渡す） */
+const TIER = Object.fromEntries(POLITY_LIST.map((r) => [r.id, r.tier])), RARE = Object.fromEntries(POLITY_LIST.map((r) => [r.id, r.rarity])), FAM = Object.fromEntries(POLITY_LIST.map((r) => [r.id, r.fam]));
+const NEED_POP = { kingdom: 2000, republic: 300, empire: 60000, theocracy: 0, chiefdom: 0, tribal: 0 };
+export function bestRegimeFor(civ, group, rng, { via = null, pop = 0, size = 1 } = {}) {
+  const ok = [];
+  for (const id of REGIME_IDS) { const r = REGIMES[id]; if (r.crisisOnly || regimeGate(civ, group, id)) continue; if (pop < (NEED_POP[r.core] ?? 0)) continue; if ((id === "bureaucratic_state" || id === "meritocratic_state") && size < 12) continue; if ((id === "corporate_state" || id === "plutocracy") && via !== "city_state" && size > 6) continue; if (id === "direct_democracy" && pop > 200000) continue; ok.push(id); }
+  if (!ok.length) return null; const top = Math.max(...ok.map((i) => TIER[i] ?? 0)), pick = [];
+  for (const id of ok) { const gap = top - (TIER[id] ?? 0); if (gap > 2) continue; let w = (RARE[id] ?? 1) * Math.exp(-1.1 * gap); if (FAM[id] === "the") w *= via === "religious_polity" ? 4 : 0.4; /* 神権制は、宗教共同体の国のほかは、一番新しい政体でも多すぎないようにする */ if (via === "nomad_confederation" && FAM[id] === "tri") w *= 2; pick.push([id, w]); }
+  let x = rng() * pick.reduce((a, [, w]) => a + w, 0); for (const [id, w] of pick) { x -= w; if (x <= 0) return id; } return pick[pick.length - 1][0];
+}
 /** 選べる政体の一覧（理由つき） */
 export const regimeChoices = (civ, group) => REGIME_IDS.map((id) => ({ id, ja: REGIMES[id].ja, blurb: REGIMES[id].blurb, ruler: officeJa(REGIMES[id].ruler), heredity: REGIMES[id].heredity, offices: REGIMES[id].offices, reason: regimeGate(civ, group, id) }));
 

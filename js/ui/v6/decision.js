@@ -30,6 +30,9 @@ function resolve(d, option) {
   if (!r.ok) return;
   const res = r.result ?? {};
   S.decFocus = null;
+  // v7.6: 講和会議の「要求を自分で選ぶ」は、決断を残したまま会議の机を開く（以前は何も起きなかった）。机を閉じれば、決断の窓が戻る
+  if (res.step === "manual" && d.kind === "conference") { import("../v7/war-screens.js").then((m) => { m.openPeace(d.payload.warId); S.hooks.render?.(); }); return; }
+  S.hooks.render?.();
 }
 const optBtn = (d, o, extra = "") =>
   h(
@@ -133,6 +136,7 @@ export function renderDecision() {
   }
   const d = q[0],
     battle = d.kind === "battle";
+  if (d.kind === "conference" && S.screen?.key === "peace" && S.screen.warId === d.payload?.warId) { m.hidden = true; m.replaceChildren(); return; } // v7.6: 会議の机を開いている間は、決断の窓を隠す
   m.hidden = false;
   m.classList.toggle("battle", battle);
   if (!battle) stopBattle();

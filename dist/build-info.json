@@ -1,10 +1,10 @@
 {
-  "version": "7.5.1",
-  "buildId": "3a1e6765aace",
-  "sourceSha256": "3a1e6765aacef036368b21934b181d2bd4343cd7085c3b22a77d714ec7641b5c",
+  "version": "7.6.0",
+  "buildId": "6346ed15c662",
+  "sourceSha256": "6346ed15c6629aa27e769b51ef924f7aaf928f08e2f6ffdd134cf6fedbdbd01c",
   "files": {
     "worldgen-preview.js": "7bbd20b95c4a6e3ca5d0d6c57018c12402936517facc2d9d50d92648dda73344",
-    "v6.js": "00d422ba9c44525cd7675873064d42f478e81b701d4cd6fe7a133493bbc53ae9",
+    "v6.js": "09feac7ef24756310fdd9409daef6f6e2dbefb0adfdcf8cbc095cf93cb23f451",
     "history-worker.js": "9676c1c51e615acd68503c63ce1007602095d8f27b9314601b2f0b95268662fa"
   }
 }

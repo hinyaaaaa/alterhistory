@@ -111,9 +111,9 @@ export function endWar(ctx, w, outcome, terms = null) {
   { // v7.5.0: 史実のような戦争名。長く続いた戦争は「七年戦争」「三十年戦争」、同じ国どうしの再戦は「第二次〇〇戦争」と、終わってから呼び直される
     const KJ = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"], kanji = (n) => (n >= 100 ? "百" + (n > 100 ? kanji(n - 100) : "") : n >= 20 ? KJ[Math.floor(n / 10)] + "十" + KJ[n % 10] : n >= 10 ? "十" + KJ[n % 10] : KJ[n]);
     const dur = Math.round((civ.monthIndex - (w.startedAt ?? civ.monthIndex)) / 12), key = (x) => [...x.sides.a].sort().join(",") + "|" + [...x.sides.d].sort().join(","), same = (x) => x !== w && x.status !== "active" && (key(x) === key(w) || (x.sides.a.some((i) => w.sides.d.includes(i)) && x.sides.d.some((i) => w.sides.a.includes(i))));
-    const prev = Object.values(civ.wars).filter(same).length, base = String(w.name ?? "").replace(/^第.次/, "").replace(/(の役|の戦い|の乱|の変|遠征|戦争)$/, ""); let nm = w.name;
+    const prev = Object.values(civ.wars).filter(same).length, SUF = /(の役|の戦い|の乱|の変|遠征|戦争|征伐|攻め|平定|の争い|の反乱)$/, base = String(w.name ?? "").replace(/^第.次/, "").replace(SUF, ""), suf = SUF.exec(String(w.name ?? ""))?.[1] ?? "戦争"; let nm = w.name; // v7.6: 「第二次〇〇征伐戦争」のように語尾が重ならないよう、元の語尾を保つ
     if (dur >= 7 && !/年戦争$/.test(nm ?? "") && !Object.values(civ.wars).some((x) => x !== w && x.name === `${kanji(dur)}年戦争`)) nm = `${kanji(dur)}年戦争`;
-    else if (prev >= 1 && base && !/^第.次/.test(nm ?? "")) nm = `第${KJ[Math.min(9, prev + 1)]}次${base}戦争`;
+    else if (prev >= 1 && base && !/^第.次/.test(nm ?? "")) nm = `第${KJ[Math.min(9, prev + 1)]}次${base}${suf}`;
     if (nm && nm !== w.name && !Object.values(civ.wars).some((x) => x !== w && x.name === nm)) { (w.formerNames ??= []).push(w.name); w.name = nm; }
   }
   { // v7.5.0: 負けた側に「痕跡」（敗戦・屈辱・賠償）が残る。のちの出来事の連鎖（賠償の重荷→不満→過激な政党…）の原因になる（wcde/arcs.js）

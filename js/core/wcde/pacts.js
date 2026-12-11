@@ -5,6 +5,7 @@
 //     military 軍事同盟（v7.5.0。旧: 宗教連盟）: 盟主の戦争に、攻守を問わず加盟国が呼ばれる（利点: 戦争で必ず助け合う／欠点: 盟主の戦争に巻き込まれる）。
 //     counter 対抗連合: 特定の国に対して、加盟国が共同で当たる（利点）。対象との関係が悪化し、戦時体制で安定度が少し下がる（欠点）。
 //   ・長く続き、文化や宗教が近く、共通の敵や目的があれば、一つの国にまとまる提案が出る（盟主・国名・首都は盟約の側が決める）。担当国は断れる。
+import { unionName } from "./domains/language.js";
 import { adjustRel, atWarWith, neighborStates, strength } from "../civ/diplomacy.js";
 import { makeEvent } from "../civ/events.js";
 import { dominant } from "../civ/cohorts.js";
@@ -69,6 +70,8 @@ export function mergePact(ctx, pact) {
   const { civ, ids } = ctx, L = civ.states[pact.leaderId]; if (!L?.alive) return false; const absorbed = [];
   for (const m of pact.members) { if (m === L.id) continue; const A = civ.states[m]; if (!A?.alive || A.warIds.length) continue; for (const gid in civ.groups) if (civ.groups[gid].stateId === A.id) civ.groups[gid].stateId = L.id; A.alive = false; A.corps = null; A.dissolvedAt = civ.monthIndex; A.mergedInto = L.id; absorbed.push(A); }
   if (!absorbed.length) return false; L.interpDirty = true; L.stability = clamp(L.stability - 0.03); pact.active = false; pact.endedAt = civ.monthIndex; pact.mergedInto = L.id;
+  // v7.6: 二国が対等に一つになったときだけ、国名を「甲＝乙」の合一の名にする（君合・連邦の史実の型。三国以上や盟主が主導した統合は盟主の名のまま）
+  if (absorbed.length === 1 && L.nameBase && absorbed[0].nameBase && L.name.includes(L.nameBase) && !/[＝]/.test(L.name)) { const nb = unionName(L.nameBase, absorbed[0].nameBase); L.name = L.name.replace(L.nameBase, nb); L.nameBase = nb; }
   makeEvent(civ, ids, { kind: "state_merged", title: `${pact.name}の加盟国が一つにまとまり、${L.name}となった（${absorbed.map((a) => a.name).join("・")}）`, participants: [{ entityId: L.id, role: "state" }, ...absorbed.map((a) => ({ entityId: a.id, role: "absorbed" }))], location: civ.groups[L.capitalGroupId] ? { cell: civ.groups[L.capitalGroupId].cell } : null, facts: { stateId: L.id, pactId: pact.id, absorbed: absorbed.map((a) => a.id) }, provenance: "simulation" }); return true;
 }
 /** 年 1 回（10 月）: 整理・規律・配当・AI の結成と加入・統合の提案 */

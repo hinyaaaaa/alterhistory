@@ -79,6 +79,7 @@ registerDecision("treaty_offer", (ctx, d, opt) => {
   signTreaty(ctx, type, from, to, { provenance: "player" }); recordProposal(ctx, { kind: "treaty", type, from: p.from, to: p.to, status: "accepted", counter: null }); return { ok: true, note: `${TREATY[type].ja}を結んだ` };
 });
 
+const REFUSE_COOL = 60; // v7.6: 講和・降伏の打診を拒まれたあとの、再提出までの月数（5 年）
 // ---- 講和の申し出（アルゴリズム国家 → 担当国）
 function offerPeace(ctx, proposer, war, other, terms) {
   const { civ } = ctx; if (!isLive(civ) || !other.player || proposer.player) return null; const key = `p|${war.id}|${proposer.id}`, pend = { ok: true, effects: [], silent: true, targetId: war.id, pending: true };
@@ -89,7 +90,7 @@ function offerPeace(ctx, proposer, war, other, terms) {
 }
 registerDecision("peace_offer", (ctx, d, opt) => {
   const { civ } = ctx, p = d.payload, war = civ.wars[p.warId], from = civ.states[p.from]; if (!war || war.status !== "active" || !from?.alive) return { ok: true, note: "戦争はすでに終わっていた" };
-  if (opt === "reject") { recordProposal(ctx, { kind: "peace", warId: war.id, from: p.from, to: p.to, terms: p.terms, separate: false, status: "rejected" }); return { ok: true, note: "講和を拒んだ" }; }
+  if (opt === "reject") { recordProposal(ctx, { kind: "peace", warId: war.id, from: p.from, to: p.to, terms: p.terms, separate: false, status: "rejected" }); setCool(civ, `p|${war.id}|${p.from}`, civ.monthIndex + REFUSE_COOL); return { ok: true, note: "講和を拒んだ（この相手からの申し入れは、5 年ほど来ない）" }; } // v7.6: 一度拒んだ講和は、5 年ほど再び出さない
   const r = negotiatePeace(ctx, from, war, { terms: p.terms, withId: p.to, forceAccept: true }); return r.ok ? { ok: true, note: "講和した" } : { ok: true, note: r.error ?? "講和は成立しなかった" };
 });
 

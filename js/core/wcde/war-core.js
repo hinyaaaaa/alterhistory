@@ -149,7 +149,7 @@ function askOrCapitulate(ctx, w, st, rec, collapse) {
   const { civ } = ctx, mi = civ.monthIndex;
   if (st.player && ctx.decisions?.raise) {
     if (rec.pending) { const open = (civ.wcde?.decisions?.queue ?? []).some((d) => d.id === rec.pending); if (open) return false; rec.pending = null; }
-    if ((rec.askedAt ?? -99) + 3 > mi) return false; // 抗戦の直後は、3 か月は降伏を迫られない
+    if ((rec.holdUntil ?? -99) > mi) return false; // v7.6: 一度断った降伏の打診は、5 年（60 か月）は再び出さない
     const foes = w.sides[otherSide(sideOf(w, st.id))].map((i) => civ.states[i]?.name).filter(Boolean).slice(0, 3).join("・");
     const d = ctx.decisions.raise(ctx, { kind: "surrender_call", key: `sc|${w.id}|${st.id}`, stateId: st.id, title: `${st.name}に降伏の打診が来ている`, body: `${foes}との戦争。占領された勝利点は ${rec.vpPct}%（限度 ${rec.limit}%、戦争支持 ${rec.support}）。${rec.capLost ? "首都が陥落している。" : ""}${collapse ? "民意が尽き、国内が持たない。" : ""}`, options: [{ id: "accept", ja: "降伏を受け入れる", hint: "講和会議が開かれ、勝者が要求を出す" }, { id: "resist", ja: "抗戦する", hint: "戦いを続ける。民意と兵力が毎月削られ、さらに追い込まれる" }, { id: "counter", ja: "逆提案（白紙講和）を申し入れる", hint: "相手が受ければ戦争は終わる。拒まれれば降伏か抗戦" }], payload: { warId: w.id, state: st.id } });
     if (d) { rec.pending = d.id; rec.askedAt = mi; return false; }

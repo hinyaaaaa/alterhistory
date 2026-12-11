@@ -64,7 +64,7 @@ export function retitle(st, polity, year = null) {
 //   王朝が替わったとき、世数を数え直すか続けるかも文化で決まる。
 const REGNAL = new Set(["chiefdom", "kingdom", "empire", "theocracy"]);
 const stripOrd = (n) => String(n).replace(/[0-9０-９]+世$/, "");
-export const baseOfLeader = (n) => stripOrd(n).replace(/[・　].+$/, "").split(" ").pop(); // v7.3.0: 君主の呼び名は、名字を除いた名前（「ノテイ ガガトナ」→「ガガトナ」→「ガガトナ2世」）
+export const baseOfLeader = (n) => { const t = stripOrd(n).split("　")[0]; return t.includes("・") ? t.split("・")[0].split(" ").pop() : t.split(" ").pop(); }; // v7.6: 「名・姓」型（名が先頭）と「姓 名」型（名が最後）の両方。「名＝名」は 1 つの名として扱う // v7.3.0: 君主の呼び名は、名字を除いた名前（「ノテイ ガガトナ」→「ガガトナ」→「ガガトナ2世」）
 export const regnalTypeOf = (st) => { const k = hashSeed(String(st.nameLang ?? st.id), "regnal") % 100; return k < 55 ? "own" : k < 82 ? "throne" : "titled"; };
 export const restartsOnDynasty = (st) => hashSeed(String(st.nameLang ?? st.id), "dynrestart") % 100 < 35;
 /** 君主の名乗り。fresh は本名。gen は新しい名を作る関数（即位名・通称の素材。無ければ本名から）。返り値: { name（呼び名）, birth（本名）, type } */
@@ -167,7 +167,7 @@ const WAR_KIND = Object.freeze({ conquest: "conquest", subjugation: "conquest", 
 const WAR_TPL = {
   conquest: { ja: [["{p}の役", 1], ["{d}征伐", 1], ["{d}攻め", 2], ["{ad}戦争", 3]], zh: [["{p}之戦", 1], ["{d}之戦", 1], ["伐{d}之役", 1], ["{ad}之戦", 2]], eu: [["{ad}戦争", 1], ["{d}戦争", 1], ["{p}戦争", 2], ["{d}征服", 1]], steppe: [["{d}遠征", 0], ["{p}遠征", 0], ["{d}への侵攻", 1]] },
   raid: { ja: [["{p}の乱取り", 0], ["{p}の役", 1]], zh: [["{p}之役", 0], ["{p}之戦", 1]], eu: [["{d}遠征", 0], ["{p}遠征", 0], ["{p}の略奪", 0]], steppe: [["{d}遠征", 0], ["{p}への襲撃", 0]] },
-  succession: { ja: [["{d}家督の乱", 1], ["{d}の乱", 1], ["{p}の乱", 1]], zh: [["{d}之乱", 1], ["{d}立嗣之争", 1]], eu: [["{d}継承戦争", 1], ["{d}王位継承戦争", 1]], steppe: [["{d}継承の争い", 0], ["{d}継承戦争", 1]] },
+  succession: { ja: [["{d}家督の乱", 1], ["{d}の乱", 1], ["{p}の乱", 1]], zh: [["{d}之乱", 1], ["{d}継承の争い", 1]], eu: [["{d}継承戦争", 1], ["{d}王位継承戦争", 1]], steppe: [["{d}継承の争い", 0], ["{d}継承戦争", 1]] },
   rebel: { ja: [["{p}の乱", 0], ["{d}の乱", 0], ["{p}の変", 1]], zh: [["{p}之乱", 0], ["{d}之乱", 0]], eu: [["{p}の反乱", 0], ["{d}の反乱", 0], ["{d}内戦", 2]], steppe: [["{p}の反乱", 0], ["{d}の反乱", 0]] },
   independence: { ja: [["{a}独立の役", 1], ["{p}の乱", 1]], zh: [["{a}自立之戦", 1], ["{p}之乱", 1]], eu: [["{a}独立戦争", 1], ["{p}独立戦争", 2]], steppe: [["{a}独立の戦い", 0]] },
   religion: { ja: [["{p}の法難", 2], ["{d}宗乱", 2], ["{p}の役", 1]], zh: [["{p}之乱", 1], ["{d}之戦", 1]], eu: [["{d}宗教戦争", 2], ["{p}宗教戦争", 2], ["{ad}宗教戦争", 2]], steppe: [["{d}聖戦", 1], ["{p}の聖戦", 1]] },
@@ -182,12 +182,13 @@ const ORD = (n) => `第${kanjiNum(n)}次`;
  *  戻り値は文字列（戦争ごとに決定的）。placeOf は主戦場・係争地の名を返す関数（無ければ null）。era は検査用（国の技術から決まる時代を上書きする） */
 export function warNameFor(ctx, w, placeOf, { era: eraOverride = null } = {}) {
   const { civ } = ctx, A = civ.states[w.aggressor], D = civ.states[w.defender]; if (!A || !D) return null;
-  const a = shortNameOf(A), d = shortNameOf(D), r = rngOf(hashSeed(civ.historySeed, "warname", w.id)), p = placeOf?.() ?? null;
+  const plain = (x) => x.replace(/^灰の/, "").replace(/の灯$/, "").replace(/避難市$/, ""), a = plain(shortNameOf(A)), d = plain(shortNameOf(D)), r = rngOf(hashSeed(civ.historySeed, "warname", w.id)), p = placeOf?.() ?? null;
   const kind = WAR_KIND[w.reason] ?? "general", era = eraOverride ?? Math.max(eraOfState(A), eraOfState(D)), style = cultureStyleOf(civ, w.civil || kind === "rebel" ? D : r() < 0.7 ? A : D);
   const table = (WAR_TPL[kind] ?? WAR_TPL.general)[style] ?? WAR_TPL.general.eu;
   let pool = table.filter(([t, min]) => era >= min && (p || !t.includes("{p}"))); if (!pool.length) pool = (WAR_TPL.general[style] ?? WAR_TPL.general.eu).filter(([t]) => p || !t.includes("{p}")); if (!pool.length) pool = [["{ad}戦争", 0]];
   let base = pool[Math.floor(r() * pool.length)][0].replaceAll("{ad}", joinNames(a, d)).replaceAll("{a}", a).replaceAll("{d}", d).replaceAll("{p}", p ?? d);
-  if (!HAN.test(a + d + (p ?? ""))) base = base.replace(/^伐(.+)之役$/, "$1征伐").replace(/^復(.+)之戦$/, "$1奪還の戦い").replace(/之戦$/, "の戦い").replace(/之役$/, "の役").replace(/之乱$/, "の乱").replace(/之争$/, "の争い").replace(/之/g, "の"); // 仮名・ローマ字の名前には「之」でなく「の」（漢字の名前のときだけ中国語圏の型）
+  // v7.6: 「〜之戦」「〜之役」は使わない（日本語では「長平の戦い」）。「〜之乱」だけは、漢字の名前の国どうしの型として残す（安史之乱・七国之乱）。仮名・ローマ字の名前には「之」を使わない
+  base = base.replace(/^伐(.+)之役$/, "$1征伐").replace(/^復(.+)之戦$/, "$1奪還の戦い").replace(/(.+)自立之戦$/, "$1独立戦争").replace(/(.+)一統之戦$/, "$1統一戦争").replace(/(.+)平定之戦$/, "$1平定").replace(/之戦$/, "の戦い").replace(/之役$/, "の役").replace(/之争$/, "の争い"); if (!HAN.test(a + d + (p ?? ""))) base = base.replace(/之乱$/, "の乱").replace(/之/g, "の");
   if (era <= 1) base = base.replace(/戦争$/, "の戦い"); // 部族・古代は「戦争」と言わない
   const others = Object.values(civ.wars).filter((x) => x.id !== w.id && x.name);
   const n = others.filter((x) => x.startedAt >= w.startedAt - 1200 && ((x.aggressor === w.aggressor && x.defender === w.defender) || (x.aggressor === w.defender && x.defender === w.aggressor))).length;

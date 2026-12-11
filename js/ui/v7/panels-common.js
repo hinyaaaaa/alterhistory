@@ -2,7 +2,10 @@
 import { h } from "../v6/common.js";
 import { S, controlled } from "../v6/store.js";
 import { TREATY, atWarWith } from "../../core/civ/diplomacy.js";
-import { classifyEvent, newsContext } from "../../core/wcde/clock.js";
+import { newsContext } from "../../core/wcde/clock.js";
+import { iterRecords } from "../../core/civ/archive.js";
+import { eventScope } from "../../core/wcde/events.js";
+import { circleOf, scopeFor, chronCat, CHRON_KINDS } from "../../core/wcde/relevance.js";
 
 /** 旧画面の部品を載せる。先頭の英字見出し（.code）と h2 は v7 の見出しに置き換えるので外す */
 export function legacy(el) {
@@ -39,22 +42,18 @@ export const REL_NAME = { a: "同盟", f: "友好", n: "不可侵", h: "敵対",
 export const REL_COL = { a: "#b8a06a", f: "#7fc29a", n: "#8a9ca5", h: "#e0806f", v: "#c49ad6", "-": "#556" };
 export const REL_TAG = { a: "v-t-a", f: "v-t-f", n: "v-t-n", h: "v-t-h", v: "v-t-v" };
 
-/** 年表の分類: 世界・内政・外交・軍事 */
-const CAT_RE = [
-  ["m", /war|battle|siege|conquest|invasion|mobil|army|corps|nuclear|raid|uprising|rebel|civil|surrender|annex/],
-  ["d", /treaty|alliance|diplom|peace|vassal|sanction|embargo|marriage|envoy|pact|ally/],
-  ["i", /state_action|policy|regime|office|succession|leader|ruler|reform|tax|tech|law|edict|heir|regency|constitution/],
-];
-export const CAT = { w: ["世界", "#9db4c0"], i: ["内政", "#7cc4e8"], d: ["外交", "#7fc29a"], m: ["軍事", "#e0806f"] };
-export const catOf = (kind) => (CAT_RE.find(([, re]) => re.test(kind)) ?? ["w"])[0];
-export function chronicle(limit, { cats, major = true } = {}) {
-  const c = civ(), cx = newsContext(c), out = [];
-  for (let i = c.events.length - 1; i >= 0 && out.length < limit; i--) {
-    const ev = c.events[i], cl = classifyEvent(c, ev, cx), cat = catOf(ev.kind);
-    if (major && cl.level === "normal") continue;
-    if (cats && !cats[cat]) continue;
-    out.push({ ev, cat, level: cl.level });
+/** v7.6: 年表。政体の変化・戦争・外交・国の興亡・内政・世界の出来事を、自国／同盟国／世界の範囲で絞って出す。細かい記録（都市の成長など）は出さない */
+export { CHRON_CATS as CAT } from "../../core/wcde/relevance.js";
+export const catOf = (ev) => chronCat(ev) ?? "w";
+export function chronicle(limit, { cats, scopes, years = 250, all = false } = {}) {
+  const c = civ(), meId = controlled(), circle = circleOf(c, meId), cx = newsContext(c), t1 = c.monthIndex, t0 = Math.max(0, t1 - years * 12), rows = [];
+  for (const ev of iterRecords(c, { from: t0, to: t1, kinds: CHRON_KINDS })) {
+    const cat = chronCat(ev, eventScope); if (!cat || (cats && !cats[cat])) continue;
+    let sc = null; try { sc = scopeFor(c, ev, circle, cx); } catch { sc = null; }
+    if (!sc) { if (!all) continue; sc = "other"; }
+    if (sc !== "other" && scopes && !scopes[sc]) continue;
+    rows.push({ ev, cat, scope: sc });
   }
-  return out;
+  return rows.slice(-limit).reverse();
 }
 export { h };

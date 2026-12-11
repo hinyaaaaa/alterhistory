@@ -614,19 +614,6 @@ svg#map {
   color: var(--dim);
   z-index: 3;
 }
-#newscall {
-  position: absolute;
-  display: none;
-  max-width: 250px;
-  background: var(--bg2);
-  border: 1px solid var(--yellow);
-  padding: 6px 10px;
-  font-size: 14px;
-  z-index: 5;
-}
-#newscall.on {
-  display: block;
-}
 #hint {
   position: absolute;
   left: 10px;
