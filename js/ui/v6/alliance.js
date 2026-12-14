@@ -200,7 +200,7 @@ function drawBloc(civ, bloc, L, onPick) {
         sv(
           "text",
           { x: p.x + 21, y: p.y + PH / 2 + 4.2, "font-size": 12, fill: "#d9d6cc" },
-          lead ? sv("tspan", { fill: "#d8b45a" }, "★ ") : null,
+          lead ? sv("tspan", { fill: "#d8b45a" }, "盟主 ") : null,
           s.name,
         ),
       ),
@@ -223,7 +223,7 @@ export function allianceDiagram(civ, onPick) {
     h(
       "p",
       { class: "n" },
-      `同盟でつながった国を 1 つの陣営（圏）としてまとめています。陣営 ${blocs.length} つ・加盟 ${members} か国${clashes ? `・陣営どうしの対立 ${clashes} 組` : ""}。上の段ほど盟主（★）に近く、青い線が同盟、赤い破線の札は交戦中の国です。`,
+      `同盟でつながった国を 1 つの陣営（圏）としてまとめています。陣営 ${blocs.length} つ・加盟 ${members} か国${clashes ? `・陣営どうしの対立 ${clashes} 組` : ""}。上の段ほど盟主に近く、青い線が同盟、赤い破線の札は交戦中の国です。`,
     ),
   );
   for (const bloc of blocs.slice(0, MAX_BLOCS)) {

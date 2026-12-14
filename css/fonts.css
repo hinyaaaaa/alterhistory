@@ -1,0 +1,10 @@
+/* v7.9: 書体の同梱（SIL Open Font License 1.1）。オフライン（file://）でも同じ見た目になる。出典: @fontsource。ライセンスは assets/fonts/LICENSES.md */
+@font-face { font-family: 'Zen Old Mincho'; font-style: normal; font-weight: 400; font-display: swap; src: url(../assets/fonts/zen-old-mincho-japanese-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Zen Old Mincho'; font-style: normal; font-weight: 500; font-display: swap; src: url(../assets/fonts/zen-old-mincho-japanese-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Zen Old Mincho'; font-style: normal; font-weight: 700; font-display: swap; src: url(../assets/fonts/zen-old-mincho-japanese-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Zen Kaku Gothic New'; font-style: normal; font-weight: 400; font-display: swap; src: url(../assets/fonts/zen-kaku-gothic-new-japanese-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Zen Kaku Gothic New'; font-style: normal; font-weight: 500; font-display: swap; src: url(../assets/fonts/zen-kaku-gothic-new-japanese-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Zen Kaku Gothic New'; font-style: normal; font-weight: 700; font-display: swap; src: url(../assets/fonts/zen-kaku-gothic-new-japanese-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 400; font-display: swap; src: url(../assets/fonts/barlow-condensed-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url(../assets/fonts/barlow-condensed-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url(../assets/fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }

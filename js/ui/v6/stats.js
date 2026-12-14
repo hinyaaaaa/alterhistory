@@ -28,15 +28,12 @@ export function pStats() {
     }
   const totPop = A.reduce((a, s) => a + s.pop, 0),
     totArmy = A.reduce((a, s) => a + s.army, 0),
-    wars = c.activeWarIds.length;
+    wars = c.activeWarIds.length; void wars; void totPop;
   const head = h(
     "div",
     { class: "kpis" },
     ...[
-      ["pop", "世界の人口（国家）", n0(totPop)],
-      ["flag", "存続する国家", n0(A.length)],
-      ["sword", "世界の兵力", n0(totArmy)],
-      ["globe", "進行中の戦争", n0(wars)],
+      ["sword", "世界の兵力", n0(totArmy)], // v7.9: 人口・国数・戦争数は上部バーと重複していたので外した
     ].map(([ic, l, v]) => h("div", { class: "kpi" }, icon(ic, 18), h("small", {}, l), h("b", {}, v))),
   );
   const sItems = (f) =>
@@ -53,7 +50,6 @@ export function pStats() {
   return h(
     "div",
     { class: "stats" },
-    h("div", { class: "code" }, "STATISTICS"),
     h("h2", {}, "統計"),
     h("small", { class: "n" }, formatWorldDate(S.w)),
     head,

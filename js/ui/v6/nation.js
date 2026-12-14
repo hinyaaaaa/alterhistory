@@ -9,8 +9,6 @@ import { S, run, act, creator, aliveStates, controlled } from "./store.js";
 import { flag, icon, metric, ring, stackbar } from "./visual.js";
 import { flagEl } from "./flagview.js";
 import { confirmWar } from "./warconfirm.js";
-import { officesBox } from "./views-a.js";
-import { policyBox } from "./policy.js";
 import { dieBtn } from "./wizard.js";
 import { REGIMES, regimeJa, regimeOf } from "../../core/wcde/regimes.js";
 import { effective } from "../../core/wcde/domains/effective.js";
@@ -142,7 +140,7 @@ const edBtn = (st, kind, can, label) =>
             S.hooks.panel();
           },
         },
-        "✎",
+        "変更",
       )
     : null;
 function compOf(st) {
@@ -258,7 +256,7 @@ function factionsView(st) {
       ),
     ),
   );
-  const wrap = h("div", { class: "facview", id: "factions" }, lb("支持勢力", "FACTIONS"));
+  const wrap = h("div", { class: "facview", id: "factions" }, lb("支持勢力"));
   void roundtable; void hemi; void her; // v7.3.0: 円卓の図と棒の二重表示をやめ、勢力ごとの棒 1 本にした
   wrap.append(legend);
   return wrap;
@@ -745,36 +743,7 @@ function financeRow(st, mine, key, ic) {
     rng,
   );
 }
-export function tDomesticV(st, mine) {
-  const c = civ(),
-    out = h("div", { class: "domestic" }),
-    tax = st.pop * st.policy.tax * 0.0012 * taxMult(st),
-    trade = effective(c, st, "tradeIncome"),
-    tot = Math.max(1e-9, tax + trade);
-  out.append(
-    lb("財政", "FINANCE"),
-    h(
-      "div",
-      { class: "revbar", title: `税収 ${n0(tax)}・交易 ${n0(trade)}` },
-      h("i", { style: `width:${(tax / tot) * 100}%;background:#d8b45a` }),
-      h("i", { style: `width:${(trade / tot) * 100}%;background:#6fa8c9` }),
-    ),
-    h(
-      "div",
-      { class: "fin" },
-      financeRow(st, mine, "tax", "coin"),
-      financeRow(st, mine, "mobilization", "sword"),
-      financeRow(st, mine, "tolerance", "handshake"),
-      financeRow(st, mine, "assimilation", "pop"),
-      financeRow(st, mine, "autonomy", "flag"),
-    ),
-  );
-  void FINANCE_COOLDOWN;
-  out.append(officesBox(st, mine));
-  if (st.alive && (mine || st.focus)) out.append(policyBox(st, mine));
-  return out;
-}
-export const tPoliticsV = tDomesticV;
+/* v7.7.1: 旧「内政」の面（tDomesticV）は、内政のハブ（panels-p.js）と重複していたので捨てた */
 
 /** 軍事: 兵力・能力のリング、編成の帯と部隊カード、編成の編集（配分のスライダー）、宣戦 */
 export function tMilitaryV(st, mine) {
@@ -802,7 +771,7 @@ export function tMilitaryV(st, mine) {
   const sch = M.school ?? {},
     schName = (s) => SCHOOL_BY_ID[sch[s]]?.ja ?? "未選択";
   out.append(
-    lb("編成", "ORGANIZATION"),
+    lb("編成"),
     stackbar(
       units.map((u) => ({ label: u.name, value: u.size, color: colOf(u.kind) })),
       { height: 16 },
@@ -992,7 +961,7 @@ export function tMilitaryV(st, mine) {
   );
   find.addEventListener("input", fill);
   fill();
-  out.append(lb("宣戦", "WAR"), h("div", { class: "wlbox" }, find, sel, cnt, h("div", { class: "rowb" }, goBtn)));
+  out.append(lb("宣戦"), h("div", { class: "wlbox" }, find, sel, cnt, h("div", { class: "rowb" }, goBtn)));
   void r2;
   void colorOf;
   return out;

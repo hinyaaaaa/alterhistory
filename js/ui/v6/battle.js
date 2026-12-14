@@ -5,7 +5,7 @@ import { S, act } from "./store.js";
 import { dispatch, AUTHORITY as A } from "../../core/wcde/contract.js";
 import { fieldStats, ORDERS, DOMAINS } from "../../core/wcde/battlefield.js";
 
-const GLYPH = { land: "⚔", sea: "⚓", air: "✈", space: "✦" },
+const GLYPH = { land: "陸", sea: "海", air: "空", space: "宇" },
   OG = { advance: "▶", hold: "■", flank: "⤴", retreat: "◀" },
   OCOL = { advance: "#d8b45a", hold: "#8fb3b0", flank: "#a58bd0", retreat: "#d0605a" };
 const SPEED = [900, 450, 200];

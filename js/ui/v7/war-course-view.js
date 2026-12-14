@@ -13,7 +13,7 @@ export function courseSection(w) {
   const v = courseView(S.w.sim.ctx, w), root = h("div", { class: "v-course" });
   root.append(h("div", { class: "lb" }, "経過", h("small", {}, `${v.gritJa}・${v.years} 年${w.status === "active" ? `・いまは${v.season}` : ""}`)));
   if (v.theaters.length) root.append(H3("方面ごとの戦況"), ...v.theaters.map((t) => Row({ title: t.name, sub: `${t.a} 対 ${t.d}`, small: t.control > 0.15 ? `${t.a}が優勢` : t.control < -0.15 ? `${t.d}が優勢` : "拮抗", lead: Gauge(Math.abs(t.control), t.control >= 0 ? "#9db4c0" : "#d0605a", 6) })));
-  if (v.famous.length) root.append(H3("名高い戦い"), ...v.famous.map((b) => Row({ title: b.name, sub: `${when(b.at)}・${b.winner}の勝利`, small: b.dead ? `死者 約${b.dead}` : "" })));
+  // v7.9: 「名高い戦い」は、下の「戦役の経過」と同じ戦いの二重表示だったので外した
   root.append(H3("戦役の経過", "古いものから"));
   if (!v.timeline.length) root.append(Mut("まだ記録がありません。"));
   else root.append(h("div", { class: "v-tl v-scroll", style: "max-height:320px;overflow:auto" }, ...v.timeline.map((e) => Row({ color: KIND_COL[e.kind] ?? null, title: e.text, sub: when(e.at), tag: { t: KIND_JA[e.kind] ?? "" } }))));

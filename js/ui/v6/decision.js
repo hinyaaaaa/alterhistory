@@ -34,19 +34,33 @@ function resolve(d, option) {
   if (res.step === "manual" && d.kind === "conference") { import("../v7/war-screens.js").then((m) => { m.openPeace(d.payload.warId); S.hooks.render?.(); }); return; }
   S.hooks.render?.();
 }
+/** 選択肢の説明を、増えるもの・減るもの・見込みに分けて読みやすくする（元の文は title に残す）。「＋A・B　−C　成否に幅あり」の形でないものは、そのまま出す */
+function hintView(hint) {
+  const parts = String(hint).split(/[\s　]+/).filter(Boolean), up = [], dn = [], rest = [];
+  for (const p of parts) { if (/^[＋+]/.test(p)) up.push(...p.slice(1).split("・")); else if (/^[−－-]/.test(p)) dn.push(...p.slice(1).split("・")); else rest.push(p); }
+  if (!up.length && !dn.length) return h("small", {}, hint);
+  return h("small", { class: "decfx" }, up.length ? h("span", { class: "up" }, "増える　", up.join("・")) : null, dn.length ? h("span", { class: "dn" }, "減る　", dn.join("・")) : null, rest.length ? h("span", { class: "risk" }, rest.join(" ")) : null);
+}
 const optBtn = (d, o, extra = "") =>
   h(
     "button",
     {
-      class: "decopt" + extra,
+      class: "decopt" + extra + (o.ja === "何もしない" ? " quiet" : ""),
       "data-opt": o.id,
       disabled: !!o.disabled,
       title: o.disabled ?? o.hint ?? "",
       onclick: () => resolve(d, o.id),
     },
     h("b", {}, o.ja),
-    o.hint ? h("small", {}, o.disabled ? o.disabled : o.hint) : null,
+    o.hint ? (o.disabled ? h("small", {}, o.disabled) : hintView(o.hint)) : null,
   );
+/** 本文: 先頭の〈題〉の重複を除き、文の切れ目で段落に分ける（空白でつながった文を読みやすくする） */
+function bodyParas(title, body) {
+  let t = String(body ?? "").replace(/^〈[^〉]*〉/, "").trim();
+  const sents = t.split(/(?<=。)\s*/).filter(Boolean), out = [];
+  for (let i = 0; i < sents.length; i += 2) out.push(sents.slice(i, i + 2).join(""));
+  return out.length ? out.map((p) => h("p", { class: "decbody" }, p)) : [h("p", { class: "decbody" }, t)];
+}
 
 function successionCards(d) {
   const st = S.w.civ.states[d.stateId], solo = d.options.filter((o) => d.payload[o.id]?.cand).length === 1; // v7.3.0: 候補が 1 人なら即位の確認だけ（多いときは格子で並べる）
@@ -163,7 +177,7 @@ export function renderDecision() {
       h("div", { class: "code" }, `${DECISION_JA[d.kind] ?? "決断"}（未決 ${q.length} 件）`),
       h("div", { class: "n" }, `${d.date.year}年${d.date.month}月`),
       h("h2", {}, d.title),
-      h("p", { class: "decbody" }, d.body),
+      ...bodyParas(d.title, d.body),
       body,
     ),
   );

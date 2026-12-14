@@ -214,12 +214,20 @@ export function counterTerms(ctx, w, byId) {
   if (!C.bids.length) return { ok: true, accepted: true, trimmed: 0, p }; if (u >= p) { wlog(ctx, w, "counter_rejected", `${nm(civ, byId)}の逆提案は退けられた`); return { ok: true, accepted: false, p }; }
   C.bids = C.bids.filter((b) => !cut.has(b.seq)); wlog(ctx, w, "counter_accepted", `${nm(civ, byId)}の逆提案が通り、要求が ${cut.size} 件外された`); return { ok: true, accepted: true, trimmed: cut.size, p };
 }
+/** 会議を招集できない理由（なければ null）。画面側がボタンを無効にして理由を出すためにも使う（押して失敗させない） */
+export function conveneBlock(ctx, w, byId) {
+  const { civ } = ctx; ensureWarV7(w);
+  if (w.status !== "active" || w.phase !== "active") return "いまは会議を招集できない（戦争が進行中の局面ではない）";
+  if (!sideOf(w, byId)) return "この戦争に参加していない";
+  const age = civ.monthIndex - w.startedAt;
+  if (age < MIN_WAR_MONTHS) return `開戦から ${MIN_WAR_MONTHS} か月は、会議を招集できない（あと ${MIN_WAR_MONTHS - age} か月）`;
+  if (Math.abs(w.score ?? 0) < 5) return "戦況が拮抗している。会議の前に、白紙講和か要求つきの講和を申し込んでください";
+  return null;
+}
 /** 会議の招集（いつでも。開戦から MIN_WAR_MONTHS 後）。優勢な側が招集すれば、劣勢な側が敗者になる。劣勢な側の招集は、AI の勝者が応じたときだけ */
 export function convene(ctx, w, byId) {
-  const { civ } = ctx; ensureWarV7(w); if (w.status !== "active" || w.phase !== "active") return { ok: false, error: "いまは会議を招集できない（戦争が進行中の局面ではない）" };
-  const mySide = sideOf(w, byId); if (!mySide) return { ok: false, error: "この戦争に参加していない" }; const age = civ.monthIndex - w.startedAt;
-  if (age < MIN_WAR_MONTHS) return { ok: false, error: `開戦から ${MIN_WAR_MONTHS} か月は、会議を招集できない（あと ${MIN_WAR_MONTHS - age} か月）` };
-  if (Math.abs(w.score ?? 0) < 5) return { ok: false, error: "戦況が拮抗している。会議の前に、白紙講和か要求つきの講和を申し込んでください" };
+  const { civ } = ctx; const why = conveneBlock(ctx, w, byId); if (why) return { ok: false, error: why };
+  const mySide = sideOf(w, byId), age = civ.monthIndex - w.startedAt;
   const lead = mySide === "a" ? w.score : -w.score, loserSide = lead >= 0 ? otherSide(mySide) : mySide;
   if (lead < 0) { const wl = civ.states[leaderOf(w, otherSide(mySide))]; if (wl && !wl.player) { const sup = warSupport(ctx, w, wl); if (!(sup < 60 || age >= 24 || Math.abs(w.score) >= 30)) return { ok: false, error: `${wl.name}は会議に応じない（戦争支持 ${sup}。優勢なうちは続ける構え）` }; } }
   beginConference(ctx, w, loserSide, { convened: true, by: byId }); return { ok: true, loserSide, name: w.peace?.conference ?? w.conf?.name ?? w.peace?.name ?? null, phase: w.phase };

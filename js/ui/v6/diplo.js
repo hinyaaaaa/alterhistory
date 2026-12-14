@@ -50,7 +50,6 @@ export function pDiplo() {
     box = h(
       "div",
       {},
-      h("div", { class: "code" }, "DIPLOMACY"),
       h("h2", {}, "外交"),
       h(
         "div",

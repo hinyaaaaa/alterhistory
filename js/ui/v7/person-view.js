@@ -11,6 +11,7 @@ import { H3, Mut, Btn } from "./ui.js";
 import { chainBand, setPersonOpener } from "./chain-view.js";
 import { iterRecords } from "../../core/civ/archive.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
+import { biographyOf } from "../../core/wcde/biography.js";
 
 const fig = (id) => civ().figures?.[id] ?? archived(id), yearOf = (mi) => (mi == null ? "—" : formatWorldDate(S.w, mi).split("年")[0] + "年");
 const nav = () => (S.personNav ??= { stack: [], i: -1 });
@@ -70,11 +71,33 @@ function careerBox(f) {
   return h("div", { class: "v-kv" }, kv("現職", cur.length ? cur.map((p) => `${postLabel(c, f, p)}（${yearOf(p.from)}〜）`).join("、") : f.role === "leader" && !f.archived ? `${c.states[f.stateId]?.name ?? "—"}の為政者` : "なし"),
     past.length ? kv("これまで", past.map((p) => `${postLabel(c, f, p)}（${yearOf(p.from)}〜${yearOf(p.to)}${p.why ? "・" + p.why : ""}）`).join("、")) : null, sk ? kv("能力", sk) : null, (f.traits ?? []).length ? kv("特性", f.traits.map((k) => traitJa(k)).join("・")) : null, f.career ? kv("経歴の特性", `${traitJa(f.career)}（${CAREER_TRAITS[f.career]?.why ?? ""}）`) : null);
 }
+
+/** v7.7: 人物の記事（Wikipedia 調の概要・項目表・叙述）。事実は人物台帳と出来事の記録から集め、文章は core/wcde/biography.js が起こす */
+/** 本人の在任の期間に、その国に起きた出来事（本人が参加者でなくてもよい）。重要なものだけを上位に使う */
+function stateEventsOf(f) {
+  const c = civ(), t0 = f.history?.[0]?.at ?? f.bornAt ?? 0, t1 = f.diedAt ?? c.monthIndex, rows = [];
+  for (const r of iterRecords(c, { from: Math.max(0, t0), to: Math.min(c.monthIndex, Math.max(t1, t0 + 1)) })) if ((r.participants ?? []).some((p) => p.entityId === f.stateId)) rows.push(r);
+  return rows;
+}
+function articleOf(f) {
+  const c = civ(), st = c.states[f.stateId], house = f.houseId && c.houses?.[f.houseId], seq = sequence(f);
+  const leaders = Object.values(c.figures ?? {}).filter((x) => x.stateId === f.stateId && x.role === "leader").map((x) => ({ id: x.id, from: x.history?.[0]?.at ?? x.bornAt ?? 0, to: x.diedAt ?? null }));
+  return biographyOf(f, { year: (mi) => yearOf(mi), now: c.monthIndex, state: st, house, leaders, seq: { prev: seq.prev, next: seq.next, nth: seq.nth, all: seq.all }, siblings: siblings(f), figs: fig, events: f.archived ? [] : involved(f), stateEvents: f.archived ? [] : stateEventsOf(f), career: (k) => CAREER_TRAITS[k], postLabel: (p) => postLabel(c, f, p), traitJa, domainJa: (k) => OFFICE_DOMAIN_JA[k] ?? k, warKinds: WAR_KINDS });
+}
+const seg = (x) => (typeof x === "string" ? x : x.b ? h("b", {}, x.b) : h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(x.id); } }, x.t));
+const para = (p) => h("p", { class: "v-art" }, ...p.map(seg));
+function article(f) {
+  const a = articleOf(f);
+  return h("div", { class: "v-article" },
+    h("div", { class: "v-art-main" }, para(a.lead), ...a.sections.flatMap((s) => [H3(s.title), ...s.paras.map(para)]), a.see.length ? H3("関連項目") : null, a.see.length ? h("p", { class: "v-art" }, ...a.see.flatMap((x, i) => [i ? "・" : "", seg({ id: x.id, t: x.name })])) : null),
+    h("aside", { class: "v-art-box", "aria-label": "人物の項目表" }, h("div", { class: "v-art-cap" }, f.name), ...a.facts.map((x) => h("div", { class: "v-art-row" }, h("span", { class: "v-mut" }, x.k), h("span", {}, ...x.segs.map(seg))))));
+}
 export function personSpec(sc) {
   const f = fig(sc.id); if (!f) return null; const c = civ(), st = c.states[f.stateId], house = f.houseId && c.houses?.[f.houseId], seq = sequence(f), n = nav();
   return { key: "person", title: f.name, onClose: () => { S.screen = null; }, build: () => h("div", { class: "v-person" },
     h("div", { class: "v-acts" }, Btn("◀ 戻る", () => step(-1), "g", { size: "s", disabled: n.i <= 0 }), Btn("進む ▶", () => step(1), "g", { size: "s", disabled: n.i >= n.stack.length - 1 })),
-    H3(f.name, f.birthName && f.birthName !== f.name ? `（${f.birthName}）` : null),
+    H3(f.name, f.birthName && f.birthName !== f.name ? `（${f.birthName}）` : null), article(f),
+    H3("記録の詳細", "記事のもとになる記録"),
     h("div", { class: "v-mut" }, `${st?.name ?? "—"}の${f.role === "leader" ? "為政者" : "人物"}${st && !st.alive ? "（滅亡）" : ""}${house ? `・${house.name}` : ""}`),
     h("div", { class: "v-kv" }, h("div", {}, h("span", { class: "v-mut" }, "生没"), `${yearOf(f.bornAt)} – ${f.diedAt == null ? "存命" : yearOf(f.diedAt)}`), h("div", {}, h("span", { class: "v-mut" }, "登場"), yearOf(f.history?.[0]?.at)), h("div", {}, h("span", { class: "v-mut" }, "順"), seq.all ? `この国の指導者として ${seq.nth} / ${seq.all} 人目` : "—")),
     H3("関係図", "押すとその人物へ"), graph(f),

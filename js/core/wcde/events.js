@@ -21,7 +21,8 @@ import { castOf, decayScars, arcEligible, applyArcToken, regimeClass, isHeredita
 import { TRIGGERS } from "./arcs-data.js"; // v7.5.0: 因果の連鎖
 import { eraOf } from "./era.js";
 import { modelProb } from "./covert.js";
-import { suggestPolicies, setPolicy, focusOf, slotCount, POLICIES } from "./policies.js";
+import { stepSituations } from "./situations.js";
+import { stepActions } from "./nation-actions.js"; // v7.6.1: 国家行動（法・決断・交渉・行政命令・国家計画） // v7.6.1: 局面（段階を持って進み、世界に状態を残す出来事）
 export { eraOf };
 /** v7.5 A: 出来事の分類。"affairs"（国家運営に関わる。既定）／"ambient"（直接関わらない: 使節の到着・日食・祭礼など）。
  *  引数は civ.events の記録（kind と facts.eventId で判定）・種類の文字列・カタログの id のどれでもよい */
@@ -114,6 +115,7 @@ export function hintOf(fx) {
 // ---- 発生と解決
 function chainAfter(ctx, st, ev, i, par = null) { const { civ } = ctx; for (const c of ev.ch) { if (c.only && !c.only.includes(i)) continue; if (typeof c.p === "string") { /* v7.5.1: 分かれ目は、国の状況から計算した確率で、どちらか一方だけが起こる（選挙・政変・内戦） */ const k = c.p.replace("!", ""), P = modelProb(ctx, st, k), u = U(civ, st.id, civ.monthIndex, ev.id, k, "fork"); if ((c.p[0] === "!" ? u >= P : u < P)) queueEvent(st, c.id, c.delay, civ.monthIndex, null, par); } else if (U(civ, st.id, civ.monthIndex, ev.id, c.id) < c.p) queueEvent(st, c.id, c.delay, civ.monthIndex, null, par); } } // v6.20.1: 連鎖の次の出来事は、前の出来事を直接の原因にする
 function resolve(ctx, st, ev, i, cx, par = null, shape = null) {
+  (st.legacy ??= {})["ev_" + ev.arch] = ctx.civ.monthIndex; // v7.6.1: 旧来の出来事の型ごとの痕跡。局面の条件が読む（旧来の出来事と新しい局面が、同じ因果の網に入る）
   if (ev.arch === "plague") (st.flags ??= {}).plagueAt = ctx.civ.monthIndex; // v7.5.0: 疫病のあとの農民の反乱（連鎖）の原因
   const { civ } = ctx, chosen = i >= ev.opts.length ? "何もしなかった" : ev.opts[i]; (st.evSeen ??= {})[ev.id] = civ.monthIndex; st.evLast = civ.monthIndex;
   // v6.20.1: 出来事の記録を先に作り、選択肢の効果（政変・戦争など）と連鎖の次の出来事を、その直接の結果として結ぶ
@@ -163,17 +165,6 @@ function fitWeight(ev, st, cx) {
   if (a === "diplomacy_chance") m *= cx.friend ? 1.6 : 0.5;
   return m;
 }
-/** v7.3.0: 国策の枠が増えたとき、相談役が 3 つ提案する決断を出す（空き枠を自分で探して開かなくても決められる） */
-registerDecision("policy_offer", (ctx, d, opt) => {
-  const st = ctx.civ.states[d.stateId]; if (!st?.alive) return { ok: true, note: "その国はもうない" }; if (opt === "skip") return { ok: true, note: "決めなかった（あとで内政から決められる）" };
-  const pid = String(opt), p = POLICIES[pid]; if (!p) return { ok: false, error: "その国策はない" }; const slot = focusOf(st)[p.cat].findIndex((x) => !x); if (slot < 0) return { ok: true, note: "枠がもう埋まっていた" };
-  const r = setPolicy(ctx, st, { category: p.cat, slot, policyId: pid }); return r.ok ? { ok: true, note: `${p.ja}を取り入れた` } : { ok: false, error: r.error };
-});
-function policyOffer(ctx, st) {
-  const { civ } = ctx, n = slotCount(st); if (st.slotSeen == null) { st.slotSeen = n; return; } if (n <= st.slotSeen) return; st.slotSeen = n;
-  const sg = suggestPolicies(st, 3); if (!sg.length) return;
-  raise(ctx, { kind: "policy_offer", heavy: false, key: `po|${st.id}|${n}`, stateId: st.id, title: "国策の枠が増えた", body: `${st.name}は、新しい国策を取り入れられるようになった。相談役の提案は次のとおり。`, options: [...sg.map((x) => ({ id: x.id, ja: POLICIES[x.id].ja, hint: `${x.reason ? x.reason + "。" : ""}${POLICIES[x.id].desc}` })), { id: "skip", ja: "いまは決めない", hint: "あとで内政の国策から決められる" }], payload: {} });
-}
 /** v7.5.0: 原因から結果への引き金。敗戦→賠償の要求、過激化→政党の集会、不満の高まり→革命への道、疫病→農民の反乱、世襲の国の不安定→継承の争い、飢饉、恐慌、抗議…（arcs-data2.js の TRIGGERS）。
  *  痕跡・旗・国の状態を毎月見て、連鎖の最初の出来事を予約する（予約された出来事は、条件を満たす限り必ず起こる）。時代ごとに、起きる連鎖が違う。 */
 /** 今月、飢えが起きた集団を持つ国（月に 1 度だけ集団を走査する） */
@@ -193,7 +184,7 @@ function arcTriggers(ctx, st) {
 export function stepEvents(ctx) {
   const { civ } = ctx; if (!civ.options.wcde) return; const mi = civ.monthIndex, live = isLive(civ), pend = pendingOf(civ).length > 0;
   for (const id of Object.keys(civ.states)) {
-    const st = civ.states[id]; if (!st.alive) continue; if (st.scar) decayScars(st); arcTriggers(ctx, st); if (st.player && live && !pend) policyOffer(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
+    const st = civ.states[id]; if (!st.alive) continue; if (st.scar) decayScars(st); arcTriggers(ctx, st); stepSituations(ctx, st); stepActions(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
     if (q) { if (st.player && live && pend) continue; st.evq = st.evq.filter((x) => x !== q); const ev = EVENT_BY_ID[q.id]; if (ev) { const cx = contextOf(ctx, st); if (eligible(ev, st, cx, true)) fire(ctx, st, ev, cx, q.par ?? null); } continue; }
     let go = false;
     if (st.player) { if (pend && live) continue; if (mi - (st.evLast ?? -99) < 12) continue; go = U(civ, st.id, mi, "roll") < annualRate(st, 2) / 12; }

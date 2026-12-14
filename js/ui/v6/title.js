@@ -241,7 +241,7 @@ export function showWorldConfig(root, { onBack, onStart }) {
   const form = h(
     "div",
     { class: "cfgbox" },
-    h("div", { class: "code" }, "NEW WORLD"),
+    
     h("h1", {}, "世界を作る"),
     h(
       "label",

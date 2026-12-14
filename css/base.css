@@ -52,7 +52,7 @@ body {
 #hub button small {
   display: block;
   font-size: 13px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
   color: #838995;
 }
 #hub button:hover {
@@ -79,7 +79,7 @@ body {
 }
 #pin {
   width: var(--pw, 320px);
-  padding: 12px 14px 20px;
+  padding: 12px 12px 20px;
   height: 100%;
   overflow-y: auto;
 }
@@ -97,7 +97,7 @@ body {
 }
 .code {
   font-size: 13px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   color: var(--dim);
   margin-bottom: 8px;
   display: flex;
@@ -119,7 +119,7 @@ body {
 .tabs b {
   font-weight: 400;
   font-size: 14px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border: 1px solid var(--line);
   color: var(--dim);
   cursor: pointer;
@@ -207,17 +207,17 @@ p.n {
 }
 .lb {
   font-size: 15px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
   color: #b9b5a8;
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 14px 0 6px;
+  margin: 12px 0 6px;
 }
 .lb em {
   font-style: normal;
   font-size: 13px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.02em;
   color: #838995;
 }
 .lb::before {
@@ -260,7 +260,7 @@ p.n {
 .card {
   background: var(--bg3);
   border: 1px solid var(--line);
-  padding: 9px 11px;
+  padding: 8px 12px;
   margin-bottom: 8px;
 }
 .card h3 {
@@ -288,7 +288,7 @@ p.n {
 .st small {
   color: var(--dim);
   font-size: 13px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.02em;
   display: block;
 }
 .st b {
@@ -349,7 +349,7 @@ p.n {
 }
 .gt {
   font-size: 14px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
 }
 .dt {
   font-size: 14px;
@@ -433,7 +433,7 @@ p.n {
   padding: 2px 0;
 }
 .fr {
-  margin: 0 0 9px;
+  margin: 0 0 8px;
   font-size: 14px;
 }
 .fr .t {
@@ -494,7 +494,7 @@ svg#map {
 }
 #rin {
   width: 260px;
-  padding: 12px 14px;
+  padding: 12px 12px;
   height: 100%;
   overflow-y: auto;
 }
@@ -506,7 +506,7 @@ svg#map {
 .ev {
   border-left: 3px solid var(--blue);
   padding: 2px 8px;
-  margin: 0 0 9px;
+  margin: 0 0 8px;
   font-size: 14px;
 }
 .ev time {
@@ -628,11 +628,11 @@ svg#map {
 
 #pin h2 {
   font-weight: 400;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
   font-size: 22px;
 }
 .tabs {
-  gap: 2px 14px;
+  gap: 2px 12px;
   margin: 8px 0 12px;
 }
 .tabs b {
@@ -748,7 +748,7 @@ svg#map {
 }
 .tl > div {
   position: relative;
-  padding: 0 0 13px 15px;
+  padding: 0 0 12px 15px;
   font-size: 15px;
 }
 .tl > div::before {
@@ -836,7 +836,7 @@ body.paused * {
   border: 1px solid;
   padding: 0 5px;
   margin-right: 6px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
 }
 .pop .bt {
   display: flex;
@@ -898,7 +898,7 @@ body.paused * {
 }
 .hr {
   display: flex;
-  gap: 14px;
+  gap: 12px;
 }
 #pin h2 b {
   font-weight: 400;
@@ -1014,7 +1014,7 @@ body.paused * {
   color: var(--dim);
 }
 .legend {
-  padding: 6px 0 8px 26px;
+  padding: 6px 0 8px 24px;
   border-bottom: 1px solid #262a31;
 }
 .fld {
@@ -1108,7 +1108,7 @@ body.tm #pops {
 .tbar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   height: 44px;
   font-size: 16px;
 }
@@ -1118,7 +1118,7 @@ body.tm #pops {
 }
 .tbar .tt {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   flex: 1;
 }
 .tbar .tt b {
@@ -1254,7 +1254,7 @@ body.tm #pops {
 }
 
 details.dt {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 details.dt > summary {
   cursor: pointer;
@@ -1339,7 +1339,7 @@ details.dt > summary:hover {
 }
 .spltip {
   font-size: 14px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   color: var(--dim);
 }
 @keyframes splbar {
@@ -1395,7 +1395,7 @@ details.dt > summary:hover {
   right: 14px;
   bottom: 10px;
   font-size: 13px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   color: #ffffff88;
 }
 .vig {
@@ -1437,7 +1437,7 @@ details.dt > summary:hover {
 .menu button.b {
   padding: 12px 20px;
   font-size: 18px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   background: #14161acc;
   width: 100%;
 }
@@ -1448,7 +1448,7 @@ details.dt > summary:hover {
 .ver {
   text-align: center;
   font-size: 13px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   color: #ffffff77;
 }
 .cfgbox {
@@ -1462,7 +1462,7 @@ details.dt > summary:hover {
 .cfgbox h1 {
   margin: 0 0 10px;
   font-weight: 400;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
 }
 .cfgbox .fld input,
 .cfgbox .fld select {
@@ -1483,7 +1483,7 @@ details.dt > summary:hover {
   flex: 1;
 }
 button.b.big {
-  padding: 8px 22px;
+  padding: 8px 24px;
   font-size: 17px;
 }
 .loadbox {
@@ -1502,7 +1502,7 @@ button.b.big {
 }
 .lname {
   font-size: 29px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.02em;
 }
 .lbar {
   width: min(70vw, 460px);
@@ -1532,7 +1532,7 @@ button.b.big {
 .lstat {
   font-size: 15px;
   color: var(--tx);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.02em;
 }
 .ltip {
   font-size: 15px;
@@ -1542,13 +1542,13 @@ button.b.big {
 }
 #clock .wn {
   font-size: 13px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.02em;
   color: var(--dim);
 }
 #clock .era {
   font-size: 14px;
   color: var(--yellow);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
 }
 @media (prefers-reduced-motion: reduce) {
   #splash,
@@ -1616,13 +1616,13 @@ button.b.big {
 .wiz::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--wizmap, linear-gradient(160deg, #1b2a38, #0d1418)) center / cover; filter: blur(9px) brightness(0.5) saturate(0.9); transform: scale(1.04); }
 .wiz { isolation: isolate; }
 .wizhead {
-  padding: 14px 22px 6px;
+  padding: 12px 24px 6px;
   border-bottom: 1px solid var(--line);
 }
 .wizhead h1 {
   margin: 0 0 8px;
   font-weight: 400;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.02em;
 }
 .wsteps {
   display: flex;
@@ -1646,7 +1646,7 @@ button.b.big {
 .wizbody {
   flex: 1;
   overflow: auto;
-  padding: 14px 22px;
+  padding: 12px 24px;
   max-width: 980px;
   width: 100%;
   margin: 0 auto;
@@ -1664,7 +1664,7 @@ button.b.big {
 .wizfoot {
   display: flex;
   gap: 8px;
-  padding: 10px 22px;
+  padding: 10px 24px;
   border-top: 1px solid var(--line);
   background: var(--bg2);
 }
@@ -1762,13 +1762,13 @@ button.b.big {
 .wizrow {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 24px;
 }
 .wizhead h1 {
   margin: 0;
   font-size: 32px;
   font-weight: 400;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
   flex: 1;
 }
 .wpreview {
@@ -1798,7 +1798,7 @@ button.b.big {
 .wsteps {
   display: flex;
   gap: 0;
-  margin: 14px 0 4px;
+  margin: 12px 0 4px;
   align-items: center;
 }
 .wstp {
@@ -1849,19 +1849,19 @@ button.b.big {
 }
 .wizbody input {
   font-size: 24px;
-  padding: 12px 56px 12px 14px;
+  padding: 12px 56px 12px 12px;
   max-width: 560px;
 }
 .wizfoot {
-  padding: 14px 28px;
+  padding: 12px 28px;
 }
 .wizfoot .b {
   font-size: 17px;
-  padding: 9px 20px;
+  padding: 8px 20px;
 }
 .wizfoot .big {
   font-size: 19px;
-  padding: 11px 30px;
+  padding: 12px 30px;
 }
 .dicefield {
   position: relative;
@@ -1910,10 +1910,10 @@ button.b.big {
   z-index: 2;
 }
 .wlang {
-  margin-top: 14px;
+  margin-top: 12px;
   color: var(--dim);
   font-size: 17px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
 }
 .wlabel {
   margin: 20px 0 6px;
@@ -1927,7 +1927,7 @@ button.b.big {
   font-size: 14px;
 }
 .wcard {
-  padding: 12px 14px;
+  padding: 12px 12px;
   gap: 5px;
 }
 .wcount {
@@ -1955,7 +1955,7 @@ button.b.big {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .fchip {
   background: var(--bg3);
@@ -2090,10 +2090,10 @@ button.b.big {
   align-items: center;
 }
 .wsumtxt h2 {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   font-size: 36px;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
 }
 .wsumrow {
   display: flex;
@@ -2128,7 +2128,7 @@ button.b.big {
 /* 一覧（国家・戦争・文化・言語・宗教） */
 .grp {
   font-size: 13px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.02em;
   color: var(--dim);
   margin: 12px 0 4px;
   display: flex;
@@ -2172,7 +2172,7 @@ button.b.big {
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 6px;
 }
-.off {
+.offs .off {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -2181,12 +2181,12 @@ button.b.big {
   padding: 3px 6px;
   font-size: 14px;
 }
-.off svg {
+.offs .off svg {
   width: 30px;
   height: 30px;
   flex: none;
 }
-.off small {
+.offs .off small {
   color: var(--dim);
   display: block;
   font-size: 12px;

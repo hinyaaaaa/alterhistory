@@ -63,7 +63,7 @@ export function sceneSvg(seed) {
     pal = PALETTES[Math.floor(s / 10) % 10],
     v = Math.floor(s / 100),
     r = rngOf(s + 1);
-  const sunX = 200 + r() * 1200,
+  const rx = r(), sunX = rx < 0.5 ? 150 + rx * 2 * 330 : 1120 + (rx - 0.5) * 2 * 330, /* v7.9: 中央のロゴと重ならないよう、太陽は左右どちらかの端寄りに置く */
     sunY = kind === 8 || pal.n === "夜" ? 150 + r() * 120 : 250 + r() * 150 + v * 8,
     sunR = 40 + r() * 50 + (kind === 2 ? 40 : 0);
   let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" data-scene="${s}"><defs><linearGradient id="g${s}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${pal.sky[0]}"/><stop offset="1" stop-color="${pal.sky[1]}"/></linearGradient><radialGradient id="s${s}"><stop offset="0" stop-color="${pal.sun}" stop-opacity=".95"/><stop offset="1" stop-color="${pal.sun}" stop-opacity="0"/></radialGradient></defs><rect width="1600" height="900" fill="url(#g${s})"/>`;

@@ -2,6 +2,7 @@
 //   世界を変えるのは run / act / creator だけ。ここは表示と、操作の入口。docs/UI_RULES.md §2。
 import { personLink } from "./person-view.js";
 import { openDiploWith, jumpToCapital } from "../v6/nav-a.js";
+import { atWarWith } from "../../core/civ/diplomacy.js";
 import { h, Btn, Row, H3, Mut, n0, pct, Delta } from "./ui.js";
 import { iconSvg, speedSvg, logoSvg } from "./icons.js";
 import { S, run, act, creator, stateName, aliveStates, controlled } from "../v6/store.js";
@@ -16,7 +17,7 @@ import { LAYERS, GROUPS, FILL_IDS } from "../v6/map.js";
 import { civ, me } from "./panels-common.js";
 import { sample, prevOf } from "./series.js";
 import { alertsOf } from "./panels-p.js";
-import { openNationFull, openInfoEdit } from "./screens.js";
+import { openNationFull } from "./screens.js";
 import { openDialog, closeDialog } from "./frame.js";
 import { confirmWar } from "../v6/warconfirm.js";
 const $ = (s) => document.querySelector(s);
@@ -38,7 +39,7 @@ const metric = (label, value, unit, d) => h("div", { class: "v-m" }, h("span", {
 export function urgentOf(st) {
   const c = civ(), out = [], mi = c.monthIndex;
   if (!st) return out;
-  for (const wid of st.warIds ?? []) { const w = c.wars[wid]; if (!w || w.status !== "active") continue; const foe = [...w.sides.a, ...w.sides.d].filter((x) => x !== st.id)[0]; out.push({ c: "var(--dn)", t: `${stateName(foe)}との戦争`, s: w.phase === "conference" ? "講和会議が開かれている" : "戦争が続いている", go: () => { S.hub = "war"; S.war = w.id; S.hooks.render(); } }); }
+  for (const wid of st.warIds ?? []) { const w = c.wars[wid]; if (!w || w.status !== "active") continue; const foe = [...w.sides.a, ...w.sides.d].filter((x) => x !== st.id)[0]; out.push({ c: "var(--dn)", t: `${stateName(foe)}との戦争`, s: w.phase === "conference" ? "講和会議が開かれている・要求を出せる" : "戦況を見て、戦術・講和を決める", go: () => { if (w.phase === "conference") return import("./war-screens.js").then((m) => m.openPeace(w.id)); S.hub = "war"; S.war = w.id; S.hooks.render(); } }); }
   if (st.arc && st.arc.kind !== "election") out.push({ c: "var(--dn)", t: `${{ revolution: "革命", coup: "軍の掌握", reform: "制度改革" }[st.arc.kind] ?? "政変"}の${st.arc.stage === "crisis" ? "山場" : "前兆"}`, s: "政体が揺らいでいる", go: () => { S.hub = "domestic"; S.hooks.render(); } });
   for (const pre of Object.values(st.evPre ?? {}).sort((a, b) => a.at - b.at).slice(0, 2)) out.push({ c: "var(--wa)", t: pre.text, s: `前触れ・あと ${Math.max(1, pre.at - mi)} か月ほど`, go: () => { S.hub = "status"; S.hooks.render(); } });
   if (st.stability < 0.25) out.push({ c: "var(--dn)", t: "国が崩れかけている", s: `安定度 ${Math.round(st.stability * 100)}`, go: () => { S.hub = "domestic"; S.hooks.render(); } });
@@ -120,7 +121,7 @@ export function renderRail() {
   const mode = modeOf(), cur = entryOf(), st = me(), n = st ? alertsOf(st).length : 0;
   $("#rail").replaceChildren(
     ...ENTRIES[mode].map(([k, ja, ic]) =>
-      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { if (cur === k && !S.detail && !document.body.classList.contains("min")) { setPanel(false); return; } /* 開いている入口をもう一度押すと畳む */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
+      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { /* v7.7: 開いている入口をもう一度押しても畳まない（誤操作の元だった）。その入口の先頭へ戻る。畳むのは「◀」か [ キー */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
     ),
   );
 }
@@ -199,14 +200,16 @@ export function showCard(id) {
     h("button", { class: "x", onclick: () => { box.classList.remove("on"); S.cardId = null; }, title: "閉じる", "aria-label": "閉じる" }, iconSvg("close", 14)),
     h("div", { class: "v-fg" }, h("div", { class: "v-flagbox" }, stateFlagEl(st, 52)), h("div", {}, h("h4", {}, st.name), h("small", { class: "v-mut" }, `${polityJa(st.polity)}${st.alive ? "" : "・滅亡"}${rel ? " ・ " + rel : ""}`))),
     h("div", { class: "v-mut", style: "margin-bottom:8px" }, "為政者 ", personLink(h("span", {}, st.leader?.name ?? "—"), st.leaderFigureId)),
-    h("div", { class: "v-bars", style: `--c:${colorOf(st.id)}` }, bar("人口", Math.min(1, st.pop / 2e7), n0(Math.round(st.pop / 10000)) + "万"), bar("安定", st.stability, Math.round(st.stability * 100)), bar("軍事", Math.min(1, pw / 2000), n0(pw)), bar("正統", leg, Math.round(leg * 100))),
+    mine ? null : h("div", { class: "v-bars", style: `--c:${colorOf(st.id)}` }, bar("人口", Math.min(1, st.pop / 2e7), n0(Math.round(st.pop / 10000)) + "万"), bar("安定", st.stability, Math.round(st.stability * 100)), bar("軍事", Math.min(1, pw / 2000), n0(pw)), bar("正統", leg, Math.round(leg * 100))),
     h("div", { class: "v-acts" },
       Btn("詳細", () => openNationFull(st.id), "g", { size: "s", id: "card-detail" }),
-      mine ? Btn("国の情報を編集", () => openInfoEdit(st.id), "g", { size: "s" }) : Btn("外交", () => openDiploWith(c, st.id), "g", { size: "s", id: "card-diplo" }),
+      !mine ? Btn("外交", () => openDiploWith(c, st.id), "g", { size: "s", id: "card-diplo" }) : null, // v7.8.0: 自国のカードの「国の情報を編集」は、状況ハブの「国名・政体・指導者・国旗」と二重だったので外した
       st.alive ? Btn("首都へ", () => jumpToCapital(c, st), "g", { size: "s", id: "card-cap" }) : null,
-      !mine && cm && st.alive ? Btn("宣戦", () => confirmWar(cm.id, st.id, () => S.hooks.render()), "d", { size: "s", id: "card-war" }) : null,
+      !mine && cm && st.alive ? (atWarWith(c, cm, st)
+        ? Btn("戦況", () => { const w = Object.values(c.wars).find((x) => x.status === "active" && [...x.sides.a, ...x.sides.d].includes(st.id) && [...x.sides.a, ...x.sides.d].includes(cm.id)); S.hub = "war"; if (w) S.war = w.id; S.hooks.render(); }, "d", { size: "s", id: "card-war", title: "すでに交戦中。戦況を見る" })
+        : Btn("宣戦", () => confirmWar(cm.id, st.id, () => S.hooks.render()), "d", { size: "s", id: "card-war" })) : null, // v7.9: 交戦中の相手に「宣戦」を出さない（押すと「できません」になっていた）
       !mine && st.alive && creatorMode ? Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "", { size: "s", id: "take" }) : null, // v7.3.0: 担当を移す（担当国モード）は廃止。創造主のときだけ「担当する」
-      mine ? Btn("担当を解除", () => toCreator(), "g", { size: "s", id: "release" }) : null),
+    ),
   );
   box.classList.add("on");
   S.cardId = id;

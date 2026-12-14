@@ -21,7 +21,7 @@
 }
 #pin {
   width: var(--pw, 520px);
-  padding: 16px 18px 24px;
+  padding: 16px 16px 24px;
 }
 .hold {
   position: relative;
@@ -41,7 +41,7 @@
 }
 button.b {
   min-height: 34px;
-  padding: 4px 14px;
+  padding: 4px 12px;
 }
 input,
 select {

@@ -42,7 +42,7 @@ export function defaultOrg(regime) {
   const lists = [...byField.values()]; for (let r = 0; pick.length < K && lists.some((l) => l[r]); r++) for (const l of lists) if (l[r] && pick.length < K) { pick.push(l[r]); used.add(l[r].id); }
   const nodes = pick.map((c) => ({ id: c.id, name: null, x: 0, y: 0, status: status.get(c.id) ?? [] })), links = [];
   const head = nodes[0], gov = nodes.find((n) => n.status.includes("gov")) ?? head, fieldOf = new Map(cs.map((c) => [c.id, c.field]));
-  for (let i = 1; i < nodes.length; i++) { const n = nodes[i]; let p = n.status.length ? head : null; if (!p) for (let j = i - 1; j >= 1 && !p; j--) if (fieldOf.get(nodes[j].id) === fieldOf.get(n.id)) p = nodes[j]; p ??= gov; if (p === n) p = head; links.push({ a: p.id, b: n.id, k: n.status.length || p === head ? "appoint" : "command" }); }
+  for (let i = 1; i < nodes.length; i++) { const n = nodes[i]; let p = n.status.length ? head : null; if (!p) for (let j = 1; j < i && !p; j++) if (!nodes[j].status.length && fieldOf.get(nodes[j].id) === fieldOf.get(n.id)) p = nodes[j]; /* v7.9: 分野の先頭の役職から扇形に（以前は直前の役職につなぐ鎖で、縦に長かった）。効果は矢印の深さに依存しない */ p ??= gov; if (p === n) p = head; links.push({ a: p.id, b: n.id, k: n.status.length || p === head ? "appoint" : "command" }); }
   const org = { nodes, links }; autoLayout(org); return org;
 }
 
@@ -54,7 +54,7 @@ export function autoLayout(org) {
   const q = [[head.id, 0]]; depth.set(head.id, 0); while (q.length) { const [id, d] = q.shift(); for (const k of kids.get(id) ?? []) if (!depth.has(k)) { depth.set(k, d + 1); q.push([k, d + 1]); } }
   for (const n of org.nodes) if (!depth.has(n.id)) depth.set(n.id, 1 + Math.max(0, ...depth.values()));
   const rows = new Map(); for (const n of org.nodes) (rows.get(depth.get(n.id)) ?? rows.set(depth.get(n.id), []).get(depth.get(n.id))).push(n);
-  for (const [d, ns] of rows) ns.forEach((n, i) => { n.x = Math.round((i - (ns.length - 1) / 2) * 190); n.y = d * 120; });
+  for (const [d, ns] of rows) ns.forEach((n, i) => { n.x = Math.round((i - (ns.length - 1) / 2) * 190); n.y = d * 84; });
   void by; return org;
 }
 

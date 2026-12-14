@@ -766,9 +766,11 @@ export class MapView {
       ctx.lineWidth = 1.2 / sk;
       for (const s of Object.values(civ.settlements)) {
         if (s.pop < 800) continue;
+        // v7.7: 大きな集落ほど先に（遠くからでも）見え、小さな集落は拡大したときに現れる。丸の大きさも人口に応じて変える（均一に散らばって見えないように）
+        const kd = Math.min(2.2, Math.max(0.6, 2.2 - Math.log10(s.pop / 800) * 1.6)); if (k < kd - 0.1) continue;
         const [x, y] = geo.proj(...sitePos(geo, s.cell)),
           big = s.stage === "city",
-          r = (big ? 3.4 : 2.1) / sk;
+          r = (1.6 + Math.min(2.4, Math.max(0, Math.log10(s.pop / 800) * 1.25)) + (big ? 0.6 : 0)) / sk;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fillStyle = "#fff4cf";
@@ -938,60 +940,81 @@ export class MapView {
     }
     if (L.has("labels")) this.drawLabels(ctx, own, W);
   }
+  /** v7.7: 国名。領域の「いちばん詰まった所」に、領域に収まる大きさで置く。重なる名前は大きい国を残し、小さい国は拡大したときに現れる。
+   *  配置は拡大率ごとに 1 回だけ決める（パンでは再計算しない）。画面上の文字は 10〜26px。担当国は必ず出す。 */
   drawLabels(ctx, own, W) {
-    const geo = this.geo,
-      civ = this.w.civ,
-      k = this.view.k;
+    const geo = this.geo, civ = this.w.civ, k = this.view.k, v = this.view;
     if (this._labelsAt !== this._ownAt || this._labelsW !== W) {
       const m = new Map();
       for (const [c, g] of own) {
-        const id = g.stateId;
-        if (!id) continue;
+        const id = g.stateId; if (!id) continue;
         const [x, y] = geo.proj(geo.cen[2 * c], geo.cen[2 * c + 1]);
-        let e = m.get(id);
-        if (!e) m.set(id, (e = { x0: x, sx: 0, sy: 0, n: 0 }));
-        let dx = x - e.x0;
-        dx -= W * Math.round(dx / W);
-        e.sx += dx;
-        e.sy += y;
-        e.n++;
+        let e = m.get(id); if (!e) m.set(id, (e = { x0: x, xs: [], ys: [], n: 0 }));
+        let dx = x - e.x0; dx -= W * Math.round(dx / W); e.xs.push(dx); e.ys.push(y); e.n++;
       }
-      this._labels = [...m]
-        .map(([id, e]) => {
-          const st = civ.states[id];
-          return { id, x: e.x0 + e.sx / e.n, y: e.sy / e.n, n: e.n, power: (st?.pop ?? 0) + 4 * (st?.army ?? 0) };
-        })
-        .sort((a, b) => b.power - a.power || b.n - a.n);
-      /* v6.5.0: 大国（人口＋兵力）の順 */ this._labelsAt = this._ownAt;
-      this._labelsW = W;
+      this._labels = [...m].map(([id, e]) => {
+        const st = civ.states[id]; let x1 = 1e9, x2 = -1e9, y1 = 1e9, y2 = -1e9;
+        for (let i = 0; i < e.n; i++) { if (e.xs[i] < x1) x1 = e.xs[i]; if (e.xs[i] > x2) x2 = e.xs[i]; if (e.ys[i] < y1) y1 = e.ys[i]; if (e.ys[i] > y2) y2 = e.ys[i]; }
+        const R = Math.max((x2 - x1), (y2 - y1), 1) / 12, bk = new Map(), key = (i, j) => i * 100003 + j;
+        for (let i = 0; i < e.n; i++) { const kk = key(Math.floor((e.xs[i] - x1) / R), Math.floor((e.ys[i] - y1) / R)); bk.set(kk, (bk.get(kk) ?? 0) + 1); }
+        let best = -1, bi = 0, bj = 0; // 周り 3×3 の升に最も多くの区画がある所 = 領域の詰まった中心（三日月形でも陸の上に置ける）
+        for (const kk of bk.keys()) { const i = Math.round(kk / 100003), j = kk - i * 100003; let t = 0; for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) t += bk.get(key(i + di, j + dj)) ?? 0; if (t > best) { best = t; bi = i; bj = j; } }
+        let sx = 0, sy = 0, c = 0; for (let i = 0; i < e.n; i++) { const ci = Math.floor((e.xs[i] - x1) / R), cj = Math.floor((e.ys[i] - y1) / R); if (Math.abs(ci - bi) <= 1 && Math.abs(cj - bj) <= 1) { sx += e.xs[i]; sy += e.ys[i]; c++; } }
+        const sp = Math.sqrt(Math.max(1e-9, ((x2 - x1) * (y2 - y1) * 0.55) / e.n)); // 区画の間隔の見積もり
+        return { id, x0: e.x0, ax: sx / c, ay: sy / c, xs: e.xs, ys: e.ys, n: e.n, sp, power: (st?.pop ?? 0) + 4 * (st?.army ?? 0) };
+      }).sort((a, b) => b.power - a.power || b.n - a.n);
+      this._labelsAt = this._ownAt; this._labelsW = W; this._lay = null;
     }
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    let shown = 0,
-      rank = 0;
-    for (const e of this._labels) {
-      const name = civ.states[e.id]?.name,
-        mineId = civ.wcde?.control?.stateId;
-      /* v6.5.0: 拡大が小さいほど大国だけ。拡大すると順に小国も出す（担当国は常に出す） */ if (
-        !name ||
-        (e.id !== mineId && (rank >= Math.min(90, Math.round(7 * Math.pow(k, 1.7))) || (e.n < 2 && k < 3)))
-      ) {
-        rank++;
-        continue;
+    const lk = Math.round(k * 25);
+    if (!this._lay || this._lay.lk !== lk) {
+      const placed = [], items = [], mineId = civ.wcde?.control?.stateId;
+      const run = (e, band) => { // 帯（高さ band）に入る区画の、アンカーを含む連続した幅
+        const xs = []; for (let i = 0; i < e.n; i++) if (Math.abs(e.ys[i] - e.ay) <= band / 2) xs.push(e.xs[i]); xs.sort((p, q) => p - q);
+        const gap = e.sp * 2.2; let i0 = 0; while (i0 < xs.length && xs[i0] < e.ax) i0++;
+        let hi = e.ax, lo = e.ax; for (let i = i0; i < xs.length; i++) { if (xs[i] - hi <= gap) hi = xs[i]; else break; }
+        for (let i = i0 - 1; i >= 0; i--) { if (lo - xs[i] <= gap) lo = xs[i]; else break; }
+        return Math.max(e.sp, hi - lo + e.sp);
+      };
+      const order = [...this._labels].sort((a, b) => (b.id === mineId) - (a.id === mineId));
+      for (const e of order) {
+        const name = civ.states[e.id]?.name; if (!name) continue; const mine = e.id === mineId, len = [...name].length;
+        const opts = []; // 1 行／2 行。画面上の px の大きい候補から試す
+        for (const px of [26, 22, 18, 15, 13, 11, 10]) {
+          const fsM = px / k, w1 = run(e, fsM * 1.25) * k;
+          if (len * px * 1.0 <= w1 * 0.94) { opts.push({ px, lines: [name] }); break; }
+        }
+        const splitAt = (nm) => { const L2 = [...nm].length, dot = nm.indexOf("・"); if (dot > 0 && dot < nm.length - 1) return dot + 1; for (const suf of ["神聖王国", "王国", "教国"]) { const i = nm.lastIndexOf(suf); if (i >= 2 && i + suf.length === nm.length) return i; } return L2 >= 6 ? Math.ceil(L2 / 2) : 0; }; // 読める切れ目だけ（短い名前は 1 行のまま）
+        const cut = splitAt(name);
+        if (cut && (!opts.length || opts[0].px < 13)) { const l2 = [name.slice(0, cut), name.slice(cut)];
+          const need = Math.max(...l2.map((t) => [...t].length));
+          for (const px of [22, 18, 15, 13, 11, 10]) { const w2 = run(e, (px / k) * 2.4) * k; if (need * px <= w2 * 0.94) { opts.push({ px, lines: l2 }); break; } } }
+        opts.sort((p, q) => q.px - p.px); let pick = opts[0] ?? (mine ? { px: 11, lines: [name] } : null); if (!pick) continue;
+        for (;;) { // 他の名前と重なるなら、小さくしてみる。10px でも重なれば、拡大したときまで出さない
+          const sx = (e.x0 + e.ax) * k + v.x, sy = e.ay * k + v.y, w = Math.max(...pick.lines.map((t) => [...t].length)) * pick.px, h = pick.lines.length * pick.px * 1.15;
+          const r = { x1: sx - w / 2 - 4, x2: sx + w / 2 + 4, y1: sy - h / 2 - 2, y2: sy + h / 2 + 2 };
+          if (!placed.some((p) => !(r.x2 < p.x1 || r.x1 > p.x2 || r.y2 < p.y1 || r.y1 > p.y2)) || mine) { placed.push(r); items.push({ e, ...pick }); break; }
+          if (pick.px <= 10) break; pick = { px: Math.max(10, pick.px - 3), lines: pick.lines };
+        }
       }
-      rank++;
-      shown++;
-      const big = Math.max(0.35, 1 - rank / 40),
-        fs = clamp((8 + 2.6 * Math.sqrt(e.n)) * (0.8 + 0.4 * big), 9, 30) / Math.pow(k, 0.55);
-      ctx.font = `600 ${fs}px "Shippori Mincho","Noto Serif JP","Yu Mincho",serif`;
-      ctx.lineWidth = fs * 0.24;
-      ctx.strokeStyle = "rgba(16,18,24,.78)";
-      ctx.fillStyle = "#f7f2e4";
+      this._lay = { lk, items };
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    for (const { e, px, lines } of this._lay.items) {
+      const fs = px / k; ctx.font = `600 ${fs}px "Shippori Mincho","Noto Serif JP","Yu Mincho",serif`; ctx.lineWidth = fs * 0.22; ctx.strokeStyle = "rgba(16,18,24,.78)"; ctx.fillStyle = "#f7f2e4";
+      // v7.9: 地図の端（左パネルの縁・画面の縁）をまたぐ国名は、領土が見えている範囲で、全部が見える位置へ寄せる（以前は縁で字が切れていた）
+      const hw = (Math.max(...lines.map((t) => [...t].length)) * px) / 2 + 6, hh = (lines.length * px * 1.15) / 2 + 4, CW = this.cv.width, CH = this.cv.height;
+      let maxX = -1e9, minX = 1e9, maxY = -1e9, minY = 1e9;
+      for (let i = 0; i < e.n; i++) { if (e.xs[i] > maxX) maxX = e.xs[i]; if (e.xs[i] < minX) minX = e.xs[i]; if (e.ys[i] > maxY) maxY = e.ys[i]; if (e.ys[i] < minY) minY = e.ys[i]; }
       for (const o of [0, W, -W]) {
-        if (e.x + o < -40 || e.x + o > W + 40) continue;
-        ctx.strokeText(name, e.x + o, e.y);
-        ctx.fillText(name, e.x + o, e.y);
+        const x = e.x0 + e.ax + o; if (x * k + v.x < -80 || x * k + v.x > this.cv.width + 80) continue;
+        let sx = x * k + v.x, sy = e.ay * k + v.y;
+        const lim = (a, b, hi) => Math.min(Math.max(a, b), hi); // 寄せる先の上限: 領土の端
+        if (sx - hw < 0 && sx + hw > 0) sx = lim(hw + 2, sx, (e.x0 + maxX + o) * k + v.x);
+        else if (sx + hw > CW && sx - hw < CW) sx = Math.max((e.x0 + minX + o) * k + v.x, Math.min(sx, CW - hw - 2));
+        if (sy - hh < 0 && sy + hh > 0) sy = lim(hh + 2, sy, maxY * k + v.y);
+        else if (sy + hh > CH && sy - hh < CH) sy = Math.max(minY * k + v.y, Math.min(sy, CH - hh - 2));
+        const xw = (sx - v.x) / k, yw = (sy - v.y) / k, dy = yw - e.ay;
+        lines.forEach((t, i) => { const y = e.ay + dy + (i - (lines.length - 1) / 2) * fs * 1.15; ctx.strokeText(t, xw, y); ctx.fillText(t, xw, y); });
       }
     }
   }

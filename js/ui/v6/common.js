@@ -111,7 +111,7 @@ export const POLITY_JA = {
   confederation: "連合",
 };
 export const polityJa = (p) => POLITY_JA[p] ?? p ?? "—";
-export const lb = (ja, en) => h("div", { class: "lb" }, ja, en ? h("em", {}, en) : null);
+export const lb = (ja) => h("div", { class: "lb" }, ja); // v7.8.0: 英語の小見出しはやめた（画面では隠れていたデータだった）
 export const stat = (label, value, unit = "") =>
   h("div", {}, h("small", {}, label), h("b", {}, value), unit ? h("i", {}, unit) : null);
 export const bar = (v, col = "var(--blue)") =>

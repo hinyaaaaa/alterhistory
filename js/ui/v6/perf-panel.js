@@ -30,7 +30,7 @@ export function perfPanel() {
     "details",
     { class: "dt", id: "perf" },
     h("summary", {}, "診断（性能・メモリ）"),
-    h("div", { class: "code" }, "ALTERHISTORY / PERFORMANCE"),
+    h("div", { class: "code" }, "動作の計測"),
     T("現在の年代", String(civ.date.year), " 年"),
     T("作業バッファのイベント", String(civ.events.length), " 件"),
     T("常駐の歴史資料", String(hs.resident), " 件"),

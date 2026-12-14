@@ -14,6 +14,7 @@ import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
 import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer, togglePanel } from "../v7/chrome.js";
 import { PANEL } from "../v7/panels.js";
 import { screenSpec, openGear, openTech, openDoctrine } from "../v7/screens.js";
+import { mountExtensions } from "../v7/host79.js";
 import { sample } from "../v7/series.js";
 import { TECH } from "../../core/civ/tech.js";
 import { ecoSummary } from "../../core/wcde/domains/ecosystem.js";
@@ -126,17 +127,16 @@ function founding() {
     eco ? h("div", { class: "pre-eco" }, ...[["植物", eco.flora, "#8fbf9a"], ["動物", eco.fauna, "#d0a060"], ["荒廃した土地", eco.degraded, "#c97a6f"]].map(([k, v, col]) => h("div", {}, h("span", {}, k), h("i", {}, h("b", { style: `width:${Math.round(v * 100)}%;background:${col}` })), h("em", { class: "pre-n" }, `${Math.round(v * 100)}%`)))) : null,
   );
   // v7.3.0: HoI4 のシナリオ選択のように、大きな 2 枚の札から選ぶ。先史の観察は下に畳む
-  const scn = (id, title, lead, items, fn, tone) => h("button", { class: `scn ${tone}`, id, onclick: fn }, h("small", {}, tone === "play" ? "PLAY" : "OBSERVE"), h("h2", {}, title), h("p", { class: "lead" }, lead), h("ul", {}, ...items.map((t) => h("li", {}, t))), h("span", { class: "go" }, "選ぶ ›"));
+  const scn = (id, title, lead, items, fn, tone) => h("button", { class: `scn ${tone}`, id, onclick: fn }, h("h2", {}, title), h("p", { class: "lead" }, lead), h("ul", {}, ...items.map((t) => h("li", {}, t))), h("span", { class: "go" }, "選ぶ ›"));
   const pop0 = Math.round(Object.values(civ.groups).reduce((a, g) => a + g.pop, 0));
   root().replaceChildren(
     h(
       "div",
       { class: "center scnbox" },
-      h("div", { class: "code" }, "FOUNDING"),
       h("h1", {}, "建国"),
       h("p", { class: "n scn-sub" }, `${civ.wcde.config.name}　${nowTxt}　・　集団 ${n0(pre.groups ?? Object.keys(civ.groups).length)}　人口 ${n0(pop0)}　定住 ${n0(pre.settlements ?? 0)}`),
       h("div", { class: "scn-grid" },
-        scn("found", "建国して、その国を担当する", "ひとつの国の指導者として、歴史を歩む。", ["首都・国名・国旗・政体・為政者を決める", "役職と国策を整え、戦争と外交を指導する", "出来事の決断は、あなたが下す"], () => openWizard({ mode: "player", onDone: () => start(), onCancel: () => {} }), "play"),
+        scn("found", "建国して、その国を担当する", "ひとつの国の指導者として、歴史を歩む。", ["首都・国名・国旗・政体・為政者を決める", "役職と国家行動で国を整え、戦争と外交を指導する", "出来事の決断は、あなたが下す"], () => openWizard({ mode: "player", onDone: () => start(), onCancel: () => {} }), "play"),
         scn("delegate", "世界に任せて始める", "国を担当せず、創造主として世界の歴史を見守る。", ["国々は自らの意思で興り、争い、滅びる", "必要なときだけ、災厄や介入で歴史に手を入れる", "あとから、好きな国を担当できる"], () => { run({ type: "founding.delegate" }); start(); }, "watch")),
       obs,
     ),
@@ -170,6 +170,7 @@ function start() {
       start();
     },
   };
+  mountExtensions(); // v7.9: js/ui/v79 の拡張（無ければ何もしない）
   shell();
   render();
   clearInterval(S.timer);
@@ -197,7 +198,7 @@ function closeAny() {
   const f = S.full;
   f?.onClose?.();
   S.full = null;
-  if (!CHILD_FULL.includes(f?.key)) S.screen = null; /* 編集・軍団の詳細は、下の画面（国の詳細など）へ戻る */
+  if (!CHILD_FULL.includes(f?.key)) { S.screen = null; S.detail = false; } /* 編集・軍団の詳細は、下の画面（国の詳細など）へ戻る。v7.9: 画面を全部閉じたら、国の詳細のフラグも戻す（技術・国家行動などを国の詳細から開いて閉じると true のまま残っていた） */
   render();
 }
 function render() {

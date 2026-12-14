@@ -127,7 +127,7 @@ export function doctrineBoard(st, mine) {
           },
           lineBadge(l, { on: l.id === cur }),
           h("b", {}, l.ja),
-          h("small", {}, l.en),
+          h("small", {}, String(l.desc ?? "").split("。")[0]),
         ),
       ),
     ),

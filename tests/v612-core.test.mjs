@@ -6,7 +6,6 @@ import { checkWcdeIntegrity } from "../js/core/wcde/integrity.js";
 import { decisionsOf, pendingOf } from "../js/core/wcde/decision-state.js";
 import { timeOf } from "../js/core/wcde/clock.js";
 import { REGIMES, OFFICES, checkOffices, officeEffects, officeUpkeep, officeInfo, MAX_OFFICES } from "../js/core/wcde/regimes.js";
-import { POLICIES, POLICY_CATS, focusOf, slotCount, setPolicy, policyEffects } from "../js/core/wcde/policies.js";
 import { stateFx } from "../js/core/wcde/statefx.js";
 import { corpsOf, corpsFx, ensureCorps, syncCorps, routeTo } from "../js/core/wcde/corps.js";
 import { treatyBetween, atWarWith, signTreaty, declareWar } from "../js/core/civ/diplomacy.js";
@@ -43,13 +42,12 @@ await check("役職の効果は軽く（上限あり）、全部置くと維持�
 });
 await check("役職をすべて置くと、税収の効果は小さく、維持費（国庫）が毎期引かれる。アルゴリズム国家は効果ゼロ", () => {
   const w = fresh(), L = alive(w), big = L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0])), st = own(w, big), ai = alive(w).find((x) => x !== st); /* 維持費の検査は、役職の数に見合う規模の国で行う（世界の状態に依らない） */ const ids = REGIMES[st.regime && REGIMES[st.regime] ? st.regime : "estates_monarchy"].offices; // v7.2.0: 政体が一度も変わらない国は st.regime が空（旧版は早くから設定されていた）
-  st.offices = ids.map((id) => ({ id, holder: { name: "x", look: 0 } })); const fx = stateFx(st); assert.ok(fx.office.count === ids.length); ai.offices = []; /* v7.5.0: AI の国にも官制が置かれるようになった（posts.js）。「役職が無ければ効果ゼロ」を確かめるため、役職を外した国で見る */ assert.equal(stateFx(ai).tax, 0); assert.equal(stateFx(ai).stab, 0);
+  st.offices = ids.map((id) => ({ id, holder: { name: "x", look: 0 } })); const fx = stateFx(st); assert.ok(fx.office.count === ids.length); ai.offices = []; ai.laws = ai.inst = ai.act = undefined; /* v7.6.1: 法・制度・行政命令の規則は別に効く（laws.js）。ここでは役職・国策の効果だけを見る */ /* v7.5.0: AI の国にも官制が置かれるようになった（posts.js）。「役職が無ければ効果ゼロ」を確かめるため、役職を外した国で見る */ assert.equal(stateFx(ai).tax, 0); assert.equal(stateFx(ai).stab, 0);
   // 維持費は、同じ世界・同じ国で「役職をすべて置く」場合と「置かない」場合を比べて確かめる（国庫の増え方は国の経済に依るので、固定の上限とは比べない）
   const w2 = fresh(), L2 = alive(w2), st2 = own(w2, L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0]))); st2.offices = [];
   st.treasury = 1000; st2.treasury = 1000; for (let i = 0; i < 3; i++) { w.sim.advanceMonth(); w2.sim.advanceMonth(); } assert.ok(st.treasury < st2.treasury, `維持費が引かれる ${st.treasury} < ${st2.treasury}`);
 });
 
-console.log("=== 国策（枠）===");
 console.log("=== 決断（時間を止めて選ぶ）===");
 const pairFor = (w, type, to) => { for (const a of alive(w)) { if (a.id === to.id) continue; if (!treatyFeasible(w.civ, a, to, type) && !treatyBetween(w.civ, a, to, type)) return a; } return null; };
 await check("条約の申し出: live でなければ旧来どおり（決断は出ない）。live なら決断が出て時間が止まる。受けると結ばれ、断ると関係が下がる", () => {

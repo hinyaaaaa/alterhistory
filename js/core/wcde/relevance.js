@@ -11,7 +11,7 @@ const KIND_CAT = Object.freeze({
   war_declared: "m", war_ended: "m", battle_fought: "m", siege: "m", territory_occupied: "m", capitulated: "m", conference_opened: "m", peace_signed: "m", conquest: "m", reparations: "m", cession: "m", vassalized: "m", world_war: "m",
   treaty_signed: "d", treaty_ended: "d", alliance_formed: "d", alliance_dissolved: "d", ally_joined: "d", trade_route_opened: "d", trade_cut: "d", diplomacy_failed: "d", call_answered: "d",
   state_formed: "s", state_dissolved: "s", state_merged: "s", state_constituted: "s",
-  famine: "i", disaster_struck: "i", tech_discovered: "i", doctrine_adopted: "i", event_occurred: "i",
+  famine: "i", disaster_struck: "i", tech_discovered: "i", doctrine_adopted: "i", event_occurred: "i", situation_stage: "i",
   religion_founded: "w", religion_schism: "w", religion_spread: "w", ideology_emerged: "w", climate_shift: "w", culture_diverged: "w", language_diverged: "w", catastrophe: "w", world_destroyed: "w", world_reborn: "w", ruin_discovered: "w",
 });
 export const CHRON_KINDS = Object.freeze(Object.keys(KIND_CAT));

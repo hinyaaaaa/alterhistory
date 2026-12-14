@@ -6,10 +6,10 @@ import { S, controlled } from "../v6/store.js";
 import { stateDetail, tDoctrine } from "../v6/views-a.js";
 import { techScreen } from "./tech-view.js";
 import { tInfoV } from "../v6/nation.js";
+import { actionsScreen } from "./actions-view.js";
 import { civ, legacy } from "./panels-common.js";
 import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
 import { personSpec } from "./person-view.js";
-import { postsSpec } from "./post-screens.js";
 import { callSpec } from "./call-screens.js";
 import { pSettings } from "../v6/views-b.js";
 import { Btn, H3, Row, Mut } from "./ui.js";
@@ -18,14 +18,19 @@ import { CHANGELOG } from "../../changelog-data.js";
 
 const stateOf = (id) => civ().states[id];
 const close = () => { S.screen = null; };
+/** v7.9: 拡張の全面画面（js/ui/v79 など）。key ごとに「sc（S.screen）→ 画面の定義 {key, title, build, footer?, onClose?, wide?}」を返す関数を登録する */
+const EXT = new Map();
+export const registerScreen = (key, fn) => { EXT.set(key, fn); };
+export const openScreen = (key, payload = {}) => { S.screen = { key, ...payload }; S.hooks.panel(); };
+export const closeScreen = () => { S.screen = null; S.detail = false; S.hooks.render(); };
 /** 開いている全面画面の定義。なければ null */
 export function screenSpec(sc = S.screen) {
+  if (sc && EXT.has(sc.key)) return EXT.get(sc.key)(sc);
   if (sc?.key === "declare") return declareSpec(sc);
   if (sc?.key === "peace") return peaceSpec(sc);
   if (sc?.key === "mobilize") return mobilizeSpec(sc);
   if (sc?.key === "person") return personSpec(sc); // v7.5 A: 人物の wiki
   if (sc?.key === "callarms") return callSpec(sc); // v7.5.0: 参戦を求める（call-screens.js）
-  if (sc?.key === "posts") return postsSpec(sc); // v7.5.0: 役職・任命（post-screens.js）
   if (sc && ["settings", "shortcut", "about"].includes(sc.key)) return specOf(sc, null);
   const st = sc && stateOf(sc.id);
   if (!st) return null;
@@ -40,6 +45,7 @@ function specOf(sc, st) {
     case "nation": return { key: "nation", title: st.name, build: () => legacy(h("div", { class: "v-nation" }, stateDetail(stateOf(sc.id)))), onClose: () => { close(); S.detail = false; } };
     case "info": return { key: "info", title: `${st.name} の情報`, build: () => legacy(h("div", {}, tInfoV(stateOf(sc.id), mine))), onClose: close };
     case "tech": return { key: "tech", title: "技術", build: () => techScreen(stateOf(sc.id), mine, () => S.hooks.panel()), onClose: close };
+    case "actions": return { key: "actions", title: "国家行動", build: () => actionsScreen(stateOf(sc.id), mine), onClose: close };
     case "doctrine": return { key: "doctrine", title: "軍事ドクトリン", build: () => legacy(h("div", {}, tDoctrine(stateOf(sc.id), mine))), onClose: close };
   }
   return null;
@@ -51,7 +57,7 @@ const open = (key) => (id) => {
   if (key === "nation") S.detail = true;
   S.hooks.panel();
 };
-export const openNationFull = open("nation"), openInfoEdit = open("info"), openTech = open("tech"), openDoctrine = open("doctrine");
+export const openNationFull = open("nation"), openInfoEdit = open("info"), openTech = open("tech"), openDoctrine = open("doctrine"), openActions = open("actions");
 
 export const openGear = (k) => {
   S.screen = { key: k === "save" ? "settings" : k };
@@ -61,7 +67,7 @@ export const openGear = (k) => {
 export const KEYS = [
   ["時間", [["Space", "一時停止／再開"], ["1〜4", "速さを変える（月・3か月・年・5年）"], ["+ / −", "速さを 1 段ずつ上げる／下げる"]]],
   ["画面", [["Esc", "全面画面・確認・吹き出しを閉じる"], ["[ ]", "左パネルを畳む／開く"], ["Ctrl+K", "検索を開く"], ["L", "地図の表示（層）を開く"], ["?", "このショートカット一覧を開く"], ["!", "「いま対応すること」の先頭へ飛ぶ"]]],
-  ["左パネル", [["Q W E R T Y", "左の入口を上から順に開く（担当国: 状況・内政・軍と戦争・外交・世界・年表）"]]],
+  ["左パネル", [["Q W E R T Y", "左のメニューを上から順に開く（担当国: 状況・内政・軍と戦争・外交・世界・年表）"]]],
   ["地図", [["G", "担当国の首都へ移る"], ["クリック", "国を押す → 詳細・外交・宣戦／都市を押す → 吹き出し"], ["ホイール", "拡大・縮小（近づくと小さな都市の名前が出る）"]]],
   ["保存", [["Ctrl+S", "保存ファイルを書き出す"], ["Ctrl+Shift+D", "開発者向けの診断を出す／隠す"]]],
 ];

@@ -43,7 +43,7 @@ await check("指導者の交代（退位・強制）と政体変更", () => {
   assert.ok(V().run({ type: "time.advance", months: 3 }).ok);
 });
 V().S.edit = null; V().S.screen = null; V().S.hub = "domestic"; V().S.hooks.render(); /* v7.3.0: 国家ページのタブは廃止。内政は左パネルの入口 */
-await check("内政の入口: 財政・政策バッジ", () => { assert.ok($$('[id^="fin-"]').length >= 3, "財政の値（税・支出など）の操作"); assert.ok($$(".pslot").length >= 6); const empty = $$(".pslot").find((b) => !b.disabled); click(empty); assert.ok($$(".pcand").length >= 0); });
+await check("内政の入口: 財政・国家行動の要約（国策は廃止）。行動の一覧は全面画面「国家行動」", () => { assert.ok($$('[id^="fin-"]').length >= 3, "財政の値（税・支出など）の操作"); assert.ok($("#actionbox"), "国家行動の要約"); assert.equal($$(".pslot").length, 0, "国策の枠は廃止"); assert.ok($("#open-actions"), "国家行動を開くボタン"); click($("#open-actions")); assert.ok($$(".v-acard").length >= 1, "行動の一覧"); const b = $$("[data-start]").find((x) => !x.disabled); if (b) click(b); assert.equal($$(".v-actions .v-press .v-sr").length, 8, "国の機運"); V().S.screen = null; V().S.hooks.render(); });
 V().S.hub = "diplo"; V().S.hooks.render(); await check("外交の入口", () => { assert.ok($("#lpin").children.length >= 1); });
 V().run({ type: "control.release" }); V().S.screen = null; V().S.hub = "intervene"; V().S.hooks.render(); await check("創造主タブに介入・反乱", () => { assert.ok($(".crtarget")); });
 await check("時間を進めても落ちない", () => { assert.ok(V().run({ type: "time.advance", months: 240 }).ok); });

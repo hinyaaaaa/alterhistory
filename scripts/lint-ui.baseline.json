@@ -1,0 +1,69 @@
+{
+ "hexColor": {
+  "css/base.css": 50,
+  "css/layout.css": 9,
+  "css/nation.css": 53,
+  "css/v7-components.css": 43,
+  "css/v7-legacy.css": 44,
+  "css/v7-shell.css": 9,
+  "css/views.css": 28,
+  "css/widgets.css": 23,
+  "js/ui/v6/alliance.js": 5,
+  "js/ui/v6/battle.js": 14,
+  "js/ui/v6/common.js": 23,
+  "js/ui/v6/decision.js": 5,
+  "js/ui/v6/diplo.js": 19,
+  "js/ui/v6/doctrine.js": 7,
+  "js/ui/v6/main.js": 10,
+  "js/ui/v6/map.js": 36,
+  "js/ui/v6/military.js": 3,
+  "js/ui/v6/nation.js": 53,
+  "js/ui/v6/scenes.js": 75,
+  "js/ui/v6/terrain.js": 50,
+  "js/ui/v6/trees.js": 80,
+  "js/ui/v6/visual.js": 7,
+  "js/ui/v6/war.js": 26,
+  "js/ui/v6/wizard.js": 2,
+  "js/ui/v7/chain-view.js": 4,
+  "js/ui/v7/chrome.js": 1,
+  "js/ui/v7/icons.js": 5,
+  "js/ui/v7/orgchart.js": 8,
+  "js/ui/v7/panels-c.js": 2,
+  "js/ui/v7/panels-common.js": 6,
+  "js/ui/v7/panels-p.js": 8,
+  "js/ui/v7/person-view.js": 8,
+  "js/ui/v7/situation.js": 3,
+  "js/ui/v7/ui.js": 3,
+  "js/ui/v7/war-course-view.js": 13
+ },
+ "roundCorner": {
+  "css/base.css": 3,
+  "css/nation.css": 13,
+  "css/v7-components.css": 12,
+  "css/v7-legacy.css": 1,
+  "css/v7-shell.css": 4,
+  "css/views.css": 1
+ },
+ "englishCaps": {
+  "js/ui/v6/main.js": 6,
+  "js/ui/v6/map.js": 2,
+  "js/ui/v6/scenes.js": 6,
+  "js/ui/v6/views-b.js": 5,
+  "js/ui/v7/chrome.js": 2
+ },
+ "unlabeledInput": {
+  "js/ui/v6/military.js": 2,
+  "js/ui/v6/nation.js": 1,
+  "js/ui/v6/title.js": 1,
+  "js/ui/v6/views-a.js": 1,
+  "js/ui/v6/views-b.js": 4,
+  "js/ui/v6/wizard.js": 2,
+  "js/ui/v7/chrome.js": 1,
+  "js/ui/v7/orgchart.js": 1,
+  "js/ui/v7/situation.js": 1,
+  "js/ui/v7/tech-view.js": 1
+ },
+ "tinyFont": {
+  "js/ui/v7/ui.js": 1
+ }
+}

@@ -8,7 +8,6 @@ import { varOf } from "../js/core/wcde/event-variety.js";
 import { DECISION_HOOKS } from "../js/core/wcde/decisions.js";
 import { pendingOf, decisionsOf } from "../js/core/wcde/decision-state.js";
 import { REGIMES, OFFICES, officeInfo, DEBUFF_JA } from "../js/core/wcde/regimes.js";
-import { POLICIES } from "../js/core/wcde/policies.js";
 import { TREE } from "../js/core/civ/techtree.js";
 import { APP_VERSION } from "../js/version.js";
 
@@ -76,11 +75,5 @@ await check("近代の政体は役職の候補が 25 個以上（xlsx のライ�
 });
 
 console.log("=== 国策 ===");
-await check("国策は 70 個以上。必要な技術は実在し、すべてに図柄と題名がある", () => {
-  const ids = new Set(TREE.map((t) => t.id)), src = readFileSync(new URL("../js/ui/v6/badges.js", import.meta.url), "utf8"), ofText = src.slice(src.indexOf("const OF"), src.indexOf("const SHAPE"));
-  assert.ok(Object.keys(POLICIES).length >= 70, String(Object.keys(POLICIES).length));
-  for (const [id, p] of Object.entries(POLICIES)) { assert.ok(p.ja && p.desc, id); if (p.need) assert.ok(ids.has(p.need), `${id}: ${p.need}`); assert.ok(new RegExp(`\\b${id}:`).test(ofText), `図柄 ${id}`); }
-  const ui = readFileSync(new URL("../js/ui/v6/policy.js", import.meta.url), "utf8"); assert.ok((ui.match(/class: "ptitle"/g) ?? []).length >= 2, "バッジの下に題名");
-});
 await check("版は 7 系（6.21.0 の機能を引き継ぐ）", () => assert.match(APP_VERSION, /^7\./));
 console.log(failed ? `\n${failed} 件失敗` : "\nすべて通りました"); process.exit(failed ? 1 : 0);

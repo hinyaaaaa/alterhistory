@@ -378,7 +378,7 @@ export function doctrineTree({ nodes, branches, status, onPick, selected, vb0 = 
     "空軍の路線（1 つ選ぶ）",
     "#c9b36f",
   );
-  grp(special, "国家固有 3 系統 ★（政体・支持勢力・地形・戦争の経験で決まる）", "#a58bd0");
+  grp(special, "国家固有 3 系統（政体・支持勢力・地形・戦争の経験で決まる）", "#a58bd0");
   for (const b of order) {
     line(`M${cx(b)} ${BUS_Y}V${HEAD_Y}`);
     svg.append(
@@ -395,7 +395,7 @@ export function doctrineTree({ nodes, branches, status, onPick, selected, vb0 = 
       sv(
         "text",
         { x: cx(b), y: HEAD_Y + 15, "text-anchor": "middle", "font-size": 11, fill: b.special ? "#c9b6e8" : "#c8c5bb" },
-        (b.special ? "★ " : "") + b.ja.slice(0, 9),
+        (b.special ? "固有 " : "") + b.ja.slice(0, 9),
       ),
     );
     line(`M${cx(b)} ${HEAD_Y + HEAD_H}V${Y1}`, { stroke: "#2f353e" });

@@ -3,7 +3,7 @@ import { H2, H3, Btn, Card, Row, Tabs, Mut, Table, h, n0, pct } from "./ui.js";
 import { S, run, creator, stateName, aliveStates } from "../v6/store.js";
 import { colorOf, polityJa } from "../v6/common.js";
 import { civ, legacy } from "./panels-common.js";
-import { relationMatrix, pChron } from "./panels-p.js";
+import { relationList, pChron } from "./panels-p.js";
 import { totalPower } from "../../core/wcde/power.js";
 import { effective } from "../../core/wcde/domains/effective.js";
 import { regimeJa } from "../../core/wcde/regimes.js";
@@ -21,7 +21,7 @@ import { clearHl } from "../v6/views-a.js";
 export function pWorldC() {
   const c = civ(), box = h("div", {}, H2("01", "世界")), al = aliveStates(), pop = al.reduce((a, s) => a + s.pop, 0) || 1;
   const wars = Object.values(c.wars).filter((x) => x.status === "active");
-  box.append(h("div", { class: "v-g3" }, h("div", {}, h("b", {}, n0(pop)), h("span", {}, "世界の人口")), h("div", {}, h("b", {}, al.length), h("span", {}, "存続する国")), h("div", {}, h("b", {}, wars.length), h("span", {}, "進行中の戦争"))));
+  void wars; // v7.9: 世界の人口・国数・戦争数は上部バーにあるので、ここでは繰り返さない（以前は上部バー・ここ・統計の 3 か所に同じ数字が出ていた）
   const top = [...al].sort((x, y) => y.pop - x.pop).slice(0, 8), rest = pop - top.reduce((a, s) => a + s.pop, 0);
   box.append(H3("人口の比"), h("div", { style: "display:flex;height:12px;gap:1px;margin-bottom:8px" }, ...top.map((s) => h("i", { style: `flex:${s.pop};background:${colorOf(s.id)}`, title: `${s.name} ${pct(s.pop / pop)}` })), rest > 0 ? h("i", { style: `flex:${rest};background:#445` }) : null));
   for (const s of top.slice(0, 5)) box.append(Row({ color: colorOf(s.id), title: s.name, small: pct(s.pop / pop), onclick: () => S.hooks.select(s.id) }));
@@ -59,7 +59,7 @@ export function pWarC() {
 }
 export function pDiploC() {
   const c = civ(), box = h("div", {}, H2("04", "外交")), al = aliveStates().sort((x, y) => y.pop - x.pop);
-  if (al.length) box.append(H3("全国の関係", "大きい国から12か国"), relationMatrix(al[0].id, 11));
+  if (al.length) box.append(H3("全国の関係", "最大の国から見た関係"), relationList(al[0].id, 30));
   box.append(H3("条約・使節・制裁"), legacy(pDiplo()));
   return box;
 }

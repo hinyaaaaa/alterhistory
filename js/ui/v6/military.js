@@ -162,7 +162,7 @@ function corpsDetail(cp, view, st) {
     ),
   );
   out.append(
-    lb("指揮官と副官", "COMMAND"),
+    lb("指揮官と副官"),
     personBox(cp, "commander", st, view.pool),
     ...Object.keys(OFFICER_SLOTS).map((s) => personBox(cp, s, st, view.pool)),
   );
@@ -204,7 +204,7 @@ function corpsDetail(cp, view, st) {
   wsel.addEventListener("change", fill);
   fill();
   out.append(
-    lb("作戦の命令", "ORDERS"),
+    lb("作戦の命令"),
     n(
       "進軍は敵の土地へ。着くと作戦が始まる。包囲は城や都市を攻め、複数の軍団で同じ目標を包囲すると速く落とせる。守備は味方の土地で迎え撃つ。撤退は戦わず退く。お任せは従来どおり自動で動く。",
     ),
@@ -233,7 +233,7 @@ function corpsDetail(cp, view, st) {
   // 部隊
   const others = view.list.filter((x) => x.id !== cp.id && x.at === cp.at && x.service === cp.service);
   out.append(
-    lb("部隊", "UNITS"),
+    lb("部隊"),
     ...cp.units.map((u) => {
       const inp = h("input", { value: u.name, maxlength: 20, "data-unit": u.id }),
         kinds = Object.entries(UNIT_KINDS).filter(([k, K]) => K.service === cp.service && K.need(st, ctx())),
@@ -308,7 +308,7 @@ function corpsDetail(cp, view, st) {
         style: "width:70px",
       });
     out.append(
-      lb("構成（兵種ごとの人数）", "COMPOSITION"),
+      lb("構成（兵種ごとの人数）"),
       n(
         cp.comp === "manual"
           ? "手動です。国家の人数（軍制）を超える兵種は、比例して縮みます。"
@@ -392,7 +392,7 @@ function corpsDetail(cp, view, st) {
       ...others.map((x) => h("option", { value: x.id }, x.name)),
     );
   out.append(
-    lb("編成", "ORGANIZE"),
+    lb("編成"),
     n(`軍団は ${view.max} まで。分けるときは、新しい軍団の指揮官を候補から選ぶ（費用：兵力の 0.1% × 割合）。`),
     h(
       "div",
@@ -442,7 +442,7 @@ const quota = (list, cp) => { const tot = list.reduce((a, x) => a + (x.size ?? 0
 export function pMilitary() {
   const c = civ(),
     cs = controlled(),
-    box = h("div", {}, h("div", { class: "code" }, "MILITARY"), h("h2", {}, "軍"));
+    box = h("div", {}, h("h2", {}, "軍"));
   if (!cs) {
     box.append(n("担当国家がありません。国家を担当すると、軍団を率いて戦えます。"));
     return box;
@@ -591,13 +591,8 @@ export function pMilitary() {
                 "div",
                 { class: "bar2" },
                 bar(cp.commander.skill, "#6fa8c9"),
-                h(
-                  "span",
-                  { class: "chip" },
-                  cp.order.kind === "auto" ? "自動" : (ORDER_KINDS[cp.order.kind] ?? cp.order.kind),
-                ),
               ),
-              h("div", { class: "chips" }, ...traitChips(cp.commander)),
+              h("div", { class: "chips" }, cp.order.kind === "auto" ? null : h("span", { class: "chip" }, ORDER_KINDS[cp.order.kind] ?? cp.order.kind), ...traitChips(cp.commander)), // v7.9: 既定の「自動」は札にしない（全軍団に付いて行が高くなっていた）。命令を出した軍団だけ札が出る
             ),
           ),
         ),

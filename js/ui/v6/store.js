@@ -1,6 +1,6 @@
 // v6 UI の状態（画面の一時状態だけ。世界の正本は w にあり、ここには置かない）
 import { dispatch, AUTHORITY as A } from "../../core/wcde/contract.js";
-import { notify } from "./notify.js";
+import { notify, notifyBlocked, notifyOutcome } from "./notify.js";
 export const S = {
   w: null,
   hub: null,
@@ -37,10 +37,82 @@ const LABEL = {
   "control.release": "担当の解除",
   "calendar.edit": "暦の表示名の変更",
   "creator.techGrant": "技術の付与",
+  "alliance.create": "同盟の結成",
+  "alliance.expel": "同盟からの除名",
+  "alliance.invite": "同盟への招待",
+  "alliance.leave": "同盟からの脱退",
+  "alliance.rename": "同盟の改名",
+  "alliance.respondCall": "参戦要請への返答",
+  "alliance.setObligation": "同盟の義務の変更",
+  "alliance.suggestName": "同盟名の提案",
+  "alliance.transferLead": "盟主の交代",
+  "capital.move": "遷都",
+  "clock.run": "時間の進行",
+  "clock.setSpeed": "速さの変更",
+  "conference.bid": "講和の要求",
+  "conference.convene": "講和会議の招集",
+  "conference.finish": "講和会議の決着",
+  "conference.retract": "要求の取り下げ",
+  "creator.declareWar": "創造主による宣戦",
+  "creator.dismissLeader": "為政者の罷免",
+  "creator.forceEvent": "出来事の発生",
+  "creator.found": "国の創設",
+  "creator.killFigure": "人物の死亡",
+  "creator.makePeace": "創造主による講和",
+  "creator.setFlag": "状態の設定",
+  "creator.setRelation": "関係値の変更",
+  "creator.setScar": "歴史の傷の設定",
+  "creator.techEdit": "技術の編集",
+  "creator.techEditReset": "技術編集の取り消し",
+  "decision.resolve": "決断",
+  "diplomacy.dependency": "従属関係の変更",
+  "diplomacy.pactCreate": "条約の結成",
+  "diplomacy.pactJoin": "条約への加盟",
+  "diplomacy.pactLeave": "条約からの離脱",
+  "diplomacy.propose": "条約の提案",
+  "doctrine.switch": "ドクトリンの切り替え",
+  "doctrine.switchCost": "ドクトリン切り替えの費用の確認",
+  "founding.delegate": "世界に任せる",
+  "founding.found": "建国",
+  "founding.options": "建国の候補",
+  "founding.refresh": "候補の引き直し",
+  "news.ack": "ニュースの確認",
+  "ops.covert": "工作",
+  "ops.nuclear": "核の使用",
+  "ops.nukeTargets": "核の標的の確認",
+  "ops.run": "作戦の実行",
+  "pace.set": "歩調の設定",
+  "peace.accept": "講和の受諾",
+  "peace.predict": "講和の見込み",
+  "peace.propose": "講和の提案",
+  "peace.reject": "講和の拒否",
+  "post.appoint": "任命",
+  "post.dismiss": "解任",
+  "state.setOffices": "役職の設定",
+  "state.setOrbat": "軍の編成",
+  "state.setOrg": "官制の変更",
+  "surrender.accept": "降伏の受諾",
+  "surrender.counter": "降伏への逆提案",
+  "surrender.resist": "降伏の拒否",
+  "tech.preview": "技術の確認",
+  "time.advance": "時間の進行",
+  "uprising.plan": "反乱の計画",
+  "uprising.start": "反乱の開始",
+  "view.past": "過去の表示",
+  "war.callToArms": "参戦の要請",
+  "war.declare": "宣戦",
+  "war.predict": "戦況の予測",
+  "war.setPlan": "作戦計画の設定",
+  "war.setStance": "方針の設定",
+  "war.setTactics": "戦術の設定",
+  "war.view": "戦争の表示",
 };
 const tell = (c, r, quiet) => {
-  const n = LABEL[c.type] ?? c.type;
-  if (!r.ok) notify("error", `${n}に失敗: ${r.error ?? "不明なエラー"}`);
+  const n = LABEL[c.type] ?? "この操作"; // 内部の命令名は出さない
+  if (r.ok) return;
+  // 断られた・受け入れられなかった等は「失敗」ではなく結果として知らせる（赤にしない）
+  if (/受け入れられなかった|断られ|応じなかった|拒否された/.test(r.error ?? "")) notifyOutcome(n, r.error);
+  else notifyBlocked(n, r.error ?? "理由は分かりません");
 };
 export const run = (c) => {
   const r = dispatch(S.w, { authority: A.ADMIN, ...c });

@@ -42,7 +42,7 @@ import { APP_VERSION_LABEL, APP_BUILD_ID } from "../../version.js";
 const civ = () => S.w.civ,
   date = (mi) => formatWorldDate(S.w, mi),
   note = (t) => h("p", { class: "n" }, t),
-  head = (code, ja) => [h("div", { class: "code" }, code), h("h2", {}, ja)];
+  head = (_code, ja) => [h("h2", {}, ja)]; // v7.9: 英語の見出しは出さない（第 1 引数は旧呼び出しとの互換のため残す）
 const OUT = {
   aggressor_victory: "攻撃側の勝利",
   defender_victory: "防衛側の勝利",
@@ -294,7 +294,7 @@ export function pCreator() {
   );
   box.append(
     note("世界を見守る立場でできることを、ここにまとめています。"),
-    lb("国家への介入・反乱", "INTERVENE"),
+    lb("国家への介入・反乱"),
     h(
       "div",
       { class: "rowb" },
@@ -304,7 +304,7 @@ export function pCreator() {
       }),
     ),
     crTarget(pick),
-    lb("国家をつくる", "CREATE A NATION"),
+    lb("国家をつくる"),
     note("国名・政体・役職・為政者・首都・技術を決めて、新しい国を世界に生みます（担当はしません）。"),
     h(
       "div",
@@ -324,7 +324,7 @@ export function pCreator() {
         { id: "cr-found" },
       ),
     ),
-    lb("国家を担当する", "TAKE CONTROL"),
+    lb("国家を担当する"),
     h(
       "div",
       { class: "rowb" },
@@ -370,7 +370,7 @@ export function catastropheBox() {
   return h(
     "div",
     {},
-    lb("創造主の災厄", "CATASTROPHE"),
+    lb("創造主の災厄"),
     nm,
     why,
     h("div", { class: "rowb" }, h("small", {}, "人口の損失 %"), mor, sl),
@@ -485,7 +485,7 @@ export function pSettings() {
         ...(errs.length ? [["整合性の検査", `${errs.length} 件の問題`]] : []),
       ],
     ),
-    lb("時代", "ERAS"),
+    lb("時代"),
     ...eraRows,
     h(
       "div",
@@ -505,7 +505,7 @@ export function pSettings() {
         { id: "era-add" },
       ),
     ),
-    lb("保存・読み込み・出力", "SAVE / EXPORT"),
+    lb("保存・読み込み・出力"),
     h(
       "div",
       { class: "rowb" },
@@ -529,9 +529,17 @@ export function fileLoader(done) {
     onchange: async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      const r = await unpackSaveAsync(new Uint8Array(await f.arrayBuffer()), {}, { store: await ensureStore() });
+      let r;
+      try {
+        r = await unpackSaveAsync(new Uint8Array(await f.arrayBuffer()), {}, { store: await ensureStore() });
+      } catch (err) {
+        r = { ok: false, errors: [`ファイルを読み取れませんでした（${err?.message ?? err}）。壊れているか、保存ファイルではありません`] };
+      }
+      e.target.value = ""; // 同じファイルをもう一度選べるように
       if (!r.ok) {
-        alert("読み込めません:\n" + r.errors.join("\n"));
+        // v7.9: alert() をやめ、アプリ内のダイアログに理由を出す
+        const { openDialog, closeDialog } = await import("../v7/frame.js"), { Btn, Mut } = await import("../v7/ui.js");
+        openDialog({ title: "読み込めません", build: () => h("div", { id: "load-fail" }, Mut(`「${f.name}」は開けませんでした。理由:`), h("ul", {}, ...r.errors.map((m) => h("li", {}, m)))), footer: [Btn("閉じる", closeDialog, "", { id: "load-fail-close" })] });
         return;
       }
       (done ?? S.hooks.loaded)(r.w, r.warnings);

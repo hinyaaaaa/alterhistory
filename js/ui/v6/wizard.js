@@ -456,8 +456,8 @@ export function openWizard(opts) {
       "div",
       { class: "wstep" },
       h("p", { class: "wnote" }, "政体に合った役職の候補から、この国の組織図をつくります。候補をすべて置いても構いません。置くほど維持費がかかります。"),
-      h("button", { class: "wcard on", id: "wz-org", onclick: open }, h("b", {}, "組織図を開く（全画面）"), h("small", {}, `${D.org.nodes.length} 役職・矢印 ${D.org.links.length} 本`)),
-      h("div", { class: "wgrid o" }, ...D.org.nodes.map((n) => h("div", { class: "wcard", "data-office": n.id }, h("b", {}, n.name ?? officeJa(n.id)), h("small", { class: "dim" }, n.status.map((x) => STATUS_JA[x]).join("・") || OFFICE_DOMAIN_JA[OFFICES[n.id]?.[1]] || "")))),
+      h("button", { class: "wcard on", id: "wz-org", onclick: open }, h("b", {}, "組織図を開く（全画面）"), h("small", {}, `${D.org.nodes.length} 役職（主要な席は初めから置かれています）`)),
+      h("p", { class: "wlist" }, `置く役職: ${D.org.nodes.map((n) => n.name ?? officeJa(n.id)).join("・")}`),
       h("div", { class: "wcount" }, st.join("　")),
     );
   };
@@ -741,7 +741,8 @@ export function openWizard(opts) {
         "",
         { id: "wz-cancel" },
       ),
-      h("span", { style: "flex:1" }),
+      // v7.9: 「次へ」が押せないときは、何を決めればよいかを横に出す（以前は灰色のまま理由がなかった）
+      h("span", { style: "flex:1", class: "v-why", id: "wz-why" }, !last && !valid(k) ? ({ capital: "首都にする場所を地図で選んでください", name: "国名を入れてください", flag: "国旗を決めてください", regime: "国の形を 1 つ選んでください", offices: "役職を置いてください", leader: "為政者を選んでください", doctrine: "軍事ドクトリンを選んでください" }[k] ?? "") : ""),
       i > 0
         ? btn(
             "戻る",

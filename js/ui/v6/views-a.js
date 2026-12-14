@@ -55,8 +55,10 @@ import {
   MAX_OFFICES,
 } from "../../core/wcde/regimes.js";
 import { pastView } from "../../core/civ/archive.js";
-import { tInfoV, tDomesticV, tMilitaryV, tDiplomacyV, nationHero } from "./nation.js";
+import { tInfoV, tMilitaryV, tDiplomacyV, nationHero } from "./nation.js";
 import { confirmWar } from "./warconfirm.js";
+/** 介入の数値表示: 3 以下の小数は %、大きな数は桁区切りと万・億。生の小数は出さない */
+const fmtIv = (v) => { if (v == null || !Number.isFinite(v)) return "なし"; const a = Math.abs(v); if (a >= 1e12) return "上限なし"; if (a >= 1e8) return (v / 1e8).toFixed(1).replace(/\.0$/, "") + "億"; if (a >= 1e4) return Math.round(v / 1e4).toLocaleString("ja-JP") + "万"; if (a >= 100) return Math.round(v).toLocaleString("ja-JP"); return a <= 3 && !Number.isInteger(v) ? Math.round(v * 100) + "%" : String(Math.round(v * 100) / 100); };
 const DOMAIN_JA = {
   economy: "経済",
   military: "軍事",
@@ -97,7 +99,6 @@ export function pGeo() {
     box = h(
       "div",
       {},
-      h("div", { class: "code" }, "GEOGRAPHY"),
       h("h2", {}, "地理"),
       note("各レイヤーを自由に重ねられます。塗りの層は不透明度も変えられます。"),
     );
@@ -191,10 +192,12 @@ export function sectioned(sections, rowH, renderRow) {
   const rows = [];
   for (const sec of sections) {
     if (!sec.rows.length) continue;
-    rows.push({ hdr: `${sec.title}（${sec.rows.length}）` });
-    if (!sec.fold || !S.fold?.[sec.fold]) for (const r of sec.rows) rows.push(r);
+    const closed = !!(sec.fold && S.fold?.[sec.fold]);
+    // v7.9: 畳める見出しは押して開閉できる（以前は畳んだまま開く手段がなく、終結した戦争の一覧に辿り着けなかった）
+    rows.push({ hdr: `${sec.fold ? (closed ? "▸ " : "▾ ") : ""}${sec.title}（${sec.rows.length}）`, fold: sec.fold });
+    if (!closed) for (const r of sec.rows) rows.push(r);
   }
-  return vlist(rows, rowH, (r) => (r.hdr ? h("div", { class: "grp", style: "cursor:default" }, r.hdr) : renderRow(r)));
+  return vlist(rows, rowH, (r) => (r.hdr ? h("div", { class: "grp", style: r.fold ? "cursor:pointer" : "cursor:default", ...(r.fold ? { role: "button", tabindex: "0", onclick: () => { (S.fold ??= {})[r.fold] = !S.fold[r.fold]; S.hooks.panel(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (S.fold ??= {})[r.fold] = !S.fold[r.fold]; S.hooks.panel(); } } } : {}) }, r.hdr) : renderRow(r)));
 }
 export const clearHl = () => {
   if (S.map) {
@@ -217,7 +220,7 @@ const back = (label, on) =>
 /* ---------- 国家: 一覧（担当国が最上位・存続中／滅亡）と詳細（一覧は詳細の下には出さない） ---------- */
 export function pNations() {
   const c = civ(),
-    box = h("div", {}, h("div", { class: "code" }, "NATIONS"), h("h2", {}, "国家"));
+    box = h("div", {}, h("h2", {}, "国家"));
   if (S.detail && S.sel && c.states[S.sel]) {
     box.append(
       back("国家一覧", () => {
@@ -270,18 +273,24 @@ export function stateDetail(st) {
     "div",
     { class: "rs" },
     nationHero(c.states[st.id], mine),
-    h("div", { class: "nav-go" }, h("small", {}, "ほかの画面へ"), ...(mine ? [go("内政（役職・国策・財政）", hub("domestic"), "go-domestic"), go("軍と戦争", hub("war"), "go-war"), go("外交", hub("diplo"), "go-diplo")] : []), go("技術ツリー", () => S.hooks.openTech?.(st.id), "go-tech"), go("軍事ドクトリン", () => S.hooks.openDoctrine?.(st.id), "go-doctrine")),
+    h("div", { class: "nav-go" }, h("small", {}, "ほかの画面へ"), ...(mine ? [go("内政（財政・国家行動・役職）", hub("domestic"), "go-domestic"), go("軍と戦争", hub("war"), "go-war"), go("外交", hub("diplo"), "go-diplo")] : []), go("技術ツリー", () => S.hooks.openTech?.(st.id), "go-tech"), go("軍事ドクトリン", () => S.hooks.openDoctrine?.(st.id), "go-doctrine")),
     S.notice ? why(S.notice) : null,
     tInfoV(st, mine),
   );
 }
+/** v7.7.1: 役職の唯一の画面。組織図の全画面で、任命・解任・役職の構成・矢印・状態をまとめて扱う */
+export function openStateOrg(st, mine) {
+  const rg = regimeOf(st), offs = st.offices ?? [], can = st.alive && (mine || !controlled());
+  const org0 = st.org && st.orgRegime === rg ? st.org : orgFromIds(rg, offs.length ? offs.map((o) => o.id) : defaultOffices(rg));
+  openOrgChart({ regime: rg, org: org0, title: `${st.name}の組織図`, live: { stateId: st.id }, onSave: can ? (o) => { S.notice = null; if (mine) act({ type: "state.setOrg", org: o }); else creator({ type: "state.setOrg", stateId: st.id, org: o }); S.hooks.panel(); } : () => {} });
+}
 /* ---------- 官制・役職（v6.4.0）: 担当国（と創造主）は、いつでも組み替えられる ---------- */
-export function officesBox(st, mine) {
+export function officesBox(st, mine, opts = {}) {
   const rg = regimeOf(st),
     R = REGIMES[rg],
     offs = st.offices ?? [],
     can = st.alive && (mine || !controlled()),
-    box = h("div", {}, lb("官制・役職", "OFFICES"), note(`${R.ja}・元首は${officeJa(R.ruler)}`), st.alive ? h("button", { class: "v-btn s", id: "open-posts", onclick: () => { S.pst = { tab: "appoint", sel: null }; S.screen = { key: "posts", id: st.id }; S.hooks.panel(); } }, "役職への任命を全画面で開く") : null); // v7.5.0: 任命の全画面（post-screens.js）への入口
+    box = h("div", {}, opts.bare ? null : lb("官制・役職"), note(`${R.ja}・元首は${officeJa(R.ruler)}`), st.alive ? h("button", { class: "v-btn s", id: "open-posts", onclick: () => openStateOrg(st, mine) }, "組織図を開く（任命・構成）") : null); // v7.5.0: 任命の全画面（post-screens.js）への入口
   { // v7.1.0: 政体とは別に選ぶ 3 つの軸
     const ax = axisOf(st, rg), nm = (list, id) => list.find((x) => x.id === id)?.ja ?? id;
     box.append(h("div", { class: "chips sm axes" }, h("span", {}, `経済 ${nm(ECONOMY, ax.economy)}`), h("span", {}, `構造 ${nm(STRUCTURE, ax.structure)}`), h("span", {}, `思想 ${nm(IDEOLOGY, ax.ideology)}`)));
@@ -312,11 +321,6 @@ export function officesBox(st, mine) {
     const sm = officeSummary(st);
     if (sm) box.append(sm);
   }
-  if (!can) return box;
-  // v7.5.0: 官制は、組織図の全画面キャンバスで組み替える（役職・矢印・状態・表示名・位置。いつでも・費用なし）。置くほど維持費がかかり、多すぎると官僚が肥大して安定が下がる
-  const org0 = st.org && st.orgRegime === rg ? st.org : orgFromIds(rg, offs.length ? offs.map((o) => o.id) : defaultOffices(rg));
-  box.append(h("div", { class: "oedit", id: "off-edit" }, h("b", { class: "oe-h" }, "組織図"), h("small", {}, `いま ${org0.nodes.length} 役職・矢印 ${org0.links.length} 本。全画面で、役職の追加・削除・改名・配置・矢印・状態を編集できます（費用なし）。`),
-    btn("組織図を開く", () => openOrgChart({ regime: rg, org: org0, title: `${st.name}の組織図`, onSave: (o) => { S.notice = null; if (mine) act({ type: "state.setOrg", org: o }); else creator({ type: "state.setOrg", stateId: st.id, org: o }); S.hooks.panel(); } }), "", { id: "org-open" })));
   return box;
 }
 /* ---------- 反乱・革命（v6.4.0）: 型を選び、中心地を地図で選ぶ。規模は WCDE が決める ---------- */
@@ -324,7 +328,7 @@ export function uprisingBox(st) {
   return h(
     "div",
     {},
-    lb("反乱・革命", "UPRISING"),
+    lb("反乱・革命"),
     h(
       "div",
       { class: "rowb" },
@@ -489,9 +493,9 @@ export function creatorBox(st) {
         .slice(0, 60)
         .map((x) => h("option", { value: x.id }, x.name)),
     ),
-    val = h("input", { id: "iv-val", type: "number", step: "any", style: "width:90px" }),
-    half = h("input", { id: "iv-half", type: "number", placeholder: "半減期(月)", style: "width:90px" }),
-    rsn = h("input", { id: "iv-why", placeholder: "理由の注釈" }),
+    val = h("input", { id: "iv-val", type: "number", step: "any", "aria-label": "補正する値", style: "width:100%" }),
+    half = h("input", { id: "iv-half", type: "number", "aria-label": "補正が半分に薄れるまでの月数", style: "width:100%" }),
+    rsn = h("input", { id: "iv-why", placeholder: "理由の注釈", "aria-label": "介入の理由の注釈" }),
     info = h("p", { class: "n", id: "iv-info" });
   const upd = () => {
     const k = field.value,
@@ -502,7 +506,7 @@ export function creatorBox(st) {
     info.textContent =
       nm == null
         ? "まだ算出されていません"
-        : `通常計算値 ${r2(nm)}・有効値 ${r2(effective(c, st, k, o))}・範囲 ${FIELDS[k].min}〜${FIELDS[k].max}・既定の半減期 ${FIELDS[k].half}か月`;
+        : `通常の値 ${fmtIv(nm)}、いまの値 ${fmtIv(effective(c, st, k, o))}。指定できる範囲は ${fmtIv(FIELDS[k].min)} 〜 ${fmtIv(FIELDS[k].max)}。補正は ${FIELDS[k].half} か月で半分に薄れます。`;
   };
   field.addEventListener("change", upd);
   other.addEventListener("change", upd);
@@ -514,11 +518,9 @@ export function creatorBox(st) {
   return h(
     "div",
     {},
-    lb("創造主の介入", "INTERVENTION"),
-    note(
-      "計算される値に一時的な補正を入れます。補正は時間とともに通常値へ戻りますが、介入中に起きた結果は戻りません。",
-    ),
-    h("div", { class: "rowb" }, field, other, val, half),
+    lb("創造主の介入"),
+    h("div", { class: "rowb" }, field, other),
+    h("div", { class: "rowb ivf" }, h("label", {}, h("small", {}, "補正する値"), val), h("label", {}, h("small", {}, "半分に薄れるまで（月）"), half)),
     rsn,
     h(
       "div",

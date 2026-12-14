@@ -13,7 +13,17 @@ import { lightOutlook } from "../v6/warconfirm.js";
 import { TACTICS, availableTactics, tacticSlots } from "../../core/wcde/war-tactics.js";
 import { TECH } from "../../core/civ/tech.js";
 import { dispatch, AUTHORITY as A } from "../../core/wcde/contract.js";
+import { treatyBetween, atWarWith } from "../../core/civ/diplomacy.js";
+import { openDiploWith } from "../v6/nav-a.js";
 
+/** 宣戦できない理由（なければ null）。core の war.declare と同じ条件。押してから「できません」と出さず、画面に先に出す */
+export function declareBlock(A_, B) {
+  const c = civ();
+  if (atWarWith(c, A_, B)) return "すでに交戦中です";
+  if (treatyBetween(c, A_, B, "nonaggression")) return "不可侵条約があります。外交で破棄してから宣戦できます";
+  if (treatyBetween(c, A_, B, "alliance") || treatyBetween(c, A_, B, "defensive")) return "同盟国には宣戦できません";
+  return null;
+}
 const D = () => (S.decl ??= { goals: [], corps: null, cmd: {}, pred: null, key: "" });
 const SVC = { land: "陸軍", sea: "海軍", air: "空軍", space: "宇宙軍" };
 const flagBox = (st) => h("div", { class: "v-flagbox", style: "width:52px;height:35px;border:1px solid var(--lh);overflow:hidden" }, stateFlagEl(st, 52));
@@ -33,7 +43,7 @@ export function openDeclare(attackerId, targetId) {
 export function declareSpec(sc) {
   const c = civ(), A_ = c.states[sc.id], B = c.states[sc.target];
   if (!A_?.alive || !B?.alive) return null;
-  return { key: "declare", title: "宣戦", build: () => declareBody(sc, A_, B), footer: () => [Btn("やめる", () => { S.screen = null; S.decl = null; S.hooks.panel(); }, "g"), Btn("開戦する", () => doDeclare(sc), "d", { id: "declare-go" })], onClose: () => { S.screen = null; S.decl = null; } };
+  return { key: "declare", title: "宣戦", build: () => declareBody(sc, A_, B), footer: () => { const why = declareBlock(A_, B); return [why ? h("span", { class: "v-why", id: "declare-why" }, why) : null, why && /不可侵/.test(why) ? Btn("外交を開く", () => { S.screen = null; S.decl = null; openDiploWith(civ(), B.id); }, "g") : null, Btn("やめる", () => { S.screen = null; S.decl = null; S.hooks.panel(); }, "g"), Btn("開戦する", () => doDeclare(sc), "d", { id: "declare-go", disabled: !!why })].filter(Boolean); }, onClose: () => { S.screen = null; S.decl = null; } };
 }
 function declareBody(sc, A_, B) {
   // v7.3.0: 宣戦で決めるのは「相手・戦争目的・戦術」。部隊ごとの指揮はなし。動員は、方針（攻勢・均衡・守勢）と規模（控えめ・標準・総力）で決まる。
@@ -50,7 +60,7 @@ function declareBody(sc, A_, B) {
   const right = h("div", { class: "v-dr" }, H3("2　方針と規模", `動員する軍団は ${corps.length} 個（兵力 ${n0(corps.reduce((a, x) => a + x.size, 0))} 人）`));
   right.append(h("div", { class: "v-fd" }, h("span", {}, "方針"), ...[["offensive", "攻勢"], ["balanced", "均衡"], ["defensive", "守勢"]].map(([k, ja]) => chip(d.posture === k, ja, () => { d.posture = k; re(); }, { "data-posture": k }))), h("div", { class: "v-fd" }, h("span", {}, "規模"), ...[[0.5, "控えめ"], [0.75, "標準"], [1, "総力"]].map(([k, ja]) => chip(d.commit === k, ja, () => { d.commit = k; re(); }, { "data-commit": k }))), Mut("総力は戦力が最大になる代わりに、民と国庫の負担が重い。控えめは守りに余裕を残す。"));
   right.append(H3("3　戦術", `同時に ${slots} つまで。技術で解禁された戦略から選ぶ（ドクトリンとは別）`));
-  right.append(h("div", {}, ...Object.entries(TACTICS).map(([id, t]) => { const ok = avail.has(id), on = d.tactics.includes(id); return h("span", { class: "v-chip" + (on ? " on" : "") + (ok ? "" : " off"), "data-tactic": id, title: ok ? t.note : `${t.note}（技術が必要: ${TECH[t.need]?.name ?? t.need}）`, onclick: () => { if (!ok) return; d.tactics = on ? d.tactics.filter((x) => x !== id) : d.tactics.length < slots ? [...d.tactics, id] : [...d.tactics.slice(1), id]; re(); } }, t.ja + (ok ? "" : " 🔒")); })), Mut(d.tactics.length ? d.tactics.map((id) => `${TACTICS[id].ja}: ${TACTICS[id].note}`).join(" ／ ") : "戦術を選ばなくても戦えます。戦争中も変えられます（切り替えに 3 か月かかる）。"));
+  right.append(h("div", {}, ...Object.entries(TACTICS).map(([id, t]) => { const ok = avail.has(id), on = d.tactics.includes(id); return h("span", { class: "v-chip" + (on ? " on" : "") + (ok ? "" : " off"), "data-tactic": id, title: ok ? t.note : `${t.note}（技術が必要: ${TECH[t.need]?.name ?? t.need}）`, onclick: () => { if (!ok) return; d.tactics = on ? d.tactics.filter((x) => x !== id) : d.tactics.length < slots ? [...d.tactics, id] : [...d.tactics.slice(1), id]; re(); } }, t.ja + (ok ? "" : "（未解禁）")); })), Mut(d.tactics.length ? d.tactics.map((id) => `${TACTICS[id].ja}: ${TACTICS[id].note}`).join(" ／ ") : "戦術を選ばなくても戦えます。戦争中も変えられます（切り替えに 3 か月かかる）。"));
   return h("div", {}, h("div", { style: "display:flex;align-items:center;gap:22px;margin-bottom:8px" }, h("div", { style: "display:flex;gap:12px;align-items:center" }, flagBox(A_), h("b", { style: "font:700 20px var(--mi)" }, A_.name)), h("span", { class: "v-mut" }, "→"), h("div", { style: "display:flex;gap:12px;align-items:center" }, flagBox(B), h("b", { style: "font:700 20px var(--mi)" }, B.name))), h("div", { class: "v-two", style: "grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px" }, left, right));
 }
 function doDeclare(sc) {

@@ -16,7 +16,6 @@ import { createPact, leavePact, joinPact, pactAccepts, pactsOf, PACT_PURPOSES } 
 import { atWarWith, endTreaty, declareWar } from "../civ/diplomacy.js";
 import { directWar } from "./warfare.js";
 import { resolveDecision } from "./decisions.js";
-import { setPolicy } from "./policies.js";
 import { pursueRegime } from "./transition.js";
 import { creatorForceEvent, creatorDismissLeader, creatorSetScar } from "./events.js";
 import { canonRegime } from "./regimes.js";
@@ -32,6 +31,8 @@ import { pendingOf } from "./decision-state.js";
 import { planTechEdit, techEdit, techEditReset, techGrant } from "./techedit.js";
 import { registerWarCommands } from "./war-commands.js";
 import { registerPostCommands, stepMilitaryPosts } from "./posts.js";
+import { startAction, cancelAction, forceAction } from "./nation-actions.js";
+import { creatorStartSituation, creatorSetLaw } from "./situations.js";
 
 const ALL = ["prehistory", "founding", "running"];
 let registered = false;
@@ -114,7 +115,6 @@ corpsCmd("corps.dismissChief", (ctx, st, c) => dismissChief(st, c));
 corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   corpsCmd("corps.commit", (ctx, st, c) => commitWar(ctx, st, c));
   // v6.12.0: 国策（分野ごとの枠に入れる）。担当国家だけ
-  defineCommand("focus.set", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; const r = setPolicy(w.sim.ctx, st, { category: c.category, slot: c.slot, policyId: c.policyId ?? null }); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
   // 戦争の高位の方針（posture 攻勢/均衡/守勢・投入割合・重点の戦域）。作戦の立案と実行は AI と同じ経路（プレイヤーは個々の作戦を直接動かさない）
   defineCommand("war.direct", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId], war = w.civ.wars[c.warId]; if (!st?.alive) return { ok: false, error: "その国家は存在しません" }; if (!war) return { ok: false, error: "その戦争はありません" }; const r = directWar(w.sim.ctx, st, war, { posture: c.posture ?? null, commit: c.commit ?? null, focus: c.focus }); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
   // 動員と戦略を一度に決める入口（画面はこれだけ呼べばよい）。corpsIds＝出す部隊、posture/commit/focus＝戦略、orders＝自分で指揮する部隊（省略可）。
@@ -143,6 +143,12 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   } });
   // v7.2.0: 担当国の政体変更は、一瞬では変わらず局面を始める（危機で方法を選ぶ）。創造主は直接変える
   idCmd("state.rename", (ctx, st, c) => changeName(ctx, st, c.name)); idCmd("state.setRegime", (ctx, st, c) => (c.authority === A.CREATOR ? changeRegime(ctx, st, c.regime, { creator: true }) : pursueRegime(ctx, st, canonRegime(c.regime)))); idCmd("state.setFlag", (ctx, st, c) => changeFlag(ctx, st, c.flag));
+  // v7.6.1: 国家行動（法・決断・交渉・行政命令・国家計画）。着手・中止・強行。創造主の直接命令: 局面を始める・法を定める
+  idCmd("action.start", (ctx, st, c) => { const r = startAction(ctx, st, String(c.key), { target: c.target ?? null, via: c.authority === A.CREATOR ? "creator" : "player" }); return r.ok ? { ok: true, id: r.act.id, months: r.months } : r; });
+  idCmd("action.cancel", (ctx, st, c) => cancelAction(ctx, st, String(c.actId)));
+  idCmd("action.force", (ctx, st, c) => forceAction(ctx, st, String(c.actId)));
+  defineCommand("creator.startSituation", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorStartSituation(w.sim.ctx, c) });
+  defineCommand("creator.setLaw", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetLaw(w.sim.ctx, c) });
   idCmd("state.changeLeader", (ctx, st, c) => (c.authority !== A.CREATOR && c.mode === "depose" ? { ok: false, error: "担当国は、指導者を直接は解任できない。世論・議会・軍への働きかけで、選挙や政変へ導く" } : changeLeader(ctx, st, { mode: c.mode, cand: c.cand }))); idCmd("state.setFinance", (ctx, st, c) => setFinance(ctx, st, { key: c.key, value: c.value })); /* v7.5.0: 解任の直接命令は創造主だけ */
   // 創造主の直接編集（担当の有無に依らない）
   defineCommand("creator.editState", { authorities: [A.CREATOR], apply: (w, c) => creatorEditState(w, c) });

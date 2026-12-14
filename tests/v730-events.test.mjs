@@ -124,14 +124,6 @@ await check("版の履歴データが docs/CHANGELOG.md と一致し、v1.0.0 �
 });
 
 console.log("=== 国策の提案 ===");
-await check("国策の枠が増えると、相談役が 3 つ提案する決断が出る。選ぶとその国策が入る", () => {
-  const w = fresh(), st = own(w), ctx = w.sim.ctx, civ = ctx.civ; decisionsOf(civ).live = true; st.slotSeen = 0; st.evLast = civ.monthIndex; for (const k of Object.keys(st.focus ?? {})) st.focus[k] = st.focus[k].map(() => null);
-  civ.monthIndex += 1; stepEvents(ctx); const d = pendingOf(civ).find((x) => x.kind === "policy_offer"); assert.ok(d, "提案が出ない"); assert.ok(d.options.length >= 2 && d.options.at(-1).id === "skip");
-  const pick = d.options[0].id; const r = dispatch(w, { type: "decision.resolve", authority: A.PLAYER, decisionId: d.id, option: pick }); assert.ok(r.ok, JSON.stringify(r));
-  assert.ok(Object.values(st.focus).some((a) => a.some((x) => x?.id === pick)), "国策が入っていない");
-});
-
-console.log("=== 戦術 ===");
 await check("戦術は技術で解禁され、枠の数まで選べ、戦闘の式に効く。切り替え直後は効きが半分", async () => {
   const { TACTICS, availableTactics, tacticSlots, tacticFx } = await import("../js/core/wcde/war-tactics.js"); const { battleOdds } = await import("../js/core/wcde/warfare.js");
   const w = fresh(), ctx = w.sim.ctx, L = alive(w).filter((s) => (byState(ctx).get(s.id) ?? []).length >= 4).sort((a, b) => b.pop - a.pop), [a, d] = [L[0], L[1]]; assert.ok(dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: a.id }).ok);
