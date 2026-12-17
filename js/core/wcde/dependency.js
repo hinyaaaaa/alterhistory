@@ -72,6 +72,7 @@ export function stepDependencies(ctx) {
     if (!d.alive || !d.dependency) continue; const o = civ.states[d.dependency.overlord];
     if (!o?.alive) { d.dependency = null; retitleState(ctx, d); continue; }
     const K = DEP_KINDS[d.dependency.kind], pay = Math.max(0, d.treasury) * K.tribute; if (pay > 0) { d.treasury -= pay; o.treasury += pay; }
+    if (d.mandate && mi >= d.mandate.until) { const mt = civ.treaties[d.dependency.treaty]; d.mandate = null; if (mt?.active) endTreaty(ctx, mt, "委任統治の期限が来て、独立した", null); else { d.dependency = null; retitleState(ctx, d); } continue; } // v7.9.1 M4: 国際管理（委任統治）の期限
     if (d.player || atWarWith(civ, d, o)) continue;
     const score = (1 - d.stability) * 0.5 + o.warIds.length * 0.1 + (o.stability < 0.4 ? 0.2 : 0) + clamp(Math.log((d.pop + 1) / (o.pop + 1)) * 0.15, -0.2, 0.3) + (d.dependency.kind === "vassal" ? 0.05 : 0) + (d.dependency.kind === "protectorate" ? -0.05 : 0), p = 0.01 + 0.15 * Math.max(0, score - 0.4);
     if ((hashSeed(d.id, mi, "indep") % 100000) / 100000 >= p) continue; const t = civ.treaties[d.dependency.treaty]; if (t?.active) endTreaty(ctx, t, score > 0.7 ? "従う側が破棄した" : "解消された", score > 0.7 ? d.id : null); else { d.dependency = null; retitleState(ctx, d); }

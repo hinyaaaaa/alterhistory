@@ -21,8 +21,8 @@ export function formationsOf(st, u) {
 }
 
 // v6.1.0 M6: ドクトリンは doctrine.js（共通 5 系統 × 5 段 ＋ 国家固有 3 系統）。ここは取得の検証・適用・軍事能力の更新だけを持つ
-import { COMMON_NODES, COMMON_BY_ID, CAP, FX_KEYS, SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, nodeOf, nodesOf, branchesOf, doctrineFx, doctrineInfo, lineOf, tierOf, bestLine, migrateDoctrine, serviceFx } from "./doctrine.js";
-export { SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, lineOf, tierOf, bestLine, serviceFx };
+import { COMMON_NODES, COMMON_BY_ID, CAP, FX_KEYS, SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, nodeOf, nodesOf, branchesOf, doctrineFx, doctrineInfo, lineOf, tierOf, bestLine, chooseLine, migrateDoctrine, serviceFx, EXCL_TIERS, STANCES, isExclusiveTier, defaultStance, xpCost, xpOf, gainXp, subCap, subTier, SUB_MAX } from "./doctrine.js";
+export { SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, lineOf, tierOf, bestLine, chooseLine, serviceFx };
 export const DOCTRINES = COMMON_NODES;     // 互換: 共通ノードの一覧（国家固有のノードは国家ごとに st.military.special にある。nodesOf(st) で全体）
 export const DOCTRINE = COMMON_BY_ID;
 export const OFF_CAP = CAP.off, DEF_CAP = CAP.def;
@@ -30,32 +30,61 @@ export { nodesOf, nodeOf, branchesOf, doctrineFx };
 
 export const initMilitary = () => ({ units: [], equipLevel: 0.3, readiness: 0.5, doctrine: { taken: {} }, doc: { line: null, since: 0 }, confusion: 0, shares: null, orbat: { mode: "auto" }, school: { land: null, sea: null, air: null }, special: [], fx: Object.fromEntries(FX_KEYS.map((k) => [k, 0])), exp: { won: 0, lost: 0, defended: 0, sieges: 0, sea: 0, wars: 0 } });
 /** 取れるか。理由つき（UI の表示条件と AI の候補・命令の検証は、この同じ関数を通る） */
-export function canAdopt(st, id) {
+export function canAdopt(st, id, { stance = null } = {}) {
   const d = nodeOf(st, id); if (!d) return { ok: false, reason: "そのドクトリンはありません" }; const M = st.military;
   if (M?.doctrine.taken[id] != null) return { ok: false, reason: "すでに取得済み" };
-  const cur = M?.doc?.line ?? null; if (cur && cur !== d.branch) return { ok: false, reason: `いまの系統は「${LINE_BY_ID[cur]?.ja}」。系統は 1 つだけ（切り替えると、取得した段を失う）` };
+  const cur = M?.doc?.line ?? null, sub = M?.doc?.sub ?? null;
+  if (cur && cur !== d.branch) { if (sub && d.branch === sub) { if (d.tier > subCap(st)) return { ok: false, reason: `副流派は、主流派より 2 段以上浅く、${SUB_MAX} 段まで（いまは ${subCap(st)} 段まで）` }; } else return { ok: false, reason: `いまの系統は「${LINE_BY_ID[cur]?.ja}」${sub ? `（副流派は「${LINE_BY_ID[sub]?.ja}」）` : ""}。主流派と副流派の 2 つまで（切り替えると、一部の段を失う）` }; }
+  if (stance && !STANCES[stance]) return { ok: false, reason: "姿勢は a（攻勢）か b（守勢）" }; if (stance && !isExclusiveTier(d.tier)) return { ok: false, reason: "姿勢を選ぶのは 5・9・13 段だけ" };
   for (const p of d.prereq) if (M?.doctrine.taken[p] == null) return { ok: false, reason: `前提のドクトリン「${nodeOf(st, p)?.ja ?? p}」が未取得` };
   for (const t of d.tech) if (!has(st, t)) return { ok: false, reason: `技術「${t}」が必要` };
   if (st.treasury < d.cost) return { ok: false, reason: `財政が足りない（${d.cost}）` };
+  if (xpOf(st) < xpCost(d.tier)) return { ok: false, reason: `戦いの経験が足りない（必要 ${xpCost(d.tier)}・いま ${Math.floor(xpOf(st))}）。訓練・戦争・戦後の総括で貯まる` };
   return { ok: true };
 }
-export function adoptDoctrine(ctx, st, id, { provenance = "simulation", decisionId = null } = {}) {
-  const c = canAdopt(st, id); if (!c.ok) return c; const { civ, ids } = ctx, d = nodeOf(st, id); const M = (st.military ??= initMilitary());
-  st.treasury -= d.cost; M.doctrine.taken[id] = civ.monthIndex; M.doc = { line: d.branch, since: M.doc?.since ?? civ.monthIndex };
+export function adoptDoctrine(ctx, st, id, { provenance = "simulation", decisionId = null, stance = null } = {}) {
+  const c = canAdopt(st, id, { stance }); if (!c.ok) return c; const { civ, ids } = ctx, d = nodeOf(st, id); const M = (st.military ??= initMilitary());
+  st.treasury -= d.cost; M.doctrine.taken[id] = civ.monthIndex; M.doc ??= { line: null, since: null }; M.doc.xp = Math.max(0, Math.round(((M.doc.xp ?? 0) - xpCost(d.tier)) * 100) / 100);
+  if (isExclusiveTier(d.tier)) { (M.doctrine.choice ??= {})[id] = stance ?? defaultStance(ctx, st, id); } /* 排他の段: 攻勢か守勢か。選ばなかった側は取れない */
+  const isSub = d.branch !== (M.doc.line ?? d.branch); if (isSub) { /* 副流派の段。主流派の記録（line・理由）は変えない */ recompute(ctx, st); return { ok: true, eventId: null, sub: true }; } M.doc = { ...M.doc, line: d.branch, since: M.doc?.since ?? civ.monthIndex, ...(M.doc?.line === d.branch && M.doc.why ? { why: M.doc.why } : provenance === "player" ? {} : { why: chooseLine(ctx, st, d.branch).why }) };
   const ev = makeEvent(civ, ids, { kind: "doctrine_adopted", title: `${st.name}が「${d.ja}」を取り入れた`, participants: [{ entityId: st.id, role: "state" }], effects: [{ targetId: st.id, property: "military.doctrine", before: null, after: id }], provenance, decisionId, why: "技術が進み、新しい戦いかたの系統が選べるようになった" });
   recompute(ctx, st); return { ok: true, eventId: ev?.eventId ?? null };
 }
 /** 系統の切り替え費用（いまの段が高いほど重い。まだ何も取っていなければ無料） */
-export const switchCost = (st) => { const t = tierOf(st); return t ? 40 + 25 * t : 0; };
-/** 系統を切り替える: 取得した段をすべて失い、約 1 年の混乱（効果が最大 6 割落ちる）。担当国・AI・創造主が同じ関数を通る */
-export function switchLine(ctx, st, line, { provenance = "simulation", free = false } = {}) {
+export const switchCost = (st) => { const t = tierOf(st); return t ? 30 + 15 * t : 0; };
+/** 主流派を切り替える（v7.9.x）。全部を失うのではなく一部を失う。
+ *   ・副流派にしていた系統へ替える（入れ替え）: 段はすべて残り、旧主流派が副流派になる。副流派の上限（主流派より 2 段浅く・9 段）を超えた段だけ失う
+ *   ・無関係の系統へ替える: 旧主流派は副流派として半分の段（切り捨て）が残り、残りと旧副流派を失う
+ *   混乱は 3 か月 + 失った段数（最大 18 か月。効果が最大 6 割落ちる）。担当国・AI・創造主が同じ関数を通る */
+export function switchLine(ctx, st, line, { provenance = "simulation", free = false, why = null } = {}) {
   const l = LINE_BY_ID[line]; if (!l) return { ok: false, reason: "その系統はありません" }; const M = (st.military ??= initMilitary());
   if (M.doc?.line === line) return { ok: false, reason: "すでにその系統です" };
   const cost = free ? 0 : switchCost(st); if (st.treasury < cost) return { ok: false, reason: `財政が足りない（${cost}）` };
-  const from = M.doc?.line ? LINE_BY_ID[M.doc.line]?.ja : null, lost = tierOf(st); st.treasury -= cost; M.doctrine = { taken: {} }; M.doc = { line, since: ctx.civ.monthIndex }; if (from) M.confusion = 12;
-  const ev = makeEvent(ctx.civ, ctx.ids, { kind: "doctrine_switched", title: from ? `${st.name}が戦い方を「${from}」から「${l.ja}」へ改めた` : `${st.name}が戦い方を「${l.ja}」と定めた`, participants: [{ entityId: st.id, role: "state" }], effects: [{ targetId: st.id, property: "military.doc", before: M.doc?.line ?? null, after: line }], facts: { lostTiers: lost }, provenance });
+  const oldMain = M.doc?.line ?? null, oldSub = M.doc?.sub ?? null, from = oldMain ? LINE_BY_ID[oldMain]?.ja : null, before = tierOf(st), taken = M.doctrine.taken, tiersOf = (ln) => { let t = 0; for (let i = 1; i <= TIERS; i++) if (taken[`${ln}:${i}`] != null) t = i; return t; };
+  st.treasury -= cost; const keep = {}, dropLine = (ln, upTo) => { for (let i = upTo + 1; i <= TIERS; i++) delete taken[`${ln}:${i}`]; }; let lost = 0;
+  if (oldMain && line === oldSub) { // 入れ替え
+    const cap = Math.max(0, Math.min(SUB_MAX, tiersOf(line) - 2)), t = tiersOf(oldMain); if (t > cap) { lost = t - cap; dropLine(oldMain, cap); } M.doc = { ...M.doc, line, sub: oldMain, since: ctx.civ.monthIndex, ...(why ? { why } : {}) };
+  } else { // 無関係の系統
+    if (oldSub) { lost += tiersOf(oldSub); dropLine(oldSub, 0); }
+    if (oldMain) { const t = tiersOf(oldMain), kept = Math.floor(t / 2); lost += t - kept; dropLine(oldMain, kept); if (kept === 0) M.doc = { ...M.doc, line, sub: null, since: ctx.civ.monthIndex, ...(why ? { why } : {}) }; else M.doc = { ...M.doc, line, sub: oldMain, since: ctx.civ.monthIndex, ...(why ? { why } : {}) }; } else M.doc = { ...(M.doc ?? {}), line, sub: null, since: ctx.civ.monthIndex, ...(why ? { why } : {}) };
+    if (M.doctrine.choice) for (const k of Object.keys(M.doctrine.choice)) if (taken[k] == null) delete M.doctrine.choice[k];
+  }
+  if (M.doctrine.choice) for (const k of Object.keys(M.doctrine.choice)) if (taken[k] == null) delete M.doctrine.choice[k];
+  if (from) M.confusion = Math.min(18, 3 + lost); void keep;
+  const ev = makeEvent(ctx.civ, ctx.ids, { kind: "doctrine_switched", title: from ? `${st.name}が戦い方を「${from}」から「${l.ja}」へ改めた` : `${st.name}が戦い方を「${l.ja}」と定めた`, participants: [{ entityId: st.id, role: "state" }], effects: [{ targetId: st.id, property: "military.doc", before: oldMain, after: line }], facts: { lostTiers: lost, tiersBefore: before, sub: M.doc.sub ?? null }, provenance });
   recompute(ctx, st); return { ok: true, cost, lost, eventId: ev?.eventId ?? null };
 }
+/** 副流派を決める（null で外す）。主流派が 4 段以上で、主流派とは別の系統。外す・替えると、旧副流派の段は失う。費用は 80 */
+export function setSubLine(ctx, st, line, { provenance = "simulation", free = false } = {}) {
+  const M = (st.military ??= initMilitary()), main = M.doc?.line ?? null; if (!main) return { ok: false, reason: "主流派がまだない" };
+  if (line != null && !LINE_BY_ID[line]) return { ok: false, reason: "その系統はありません" }; if (line === main) return { ok: false, reason: "主流派と同じ系統は選べない" }; if ((M.doc.sub ?? null) === (line ?? null)) return { ok: false, reason: "すでにそうなっている" };
+  if (line != null && tierOf(st) < 4) return { ok: false, reason: "副流派は、主流派が 4 段以上になってから" }; const cost = free || line == null ? 0 : 80; if (st.treasury < cost) return { ok: false, reason: `財政が足りない（${cost}）` };
+  st.treasury -= cost; const old = M.doc.sub ?? null; let lost = 0; if (old) for (let i = 1; i <= TIERS; i++) if (M.doctrine.taken[`${old}:${i}`] != null) { delete M.doctrine.taken[`${old}:${i}`]; delete M.doctrine.choice?.[`${old}:${i}`]; lost++; }
+  M.doc.sub = line ?? null; const ev = makeEvent(ctx.civ, ctx.ids, { kind: "doctrine_sub", title: line ? `${st.name}が「${LINE_BY_ID[line].ja}」を副流派に加えた` : `${st.name}が副流派をやめた`, participants: [{ entityId: st.id, role: "state" }], effects: [{ targetId: st.id, property: "military.doc.sub", before: old, after: line ?? null }], facts: { lostTiers: lost }, provenance });
+  recompute(ctx, st); return { ok: true, cost, lost, eventId: ev?.eventId ?? null };
+}
+/** 経験値の月次の加算（stepMilitary から）。訓練（平時）・戦争（1 国あたり）・同盟国の戦争の観察 */
+export function xpStep(ctx, st) { const { civ } = ctx; if (!st.military) return; let n = (st.army ?? 0) > 0 ? 0.1 : 0; n += Math.min(2, st.warIds?.length ?? 0) * 1.0; let obs = 0; for (const a of Object.values(civ.wcde?.alliances?.items ?? {})) if (a.active && a.members.includes(st.id)) for (const m of a.members) if (m !== st.id && civ.states[m]?.warIds?.length) obs += 0.2; n += Math.min(0.6, obs); gainXp(st, n); }
 function recompute(ctx, st) {
   const M = st.military, ind = effective(ctx.civ, st, "perCapita"), wTech = (has(st, "bronze_weapons") ? 0.08 : 0) + (has(st, "iron_weapons") ? 0.12 : 0) + (has(st, "steel") ? 0.05 : 0) + (has(st, "gunpowder") ? 0.1 : 0);
   M.equipLevel = clamp(0.15 + 0.35 * clamp(ind / 1.6) + wTech + (st.treasury > 0 ? 0.1 : -0.1) + 0.1 * (st.econ?.investment ?? 0), 0, 1);
@@ -69,7 +98,12 @@ export function stepMilitary(ctx) {
   const { civ, ids } = ctx, mi = civ.monthIndex; if (!civ.options.wcde || mi % 3 !== 0) return;
   for (const st of Object.values(civ.states)) {
     if (!st.alive) continue; const M = (st.military ??= initMilitary()); M.orbat ??= { mode: "auto" }; if (!M.doc || M.special?.length || M.v6180 == null) { migrateDoctrine(st, M.doc?.line ? null : doctrineInfo(ctx, st)); M.v6180 = 1; } if (M.confusion > 0) M.confusion = Math.max(0, M.confusion - 3);
-    if (!st.player && M.doc?.line && mi % 36 === 0 && tierOf(st) <= 3 && st.warIds.length === 0) { const b = bestLine(doctrineInfo(ctx, st), M.doc.line); if (b !== M.doc.line) switchLine(ctx, st, b, { free: true }); }
+    xpStep(ctx, st); // v7.9.x: 経験値（訓練・戦争・同盟国の観察）
+    if (!st.player && M.doc?.line && !M.doc.sub && tierOf(st) >= 6 && mi % 60 === 0 && st.treasury >= 250) { const c = chooseLine(ctx, st, M.doc.line), main = M.doc.line; let pick = null; for (const l of LINES) { if (l.id === main) continue; const v = c.scores[l.id]; if (v >= c.scores[main] - 0.4 && (!pick || v > pick.v + 1e-9)) pick = { id: l.id, v }; } if (pick) setSubLine(ctx, st, pick.id, { provenance: "simulation" }); } // 副流派: 主流派から大きく離れない、次点の系統
+    if (!st.player && !M.doc?.line && mi % 12 === 0) { const c = chooseLine(ctx, st); switchLine(ctx, st, c.id, { free: true, why: c.why }); } // v7.9.x: 系統は、取得の競争（防御に寄る行動が勝ちやすい）にまかせず、国の事情から先に決める
+    if (!st.player && M.doc?.line) { // v7.9.x: 平時は 3 年ごと（浅いうち）、戦時は負け越していれば 1 年ごとに、国ごとの個性・同盟国・敵の流派から見直す（決定的。理由は M.doc.why）
+      const calm = mi % 36 === 0 && tierOf(st) <= 3 && st.warIds.length === 0, war = mi % 12 === 0 && tierOf(st) <= 8 && st.warIds.length > 0;
+      if (calm || war) { const c = chooseLine(ctx, st, M.doc.line); if (c.id !== M.doc.line && (calm || c.scores[c.id] - c.scores[M.doc.line] >= 0.15)) switchLine(ctx, st, c.id, { free: tierOf(st) <= 3, why: c.why }); } }
     recompute(ctx, st);
     if (M.shares) { M.shares = null; } // 旧版の配分（比率）は使わない
     if (M.orbat.mode === "manual") { const keep = Object.fromEntries(Object.entries(M.orbat.target ?? {}).filter(([k]) => UNIT_TYPES[k]?.need(st, ctx))); if (!Object.keys(keep).length) M.orbat = { mode: "auto" }; else M.orbat.target = keep; } // 使えなくなった兵種は、指定から外れる

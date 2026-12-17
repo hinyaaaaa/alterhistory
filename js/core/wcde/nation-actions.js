@@ -14,6 +14,8 @@ import { NATION_ACTIONS, ACTION_BY_ID, KIND_JA } from "./nation-actions-data.js"
 import { applyToken, readyFor } from "./situations.js";
 import { migrateFocus } from "./policy-migration.js";
 import { negotiateTreaty, treatyFeasible } from "./negotiation.js";
+import { NODE } from "../civ/techtree.js";
+import { FORMS, defaultPayload, sanitizePayload, applyDetail } from "./action-forms.js"; // v7.11: 行動の中身
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const U = (civ, ...p) => (hashSeed(civ.historySeed, "nact", ...p) % 1000003) / 1000003;
@@ -42,10 +44,19 @@ export function marginOf(st, d) {
 export const successRate = (margin, forced = false) => (forced ? 1 : Math.round(clamp(0.62 + 0.55 * margin, 0.1, 0.97) * 100) / 100);
 export const monthsFor = (d, margin) => (d.kind === "law" || d.kind === "decision" ? Math.max(2, Math.round(d.months * (1.5 - 0.8 * ((margin + 1) / 2)))) : d.months);
 
+// ---- v7.10: 技術による解禁。国が採用した技術（st.techAdopted）が、行動の要る技術（d.tech）を満たすか
+export const missingTech = (st, d) => (d.tech ?? []).filter((k) => st.techAdopted?.[k] == null);
+export const techNameOf = (k) => NODE[k]?.ja ?? k;
+/** 足りない技術がいま採用できる一歩手前か（その技術の前提がすべて採用済み） */
+const prereqsMet = (st, k) => (NODE[k]?.prereq ?? []).every((p) => st.techAdopted?.[p] != null);
+export const isNear = (st, d) => { const m = missingTech(st, d); return m.length === 1 && prereqsMet(st, m[0]); };
+/** いま技術の面で起こせる行動の ID（旧くなった行動は含めない） */
+export const techUnlocked = (st) => { const era = eraOf(st); return NATION_ACTIONS.filter((d) => era <= d.e[1] && !missingTech(st, d).length).map((d) => d.id); };
 /** 行動が今できるか。理由があれば文字列、無ければ null */
 export function blockReason(ctx, st, d, comp = null) {
   const mi = ctx.civ.monthIndex, era = eraOf(st), n = d.need;
-  if (era < d.e[0]) return "まだ時代が早い"; if (era > d.e[1]) return "もう時代にそぐわない";
+  { const miss = missingTech(st, d); if (miss.length) return `技術「${miss.map(techNameOf).join("」「")}」の採用で解禁`; }
+  if (!d.tech?.length && era < d.e[0]) return "まだ時代が早い"; if (era > d.e[1]) return "もう時代にそぐわない";
   if (d.kind === "law" && lawOf(st, d.cat) === d.law) return "すでに敷かれている";
   if (st.act?.some((a) => a.key === d.id)) return "進行中";
   const last = st.acted?.[d.id]; if (last != null && mi - last < d.cd) return `あと ${d.cd - (mi - last)} か月は繰り返せない`;
@@ -67,9 +78,9 @@ export function blockReason(ctx, st, d, comp = null) {
 export function listActions(ctx, st) {
   const era = eraOf(st), comp = compositionOf(ctx, st), pr = pressureOf(ctx, st), out = [];
   for (const d of NATION_ACTIONS) {
-    if (era < d.e[0] - 0 && d.e[0] - era > 1) continue; if (era > d.e[1]) continue;
+    if (era > d.e[1]) continue; const miss = missingTech(st, d); if (miss.length && d.e[0] - era > 1 && !isNear(st, d)) continue; // 先の行動は、時代が近いか、あと一歩の技術で解禁できるものだけ予告に出す
     const reason = blockReason(ctx, st, d, comp), m = marginOf(st, d), rel = d.press.length ? Math.max(...d.press.map((k) => pr[k] ?? 0)) : 0;
-    out.push({ def: d, reason, margin: m, p: successRate(m), months: monthsFor(d, m), cost: costOf(st, d), mcost: mcostOf(st, d), relevance: Math.round(rel * 100) / 100, stance: stanceOf(d) });
+    out.push({ def: d, reason, margin: m, p: successRate(m), months: monthsFor(d, m), cost: costOf(st, d), mcost: mcostOf(st, d), relevance: Math.round(rel * 100) / 100, stance: stanceOf(d), missing: miss, near: miss.length ? isNear(st, d) : false });
   }
   return out;
 }
@@ -82,7 +93,7 @@ const eventOf = (ctx, st, act, d, stage, title, extra = {}) => {
 };
 
 /** 行動に着手する（プレイヤーもアルゴリズム国家も同じ入口） */
-export function startAction(ctx, st, id, { target = null, via = "player" } = {}) {
+export function startAction(ctx, st, id, { target = null, via = "player", payload = null } = {}) {
   const d = ACTION_BY_ID[id]; if (!d) return { ok: false, error: "その行動はありません" }; if (!st?.alive) return { ok: false, error: "その国家は存在しません" };
   const r = blockReason(ctx, st, d); if (r) return { ok: false, error: r };
   let to = null;
@@ -91,9 +102,15 @@ export function startAction(ctx, st, id, { target = null, via = "player" } = {})
     const f = treatyFeasible(ctx.civ, st, to, d.treaty); if (f) return { ok: false, error: f }; if (treatyBetween(ctx.civ, st, to, d.treaty)) return { ok: false, error: "すでに結んでいる" };
     if (st.act?.some((a) => a.kind === "talks" && a.target === to.id)) return { ok: false, error: "その国とは交渉中" };
   }
+  // v7.11: 行動の中身（国教の宗教・連邦の区切りなど）。渡されなければ「おまかせ」で埋める（アルゴリズム国家は決定的な乱数で選ぶ）。渡された中身が不正なら着手しない
+  let pl = null;
+  if (FORMS[d.id]) {
+    if (payload != null) { const r2 = sanitizePayload(ctx, st, d, payload); if (!r2.ok) return { ok: false, error: r2.error }; pl = r2.payload; }
+    else { const r2 = sanitizePayload(ctx, st, d, defaultPayload(ctx, st, d, { random: via === "ai" })); pl = r2.ok ? r2.payload : null; }
+  }
   const mi = ctx.civ.monthIndex, margin = d.kind === "law" || d.kind === "decision" ? marginOf(st, d) : 0, months = d.kind === "talks" ? 3 + Math.floor(U(ctx.civ, st.id, mi, id, "talk") * 7) : monthsFor(d, margin);
   const pay = costOf(st, d); st.treasury -= pay;
-  const act = { id: `a${mi}.${d.id}`, key: d.id, kind: d.kind, start: mi, due: mi + months, margin, forced: false, target: to?.id ?? null, root: null, prev: null, paid: pay, via };
+  const act = { id: `a${mi}.${d.id}`, key: d.id, kind: d.kind, start: mi, due: mi + months, margin, forced: false, target: to?.id ?? null, root: null, prev: null, paid: pay, via, payload: pl };
   const tail = d.kind === "talks" ? `（${to.name}へ）` : d.kind === "order" || d.kind === "plan" ? `（${months}か月）` : "";
   const ev = eventOf(ctx, st, act, d, "start", `${st.name}が「${d.ja}」${d.kind === "talks" ? "を打診した" : d.kind === "order" ? "を発した" : d.kind === "plan" ? "に着手した" : "に動き出した"}${tail}`, { why: d.press.length ? `「${d.press.map((k) => PRESS_SHORT[k]).join("・")}」の高まりに応えた` : null, facts: { target: to?.id ?? null }, provenance: via === "player" ? "player" : "simulation" });
   act.root = ev.eventId; act.prev = ev.eventId; (st.act ??= []).push(act);
@@ -110,20 +127,26 @@ function finish(ctx, st, act, d, outcome, title, tokens = [], extra = {}) {
 }
 function complete(ctx, st, act) {
   const { civ } = ctx, d = ACTION_BY_ID[act.key], mi = civ.monthIndex;
-  if (d.kind === "order") return finish(ctx, st, act, d, "done", `${st.name}の「${d.ja}」が期間を終えた`);
+  if (d.kind === "order") { const lines = applyDetail(ctx, st, d, act.payload); return finish(ctx, st, act, d, "done", `${st.name}の「${d.ja}」が期間を終えた`, [], lines.length ? { facts: { detail: lines } } : {}); }
   if (d.kind === "talks") {
     const to = civ.states[act.target]; if (!to?.alive) return finish(ctx, st, act, d, "failed", `${st.name}の「${d.ja}」は、相手がもういないため流れた`);
     const r = negotiateTreaty(ctx, st, to, d.treaty, { provenance: act.via === "player" ? "player" : "simulation" });
-    return r.ok ? finish(ctx, st, act, d, "done", `${to.name}は${st.name}の「${d.ja}」を受け入れた`, ["stab+1"], { facts: { accepted: true } }) : finish(ctx, st, act, d, "failed", `${to.name}は${st.name}の「${d.ja}」を受け入れなかった（${r.error}）`, ["stab-0.5"], { facts: { accepted: false } });
+    return r.ok ? finish(ctx, st, act, d, "done", `${to.name}は${st.name}の「${d.ja}」を受け入れた`, ["stab+1"], { facts: { accepted: true, detail: applyDetail(ctx, st, d, act.payload) } }) : finish(ctx, st, act, d, "failed", `${to.name}は${st.name}の「${d.ja}」を受け入れなかった（${r.error}）`, ["stab-0.5"], { facts: { accepted: false } });
   }
   const ok = act.forced || d.kind === "plan" || U(civ, st.id, act.id, "roll") < successRate(act.margin); // 計画は、費用を払い続けて完成するもの（反対で止まるのは法と決断だけ）
   if (!ok) { st.treasury += act.paid * 0.5; return finish(ctx, st, act, d, "stalled", `${st.name}の「${d.ja}」は、反対にあって停滞した`, ["tens+1", "stab-1", `legacy:stalled_${d.id.replace(/\./g, "_")}`]); }
-  return finish(ctx, st, act, d, "done", `${st.name}が「${d.ja}」を成し遂げた${act.forced ? "（強行）" : ""}`, d.done ?? []);
+  const lines = applyDetail(ctx, st, d, act.payload); // v7.11: 決めた中身を国の状態へ
+  return finish(ctx, st, act, d, "done", `${st.name}が「${d.ja}」を成し遂げた${act.forced ? "（強行）" : ""}${lines.length ? `（${lines[0]}）` : ""}`, d.done ?? [], lines.length ? { facts: { detail: lines } } : {});
 }
 
 /** 月次（国ごとに 1 回）。毎月の費用・成就・停滞 */
 export function stepActions(ctx, st) {
   if (st.focus) { const r = migrateFocus(st, ctx.civ.monthIndex); if (r) makeEvent(ctx.civ, ctx.ids, { kind: "national_action", title: `${st.name}の国策は廃され、${r.moved}件が国の法・制度に移された${r.dropped ? `（${r.dropped}件は取り下げ）` : ""}`, participants: [{ entityId: st.id, role: "state" }], causes: [], facts: { key: "policy_migration", stage: "done", moved: r.moved, dropped: r.dropped } }); } // v7.6.1: 国策の廃止。旧来のセーブの国策を、法・制度へ移す
+  // v7.10: 技術の採用で新しく起こせるようになった行動を、操作する国（プレイヤー）へ知らせる。初回と旧セーブは黙って現状を記録する
+  { const n = Object.keys(st.techAdopted ?? {}).length;
+    if (st.actTechN !== n) { const now = techUnlocked(st), seen = st.actSeen;
+      if (seen) { const fresh = now.filter((id) => !seen[id]); if (fresh.length && st.player) { const names = fresh.slice(0, 3).map((id) => `「${ACTION_BY_ID[id].ja}」`).join("・"); makeEvent(ctx.civ, ctx.ids, { kind: "national_action", title: `${st.name}で技術が進み、国家行動${names}${fresh.length > 3 ? `ほか${fresh.length - 3}件` : ""}が起こせるようになった`, participants: [{ entityId: st.id, role: "state" }], causes: [], facts: { key: "unlock", stage: "unlock", ids: fresh } }); } }
+      st.actSeen = Object.fromEntries(now.map((id) => [id, 1])); st.actTechN = n; } }
   if (!st.act?.length) return; const mi = ctx.civ.monthIndex;
   for (const act of [...st.act]) {
     const d = ACTION_BY_ID[act.key]; if (!d) { st.act = st.act.filter((a) => a !== act); continue; }
@@ -164,5 +187,6 @@ registerAction({ key: "national_action", domain: "institution", label: "国家�
   candidates: (ctx, st) => aiCandidates(ctx, st),
   execute: (ctx, st, c) => { const r = startAction(ctx, st, c.opt, { via: "ai" }); return r.ok ? { ok: true, effects: [], silent: true } : { ok: false, error: r.error }; } });
 
+export { hasForm, formOf } from "./action-forms.js";
 export const NATION_HOOKS = Object.freeze({ startAction, cancelAction, forceAction, listActions, stepActions });
 export { KIND_JA, FAC_JA };

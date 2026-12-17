@@ -6,7 +6,9 @@
 //   ・プレイヤーが勝者の会議は、決断（conference）で「提案どおり／自分で選ぶ／締結」。プレイヤーが敗者のときは、条件の確認（peace_terms）の決断を出す。AI どうしは同じ規則で自動処理し、歴史に記録する。
 //   要求の形: { kind, by: 勝者の国 id, target: 相手の国 id, groups?: [集団 id], amount?: 賠償額, seq } ／ kind は war-core.js の DEMAND_KINDS。
 import { makeEvent } from "../civ/events.js";
-import { byState } from "../civ/spatial.js";
+import { byState, neighborGroups } from "../civ/spatial.js";
+import { decisionsOf } from "./decision-state.js";
+import { languageOfGroup } from "./domains/language.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { formState } from "../civ/states.js";
 import { enthrone } from "../civ/states.js";
@@ -30,25 +32,41 @@ const groupsVp = (civ, gids) => gids.reduce((a, gid) => a + vpWeight(civ, civ.gr
 /** 要求 1 つの基準の費用（競合・目的の割引の前）。何も変えない */
 export function demandBaseCost(ctx, w, d) {
   const civ = ctx.civ, K = DEMAND_KINDS[d.kind]; if (!K) return Infinity; const t = civ.states[d.target];
-  if (d.kind === "cede" || d.kind === "liberate") { const frac = t ? groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t) : 0; return d.kind === "cede" ? Math.max(8, 110 * frac) : 40 + 60 * frac; }
+  if (LAND_KINDS.has(d.kind)) { const frac = t ? groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t) : 0; return d.kind === "cede" ? Math.max(8, 110 * frac) : d.kind === "plebiscite" ? Math.max(6, 60 * frac) : d.kind === "mandate" ? 40 + 40 * frac : 40 + 60 * frac; }
   return K.cost;
 }
+/** v7.9.1 M4: 渡し先による費用の倍率。自国・同盟国へは 1。新しい独立国は 1.1、傀儡（宗主は要求した国）は 1.25（傀儡は自陣営を広げられるぶん高い） */
+export const recipientMult = (d) => (d.to === "puppet" ? 1.25 : d.to === "new" ? 1.1 : 1);
 const overlaps = (a, b) => a.target === b.target && (a.kind === b.kind && ["annex", "vassalize", "regime", "fleet", "dmz"].includes(a.kind) || ((a.kind === "annex" || b.kind === "annex") && ["annex", "cede", "liberate"].includes(a.kind) && ["annex", "cede", "liberate"].includes(b.kind)) || ((a.groups ?? []).some((g) => (b.groups ?? []).includes(g))));
 /** 入札の並びから、要求ごとの実際の費用を数える（先に入れた要求と重なるほど高い）。{ costs: [], total: {id: 国ごとの合計} } */
 export function priceBids(ctx, w, bids) {
   const costs = [], per = {};
-  bids.forEach((d, i) => { let c = demandBaseCost(ctx, w, d); const earlier = bids.slice(0, i).filter((e) => !e.dropped && overlaps(d, e)).length; c *= Math.pow(1.2, earlier); if (goalsOf(w, d.by).some((g) => GOAL_KINDS[g.kind].unlocks.includes(d.kind) && g.target === d.target)) c *= 0.8; else if (ctx.civ.states[d.by]?.player) c *= 1.5; /* v7.3.0: 戦争目的の外の要求は出せるが、戦争スコアを 5 割増しで使う */ c = r1(c); costs.push(c); per[d.by] = (per[d.by] ?? 0) + c; });
+  bids.forEach((d, i) => { let c = demandBaseCost(ctx, w, d); const earlier = bids.slice(0, i).filter((e) => !e.dropped && overlaps(d, e)).length; c *= Math.pow(1.2, earlier); c *= recipientMult(d); if (goalsOf(w, d.by).some((g) => GOAL_KINDS[g.kind].unlocks.includes(d.kind) && g.target === d.target)) c *= 0.8; else if (ctx.civ.states[d.by]?.player) c *= 1.5; /* v7.3.0: 戦争目的の外の要求は出せるが、戦争スコアを 5 割増しで使う */ c = r1(c); costs.push(c); per[d.by] = (per[d.by] ?? 0) + c; });
   return { costs, per };
 }
 
 // ---- 要求の確認
+/** v7.9.1 M4: 従属の種類（dependency.js の DEP_KINDS）→ 条約の種類 */
+/** 土地を指定する要求の種類 */
+const LAND_KINDS = new Set(["cede", "liberate", "plebiscite", "mandate"]);
+export const DEP_TREATY = Object.freeze({ vassal: "feudal", tributary: "tribute", protectorate: "protectorate", union: "union" });
+/** 渡し先（d.to）の検査。cede: 自国（既定）／同盟国の id／new（新しい独立国）／puppet（傀儡）。liberate: new（既定）／puppet。理由があれば文字列 */
+export function checkRecipient(ctx, w, d) {
+  if (d.kind !== "cede" && d.kind !== "liberate") return d.to != null ? "渡し先を指定できるのは割譲と解放だけ" : null;
+  const to = d.to ?? (d.kind === "liberate" ? "new" : "self"), civ = ctx.civ; if (to === "self") return d.kind === "liberate" ? "解放した土地は新しい国になる" : null;
+  if (to === "new") return null;
+  if (to === "puppet") { const o = civ.states[d.by]; if (o?.dependency) return "従属している国は、傀儡を持てない"; if (d.depKind != null && !DEP_TREATY[d.depKind]) return "従属の種類が不明"; return null; }
+  if (d.kind === "liberate") return "解放できる渡し先は、新しい国か傀儡だけ";
+  const r = civ.states[to]; if (!r?.alive) return "渡し先の国が存在しない"; if (sideOf(w, to) !== sideOf(w, d.by)) return "渡し先は、要求した国と同じ陣営の国でなければならない"; return null;
+}
 /** 要求を確かめる（枠・対象・集団の持ち主）。理由があれば文字列 */
 export function checkDemand(ctx, w, d, { strict = true } = {}) {
   const civ = ctx.civ; if (!DEMAND_KINDS[d?.kind]) return "未知の要求"; if (!alive(civ, d.by) || !alive(civ, d.target)) return "対象の国が存在しない";
   const bs = sideOf(w, d.by), ts = sideOf(w, d.target); if (!bs || !ts || bs === ts) return "この戦争の敵国が対象でなければならない";
   if (strict && !demandAllowed(w, d.by, d.kind, d.target)) return `戦争目的に「${DEMAND_KINDS[d.kind].ja}」が含まれていない（講和で取れる範囲の外）`;
-  if (d.kind === "cede" || d.kind === "liberate") { if (!d.groups?.length) return "土地を選ぶ必要がある"; const t = civ.states[d.target]; for (const gid of d.groups) { const g = civ.groups[gid]; if (!g || g.stateId !== d.target) return "その土地は相手の国のものではない"; if (gid === t.capitalGroupId) return "首都は割譲できない（国ごとの併合で取る）"; } if ((byState(ctx).get(d.target) ?? []).length <= d.groups.length) return "国の土地をすべて割譲することはできない（併合を使う）"; }
-  if (d.kind === "vassalize") { const o = civ.states[d.by], s = civ.states[d.target]; if (o.dependency || s.dependency) return "すでに従属関係がある国は従属化できない"; }
+  if (LAND_KINDS.has(d.kind)) { if (!d.groups?.length) return "土地を選ぶ必要がある"; const t = civ.states[d.target]; for (const gid of d.groups) { const g = civ.groups[gid]; if (!g || g.stateId !== d.target) return "その土地は相手の国のものではない"; if (gid === t.capitalGroupId) return "首都は割譲できない（国ごとの併合で取る）"; } if ((byState(ctx).get(d.target) ?? []).length <= d.groups.length) return "国の土地をすべて割譲することはできない（併合を使う）"; }
+  { const rb = checkRecipient(ctx, w, d); if (rb) return rb; }
+  if (d.kind === "vassalize") { const o = civ.states[d.by], s = civ.states[d.target]; if (o.dependency || s.dependency) return "すでに従属関係がある国は従属化できない"; if (d.depKind != null && !DEP_TREATY[d.depKind]) return "従属の種類が不明"; }
   if (d.kind === "annex" && civ.states[d.target].player && !isCapitulated(w, d.target)) return "降伏していない担当国は併合できない";
   return null;
 }
@@ -72,7 +90,7 @@ export function autoDemands(ctx, w, by, budget, loserSide) {
 }
 
 // ---- 受諾の判定（理由つき）
-const BURDEN = { annex: 3, vassalize: 2.2, cede: 1, liberate: 1.4, regime: 1.2, reparations: 1.2, dmz: 0.4, resource: 0.5, fleet: 0.5, hostage: 0.3, amnesty: 0 };
+const BURDEN = { annex: 3, vassalize: 2.2, cede: 1, liberate: 1.4, regime: 1.2, reparations: 1.2, dmz: 0.4, resource: 0.5, fleet: 0.5, hostage: 0.3, amnesty: 0, plebiscite: 0.5, mandate: 1, guilt: 0.8 };
 /** 要求つきの講和を、other が受け入れるか。何も変えない。{ accept, score, pct, factors, reasons, hard } */
 export function evaluateDemandPeace(ctx, w, proposer, other, demands = []) {
   const civ = ctx.civ; ensureWarV7(w); const base = evaluatePeace(civ, w, proposer, other, { kind: "white" });
@@ -81,7 +99,7 @@ export function evaluateDemandPeace(ctx, w, proposer, other, demands = []) {
   const hard = (ja) => ({ accept: false, score: -9, pct: 1, factors: [...f, { ja, v: -9 }], reasons: [ja], hard: true });
   for (const d of mine) {
     if ((d.kind === "annex" || d.kind === "vassalize") && !cap && rec.vpPct < 30) return hard(`まだ戦える（占領された勝利点 ${rec.vpPct}%）のに、国を失う条件は呑めない`);
-    let b = (BURDEN[d.kind] ?? 1) * (demandAllowed(w, d.by, d.kind, d.target) ? 1 : 1.6); /* v7.3.0: 戦争目的の外の要求は、拒まれやすい */ if (d.kind === "cede" || d.kind === "liberate") { const t = civ.states[d.target]; b *= 1 + 3 * groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t); } if (d.kind === "reparations") { const t = civ.states[d.target]; b *= clamp((d.amount ?? 0) / (Math.max(0, t.treasury) + 1), 0, 2); }
+    let b = (BURDEN[d.kind] ?? 1) * (demandAllowed(w, d.by, d.kind, d.target) ? 1 : 1.6); /* v7.3.0: 戦争目的の外の要求は、拒まれやすい */ if (LAND_KINDS.has(d.kind)) { const t = civ.states[d.target]; b *= 1 + 3 * groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t); } if (d.kind === "reparations") { const t = civ.states[d.target]; b *= clamp((d.amount ?? 0) / (Math.max(0, t.treasury) + 1), 0, 2); }
     add(`要求「${DEMAND_KINDS[d.kind].ja}」の重さ`, -b);
   }
   for (const d of gift) add(`こちらが譲る「${DEMAND_KINDS[d.kind].ja}」`, 0.3);
@@ -119,6 +137,67 @@ export function peaceName(ctx, w, winnerId) {
 }
 const sev = (civ, id, to, v) => { const s = civ.states[id]; if (!s) return; const G = (s.grudges ??= {}); G[to] = r2(clamp((G[to] ?? 0) + v, 0, 2)); };
 function moveGroups(ctx, gids, to, fromId) { const civ = ctx.civ, mi = civ.monthIndex, track = (civ.wcde.warx.hold ??= {}); for (const gid of gids) { const g = civ.groups[gid]; if (!g) continue; g.stateId = to.id; track[gid] = { from: fromId, to: to.id, at: mi, compliance: 0.3 }; } if (civ.states[fromId]) civ.states[fromId].interpDirty = true; to.interpDirty = true; }
+/** v7.9.1 M4: 相手の土地から新しい国を建てる（解放・新国家・傀儡の共通部分）。首都は、必ずその国の土地の中から決める（首都のない国は作らない）。
+ *  to: "new" 独立国／"puppet" 傀儡（要求した国が宗主。従属の種類は d.depKind、なければ時代の既定）。名前・旗・政体は formState（命名の仕組み）が決める */
+function foundFromGroups(ctx, w, d, by, t, gs, to, part, causes) {
+  const { civ, ids } = ctx, mi = civ.monthIndex; if (!gs.length) return { ok: false, note: "解放する土地がなかった" };
+  const ns = formState(ctx, { via: "secession", groupIds: gs, predecessor: t.id, cause: w.declaredEvent ?? null }); if (!ns) return { ok: false, note: "新しい国を建てられなかった" };
+  if (!ns.capitalGroupId || civ.groups[ns.capitalGroupId]?.stateId !== ns.id) { const cap = gs.map((g) => civ.groups[g]).filter((g) => g?.stateId === ns.id).sort((a, b) => b.pop - a.pop || (a.id < b.id ? -1 : 1))[0]; if (cap) ns.capitalGroupId = cap.id; } // 保険: 首都は必ず新しい国の土地にある
+  ns.liberatedBy = by.id; ns.liberatedAt = mi; adjustRel(ns, by, 30); sev(civ, t.id, by.id, 0.3); t.interpDirty = true; (civ.wcde.warx.hold ??= {}); for (const gid of gs) civ.wcde.warx.hold[gid] = { from: t.id, to: ns.id, at: mi, compliance: 1 };
+  let dep = null; if (to === "puppet") { const bad = depFeasible(civ, by, ns); if (!bad) { const kind = d.depKind ? DEP_TREATY[d.depKind] : civ.date.year < 4300 ? "tribute" : civ.date.year >= 4600 && by.techAdopted?.railway != null ? "protectorate" : "feudal"; signTreaty(ctx, kind, by, ns, { provenance: "simulation" }); dep = ns.dependency?.kind ?? kind; } }
+  makeEvent(civ, ids, { kind: "liberated", title: dep ? `${ns.name}が${by.name}の傀儡国として建てられた（${t.name}から）` : `${ns.name}が解放され、独立国となった（${t.name}から）`, participants: [...part, { entityId: ns.id, role: "liberated_state" }], location: { cell: civ.groups[ns.capitalGroupId]?.cell ?? null }, causes, facts: { warId: w.id, stateId: ns.id, from: t.id, by: by.id, puppet: !!dep, capitalGroupId: ns.capitalGroupId }, provenance: "simulation", why: dep ? "講和会議で、占領されていた土地に傀儡国を建てる要求が通った" : "講和会議で、占領されていた土地の解放が認められた" });
+  return { ok: true, note: dep ? `${ns.name}を傀儡国として建てた` : `${ns.name}を解放した`, stateId: ns.id };
+}
+/** v7.9.1 M4: 住民投票の見込み（決定的。結果もこの値で決まる）。区画ごとに「要求した国を選ぶ度合い」share（0〜1）。0.5 を超えると編入。
+ *  上げる要素: 言語が要求した国の首都と同じ／その区画を要求した側が占領している／相手の国が不安定。下げる要素: 言語が相手の首都と同じ。
+ *  返す形: [{ groupId, share, toBy, reasons[] }] */
+export function plebisciteForecast(ctx, w, d) {
+  const civ = ctx.civ, by = civ.states[d.by], t = civ.states[d.target], lang = (gid) => languageOfGroup(civ.groups[gid]), lb = lang(by?.capitalGroupId), lt = lang(t?.capitalGroupId), bs = sideOf(w, d.by);
+  return (d.groups ?? []).map((groupId) => {
+    const g = civ.groups[groupId], why = []; let share = 0.5, l = lang(groupId);
+    if (l != null && l === lb && l !== lt) { share += 0.3; why.push("言語が要求した国と同じ"); } else if (l != null && l === lt && l !== lb) { share -= 0.3; why.push("言語が相手の国と同じ"); }
+    if (w.ops?.occ?.[groupId] === bs) { share += 0.12; why.push("要求した側が占領している"); }
+    const un = clamp(0.5 - (t?.stability ?? 0.5), -0.5, 0.5) * 0.4; if (Math.abs(un) >= 0.02) { share += un; why.push(un > 0 ? "相手の国が不安定" : "相手の国が安定している"); }
+    share = r2(clamp(share, 0, 1)); return { groupId, share, toBy: !!g && share > 0.5, reasons: why };
+  });
+}
+/** v7.9.1 M4: 要求 1 つが、負けた側に残す恨みの増分（applyDemand が sev() に渡す値と同じ。試験で一致を確かめる）。何も変えない */
+export function demandSeverity(ctx, w, d) {
+  const civ = ctx.civ, t = civ.states[d.target]; if (!t) return 0;
+  switch (d.kind) {
+    case "annex": return 0.8; case "vassalize": return 0.4; case "liberate": return 0.3; case "regime": return 0.3; case "fleet": return 0.1;
+    case "cede": if (d.to === "new" || d.to === "puppet") return 0.3; return 0.2 + 0.6 * groupsVp(civ, d.groups ?? []) / targetTotal(ctx, w, t);
+    case "plebiscite": return 0.1; case "mandate": return 0.3; case "guilt": return 0.5;
+    case "reparations": return 0.2; // 実際の支払い額で 0.05〜0.2。見込みでは上限を使う
+    default: return 0;
+  }
+}
+/** v7.9.1 M4: 要求の並びの見込み（地図の机のプレビュー）。決定的で、何も変えない。
+ *  返す形: { items[{ seq, kind, ja, target, to, toName, groups, pop, vp, cities[{ groupId, name }], cost, severity, problem, enclave }],
+ *            gains{ 国 id: { pop, groups, cities } }, losses{ 国 id: { pop, groups, cities } }, score{ have, spent, left }, grievance[{ stateId, from, before, after, reasons[] }], warnings[] }
+ *  score は byId の持ち点があるとき（会議）だけ。first は左の入札から順に、先の要求と重なるほど高くなる費用（priceBids と同じ）で数える。 */
+export function previewPeace(ctx, w, byId, demands, { have = null } = {}) {
+  const civ = ctx.civ, ds = demands.map((d, i) => ({ ...d, by: byId, seq: d.seq ?? i + 1 })), { costs, per } = priceBids(ctx, w, ds);
+  const items = [], gains = {}, losses = {}, warnings = [], grudge = {}, reasons = {};
+  const bump = (m, id, g) => { const x = (m[id] ??= { pop: 0, groups: 0, cities: 0 }); x.pop += g.pop ?? 0; x.groups += 1; x.cities += g.settlementId ? 1 : 0; };
+  ds.forEach((d, i) => {
+    const gs = d.kind === "annex" ? (byState(ctx).get(d.target) ?? []) : (d.groups ?? []).map((id) => civ.groups[id]).filter(Boolean);
+    const toKey = d.kind === "cede" || d.kind === "liberate" ? (d.to ?? (d.kind === "liberate" ? "new" : "self")) : null, heirId = toKey === "self" ? byId : toKey && civ.states[toKey] ? toKey : null;
+    const toName = d.kind === "mandate" ? "国際管理国（委任統治）" : d.kind === "plebiscite" ? "投票の結果で決まる" : toKey === "new" ? "新しい独立国" : toKey === "puppet" ? "傀儡国" : heirId ? civ.states[heirId]?.name : d.kind === "annex" ? civ.states[byId]?.name : null;
+    const problem = checkDemand(ctx, w, d, { strict: false }), sev0 = problem ? 0 : demandSeverity(ctx, w, d), votes = d.kind === "plebiscite" && !problem ? plebisciteForecast(ctx, w, d) : null;
+    let enclave = false; if (heirId && gs.length) { const mine = new Set((byState(ctx).get(heirId) ?? []).map((g) => g.id)); if (mine.size && !gs.some((g) => [...neighborGroups(ctx, g)].some((o) => mine.has(o)))) { enclave = true; warnings.push(`${toName}への割譲は、${toName}の領土と接していない飛び地になる（不満が増える）`); } }
+    const cities = gs.filter((g) => g.settlementId).map((g) => ({ groupId: g.id, name: placeName(ctx, g) }));
+    items.push({ seq: d.seq, kind: d.kind, ja: DEMAND_KINDS[d.kind]?.ja ?? d.kind, target: d.target, to: toKey, toName, groups: gs.map((g) => g.id), pop: Math.round(gs.reduce((a, g) => a + (g.pop ?? 0), 0)), vp: Math.round(groupsVp(civ, gs.map((g) => g.id)) * 10) / 10, cities, cost: costs[i], severity: Math.round(sev0 * 100) / 100, problem, enclave, votes });
+    if (!problem) {
+      const moved = votes ? gs.filter((g) => votes.find((x) => x.groupId === g.id)?.toBy) : gs, heir2 = votes ? byId : heirId; for (const g of moved) { bump(losses, d.target, g); if (heir2) bump(gains, heir2, g); }
+      grudge[d.target] = (grudge[d.target] ?? 0) + sev0 + (enclave ? 0.05 : 0); (reasons[d.target] ??= []).push(`${DEMAND_KINDS[d.kind]?.ja ?? d.kind}（+${Math.round((sev0 + (enclave ? 0.05 : 0)) * 100) / 100}）${enclave ? "・飛び地" : ""}`);
+    }
+  });
+  const grievance = Object.keys(grudge).map((id) => { const before = civ.states[id]?.grudges?.[byId] ?? 0; return { stateId: id, from: byId, before: r2(before), after: r2(clamp(before + grudge[id], 0, 2)), reasons: reasons[id] }; });
+  const spent = per[byId] ?? 0, score = have == null ? null : { have: r1(have), spent: r1(spent), left: r1(have - spent) };
+  if (score && score.left < 0) warnings.push("戦争スコアが足りない（後ろの要求から落ちる）");
+  return { items, gains, losses, score, grievance, warnings };
+}
 /** 要求を 1 つ実行する。{ ok, note, event? }。実行できなければ ok:false（何も変えない）。 */
 export function applyDemand(ctx, w, d) {
   const { civ, ids } = ctx, mi = civ.monthIndex, by = civ.states[d.by], t = civ.states[d.target]; (civ.wcde.warx ??= { seq: 0 }); if (!by?.alive || !t?.alive) return { ok: false, note: "国が消えていた" };
@@ -126,17 +205,21 @@ export function applyDemand(ctx, w, d) {
   switch (d.kind) {
     case "annex": { const gs = (byState(ctx).get(t.id) ?? []).map((g) => g.id); if (!gs.length) return { ok: false, note: "土地がなかった" }; moveGroups(ctx, gs, by, t.id); t.alive = false; t.corps = null; t.dissolvedAt = mi; t.mergedInto = by.id; sev(civ, t.id, by.id, 0.8); by.stability = clamp(by.stability - 0.03);
       makeEvent(civ, ids, { kind: "annexed", title: `${t.name}が${by.name}に併合された`, participants: part, location: civ.groups[t.capitalGroupId] ? { cell: civ.groups[t.capitalGroupId].cell } : null, causes, facts: { warId: w.id, stateId: by.id, annexed: t.id, cells: gs.slice(0, 24).map((g) => civ.groups[g]?.cell).filter(Number.isFinite) }, provenance: "simulation", why: "講和会議で、戦争目的（併合）に基づく要求が通った" }); return { ok: true, note: `${t.name}を併合した` }; }
-    case "cede": { moveGroups(ctx, d.groups, by, t.id); sev(civ, t.id, by.id, 0.2 + 0.6 * groupsVp(civ, d.groups) / targetTotal(ctx, w, t));
-      makeEvent(civ, ids, { kind: "conquest", title: `${t.name}が${by.name}に土地を割譲した（${d.groups.length}区画）`, participants: part, location: { cell: civ.groups[d.groups[0]]?.cell ?? null }, causes, facts: { warId: w.id, stateId: by.id, cells: d.groups.map((g) => civ.groups[g]?.cell).filter(Number.isFinite).slice(0, 24) }, provenance: "simulation", why: "講和の要求（領土）が通った" }); return { ok: true, note: `${t.name}から${d.groups.length}区画を割譲させた` }; }
+    case "cede": { const to = d.to ?? "self"; if (to === "new" || to === "puppet") return foundFromGroups(ctx, w, d, by, t, d.groups, to, part, causes); const heir = to === "self" ? by : civ.states[to]; moveGroups(ctx, d.groups, heir, t.id); sev(civ, t.id, by.id, 0.2 + 0.6 * groupsVp(civ, d.groups) / targetTotal(ctx, w, t));
+      makeEvent(civ, ids, { kind: "conquest", title: `${t.name}が${heir.name}に土地を割譲した（${d.groups.length}区画${heir === by ? "" : `。${by.name}の要求`}）`, participants: part, location: { cell: civ.groups[d.groups[0]]?.cell ?? null }, causes, facts: { warId: w.id, stateId: heir.id, demandedBy: by.id, cells: d.groups.map((g) => civ.groups[g]?.cell).filter(Number.isFinite).slice(0, 24) }, provenance: "simulation", why: "講和の要求（領土）が通った" }); return { ok: true, note: `${t.name}から${d.groups.length}区画を${heir === by ? "" : `${heir.name}へ`}割譲させた` }; }
     case "vassalize": { for (const tt of civ.activeTreatyIds.map((i) => civ.treaties[i])) if (tt.active && ((tt.a === by.id && tt.b === t.id) || (tt.a === t.id && tt.b === by.id))) endTreaty(ctx, tt, "講和により解消された");
-      if (depFeasible(civ, by, t)) return { ok: false, note: "従属化できなかった（すでに結びつきがある）" }; const yr = civ.date.year, kind = yr < 4300 ? "tribute" : yr >= 4600 && by.techAdopted?.railway != null ? "protectorate" : "feudal";
+      if (depFeasible(civ, by, t)) return { ok: false, note: "従属化できなかった（すでに結びつきがある）" }; const yr = civ.date.year, kind = d.depKind ? DEP_TREATY[d.depKind] : yr < 4300 ? "tribute" : yr >= 4600 && by.techAdopted?.railway != null ? "protectorate" : "feudal";
       const tr = signTreaty(ctx, kind, by, t, { provenance: "simulation" }); t.dependency.autonomy = 0.3; t.dependency.byWar = w.id; sev(civ, t.id, by.id, 0.4);
-      makeEvent(civ, ids, { kind: "vassalized", title: `${t.name}が${by.name}の${{ feudal: "封臣", tribute: "朝貢国", protectorate: "保護国" }[kind]}となった（講和）`, participants: part, location: null, causes, facts: { warId: w.id, stateId: by.id, vassal: t.id, treaty: tr.id, kind }, provenance: "simulation", why: "講和会議で従属化の要求が通った" }); return { ok: true, note: `${t.name}を従属国にした` }; }
-    case "liberate": { const gs = d.groups.filter((gid) => civ.groups[gid]?.stateId === t.id); if (!gs.length) return { ok: false, note: "解放する土地がなかった" }; const ns = formState(ctx, { via: "secession", groupIds: gs, predecessor: t.id, cause: w.declaredEvent ?? null }); if (!ns) return { ok: false, note: "解放国を建てられなかった" };
-      ns.liberatedBy = by.id; ns.liberatedAt = mi; adjustRel(ns, by, 30); sev(civ, t.id, by.id, 0.3); t.interpDirty = true; (civ.wcde.warx.hold ??= {}); for (const gid of gs) civ.wcde.warx.hold[gid] = { from: t.id, to: ns.id, at: mi, compliance: 1 };
-      makeEvent(civ, ids, { kind: "liberated", title: `${ns.name}が解放され、独立国となった（${t.name}から）`, participants: [...part, { entityId: ns.id, role: "liberated_state" }], location: { cell: civ.groups[ns.capitalGroupId]?.cell ?? null }, causes, facts: { warId: w.id, stateId: ns.id, from: t.id, by: by.id }, provenance: "simulation", why: "講和会議で、占領されていた土地の解放が認められた" }); return { ok: true, note: `${ns.name}を解放した` }; }
+      makeEvent(civ, ids, { kind: "vassalized", title: `${t.name}が${by.name}の${{ feudal: "封臣", tribute: "朝貢国", protectorate: "保護国", union: "同君連合の一員" }[kind]}となった（講和）`, participants: part, location: null, causes, facts: { warId: w.id, stateId: by.id, vassal: t.id, treaty: tr.id, kind }, provenance: "simulation", why: "講和会議で従属化の要求が通った" }); return { ok: true, note: `${t.name}を従属国にした` }; }
+    case "liberate": return foundFromGroups(ctx, w, d, by, t, d.groups.filter((gid) => civ.groups[gid]?.stateId === t.id), d.to ?? "new", part, causes);
     case "regime": { enthrone(ctx, t, { how: "講和による君主の交代", hit: 0.1 }); t.dynastyChangedAt = mi; sev(civ, t.id, by.id, 0.3); adjustRel(t, by, -10); return { ok: true, note: `${t.name}の君主を替えさせた` }; }
     case "reparations": { const want = Math.max(0, d.amount ?? t.treasury * 0.4), pay = Math.min(want, Math.max(0, t.treasury)); t.treasury -= pay; by.treasury += pay; sev(civ, t.id, by.id, 0.15 * clamp(pay / (want + 1), 0, 1) + 0.05); d.paid = Math.round(pay); { /* v7.5.0: 実際に払わされた賠償が「痕跡」になる（国の規模に対する重さ）。連鎖 a.w01〜の原因 */ const heavy = clamp(pay / (20 + (t.pop ?? 0) * 0.0003) / 12, 0, 1.5), sc = (t.scar ??= {}); sc.reparation = Math.min(6, (sc.reparation ?? 0) + 0.8 + 2.2 * heavy); sc.resentment = Math.min(6, (sc.resentment ?? 0) + 0.3 + 0.8 * heavy); (t.flags ??= {}).reparationPaid = civ.monthIndex; t.flags.reparationTo = by.id; } return { ok: true, note: `賠償 ${Math.round(pay)}` }; }
+    case "plebiscite": { const fc = plebisciteForecast(ctx, w, d), win = fc.filter((x) => x.toBy).map((x) => x.groupId); if (win.length) moveGroups(ctx, win, by, t.id); sev(civ, t.id, by.id, 0.1); t.interpDirty = true;
+      makeEvent(civ, ids, { kind: "plebiscite", title: `${t.name}の${d.groups.length}区画で住民投票が行われた（${by.name}への編入を選んだ区画: ${win.length}）`, participants: part, location: { cell: civ.groups[d.groups[0]]?.cell ?? null }, causes, facts: { warId: w.id, stateId: by.id, from: t.id, votes: fc.map((x) => ({ g: x.groupId, share: x.share })), cells: win.map((g) => civ.groups[g]?.cell).filter(Number.isFinite).slice(0, 24) }, provenance: "simulation", why: "講和の要求（住民投票）。結果は言語・占領・不安定度から決まる" });
+      return { ok: true, note: `住民投票: ${win.length}/${d.groups.length} 区画が${by.name}を選んだ` }; }
+    case "mandate": { const r = foundFromGroups(ctx, w, { ...d, depKind: "protectorate" }, by, t, d.groups.filter((gid) => civ.groups[gid]?.stateId === t.id), "puppet", part, causes); if (r.ok && r.stateId) { civ.states[r.stateId].mandate = { trustee: by.id, since: mi, until: mi + 360 }; r.note = `${civ.states[r.stateId].name}を国際管理（委任統治）に置いた（30 年）`; } return r; }
+    case "guilt": { if (t.guilt?.warId === w.id) return { ok: false, note: "すでに戦争責任を負っている" }; t.guilt = { by: by.id, warId: w.id, at: mi }; t.stability = clamp((t.stability ?? 0.5) - 0.05, 0, 1); sev(civ, t.id, by.id, 0.5); adjustRel(t, by, -10);
+      makeEvent(civ, ids, { kind: "war_guilt", title: `${t.name}が戦争の責任を認めさせられた（${by.name}の要求）`, participants: part, location: { cell: civ.groups[t.capitalGroupId]?.cell ?? null }, causes, facts: { warId: w.id, stateId: t.id, by: by.id }, provenance: "simulation", why: "講和の要求（戦争責任条項）が通った。恨みが残る" }); return { ok: true, note: `${t.name}に戦争責任を認めさせた` }; }
     case "dmz": { t.army = Math.max(0, (t.army ?? 0) * 0.9); (t.restrict ??= {}).dmz = { by: by.id, until: mi + 240 }; return { ok: true, note: "非武装地帯を置いた" }; }
     case "resource": { (t.resourceRights ??= {})[by.id] = { until: mi + 240, share: 0.03 }; return { ok: true, note: "資源権を得た" }; }
     case "fleet": { const take = (t.army ?? 0) * 0.08; t.army = Math.max(0, t.army - take); by.army = (by.army ?? 0) + take * 0.5; sev(civ, t.id, by.id, 0.1); return { ok: true, note: "艦隊を接収した" }; }
@@ -230,7 +313,7 @@ export function convene(ctx, w, byId) {
   const mySide = sideOf(w, byId), age = civ.monthIndex - w.startedAt;
   const lead = mySide === "a" ? w.score : -w.score, loserSide = lead >= 0 ? otherSide(mySide) : mySide;
   if (lead < 0) { const wl = civ.states[leaderOf(w, otherSide(mySide))]; if (wl && !wl.player) { const sup = warSupport(ctx, w, wl); if (!(sup < 60 || age >= 24 || Math.abs(w.score) >= 30)) return { ok: false, error: `${wl.name}は会議に応じない（戦争支持 ${sup}。優勢なうちは続ける構え）` }; } }
-  beginConference(ctx, w, loserSide, { convened: true, by: byId }); return { ok: true, loserSide, name: w.peace?.conference ?? w.conf?.name ?? w.peace?.name ?? null, phase: w.phase };
+  { /* v7.9.1: 担当国が自分で招集したときは、時間が止まっていても会議を開く（止まっていると決断が出ず、会議が自動で締結されてしまっていた） */ const D = civ.states[byId]?.player ? decisionsOf(civ) : null, was = D?.live; if (D) D.live = true; try { beginConference(ctx, w, loserSide, { convened: true, by: byId }); } finally { if (D) D.live = was; } } return { ok: true, loserSide, name: w.peace?.conference ?? w.conf?.name ?? w.peace?.name ?? null, phase: w.phase };
 }
 const previewDemands = (ctx, w) => { const C = w.conf; const { costs } = priceBids(ctx, w, C.bids); return C.bids.filter((_, i) => costs[i] != null); };
 /** 入札（担当国）。{ ok, cost, error } */

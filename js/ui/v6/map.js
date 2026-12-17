@@ -134,6 +134,7 @@ export class MapView {
     this.sel = null;
     this.hl = null;
     this.pins = null;
+    this.overlays = null;
     this.view = { x: 0, y: 0, k: 1 };
     this._own = null;
     this._ownAt = -1;
@@ -872,6 +873,19 @@ export class MapView {
         ctx.strokeStyle = "#ff3b30";
         ctx.lineWidth = 2.8 / sk;
         ctx.stroke(p);
+      }
+    }
+    const ovs = typeof this.overlays === "function" ? this.overlays() : this.overlays;
+    if (ovs?.length) {
+      // v7.9.1 M4: 講和の机。区画の塗り・縁取り・都市名を重ねる。overlays は配列か、配列を返す関数（画面が閉じたら null を返せば消える）= [{ cells, fill?, alpha?, stroke?, dash?, width?, labels?: [{ cell, text }] }]。null で消す
+      for (const o of ovs) {
+        const cells = [...(o.cells ?? [])]; if (!cells.length) continue; const set = new Set(cells);
+        if (o.fill && this.cp) { ctx.globalAlpha = o.alpha ?? 0.5; ctx.fillStyle = o.fill; for (const c of cells) if (this.cp[c]) ctx.fill(this.cp[c]); ctx.globalAlpha = 1; }
+        if (o.stroke) { const p = geo.edgesWhere((c, n) => !set.has(n), cells); ctx.setLineDash(o.dash ? [7 / sk, 5 / sk] : []); ctx.strokeStyle = o.stroke; ctx.lineWidth = (o.width ?? 2.6) / sk; ctx.stroke(p); ctx.setLineDash([]); }
+        for (const lb of o.labels ?? []) {
+          const [x, y] = geo.proj(cen[2 * lb.cell], cen[2 * lb.cell + 1]); ctx.font = `600 ${12 / sk}px "Noto Sans JP", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+          ctx.lineWidth = 3.4 / sk; ctx.strokeStyle = "rgba(20,10,10,.9)"; ctx.strokeText(lb.text, x, y - 5 / sk); ctx.fillStyle = "rgb(255,217,212)"; ctx.fillText(lb.text, x, y - 5 / sk);
+        }
       }
     }
     if (this.pins)

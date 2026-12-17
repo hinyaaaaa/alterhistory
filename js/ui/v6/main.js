@@ -177,7 +177,7 @@ function start() {
   S.timer = setInterval(tick, 250);
 }
 /** 画面の中から開く全面画面（編集・軍団の詳細・反乱）。閉じると下の画面へ戻る */
-const CHILD_FULL = ["nedit", "corps", "corpsnew", "upr"];
+const CHILD_FULL = ["nedit", "corps", "corpsnew", "upr", "actionform"]; // v7.11: 行動の中身の画面は、閉じると国家行動の画面へ戻る
 function shell() {
   const cv = h("canvas", { id: "map", "aria-label": "世界地図" });
   buildFrame(root(), cv);

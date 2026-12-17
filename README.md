@@ -3,7 +3,7 @@
 架空の世界を生成し、時間を進めて、国・文化・宗教・戦争・外交の歴史を作る地図シミュレーター。
 Azgaar's Fantasy Map Generator に近い見た目の地図と、その上で動く文明史の仕組みを持つ。
 
-> 現在の版: **7.0.0**（画面の一新。モック `AlterHistory_v7_UI.html` に沿った新しい画面。規則は `docs/UI_RULES.md`、操作の行き先表は `docs/UI_FEATURES.md`）。
+> 現在の版は `js/version.js` を見てください（版の数字を、ほかの文書に重ねて書かない）。画面の規則は `docs/UI_RULES.md`、操作の行き先表は `docs/UI_FEATURES.md`、引き継ぎは `docs/HANDOFF.md`。
 
 ## 動かす
 `index.html` を Edge か Chrome で開くだけ（サーバー不要・`file://` で動く）。`dist/v6.js` がビルド済みで入っている。

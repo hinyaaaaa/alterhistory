@@ -134,6 +134,10 @@ export function relationList(baseId, cap = 60) {
 export function pDiploP() {
   const st = me(), c = civ(), box = h("div", {}, H2("04", "外交"));
   if (!st) return box;
+  { // v7.9.x M3: 外交の危機。宣戦の前の段階（抗議・最後通牒・動員）。画面は js/ui/v79/m2m3.js
+    const live = Object.values(c.wcde?.crises ?? {}).filter((k) => ["tension", "protest", "ultimatum", "mobilizing"].includes(k.stage) && (k.a === st.id || k.b === st.id || k.blocs?.a?.includes(st.id) || k.blocs?.b?.includes(st.id)));
+    box.append(H3("外交の危機", live.length ? `${live.length} 件` : "いまはありません"), Btn("危機の画面を開く", () => { S.screen = { key: "crisis", id: st.id }; S.hooks.panel(); }, live.length ? "pri" : ""));
+  }
   // v7.7: 相手の国を選んでいるときは、その国への行動（和解・制裁・宣戦・条約）を先頭に出す（以前は全体の表の下で、約 2 画面分スクロールが要った）
   const target = !!S.dip; if (target) box.append(H3("条約・使節・制裁", "選んだ国への行動"), legacy(pDiplo()));
   box.append(H3("各国との関係", "押すと国のカード。そこから外交・宣戦"), relationList(st.id));

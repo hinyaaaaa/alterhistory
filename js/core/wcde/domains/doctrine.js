@@ -5,6 +5,7 @@
 //   ・基幹・学派・国家固有の旧い系統は廃止した（旧版の保存データは migrateDoctrine が新しい系統へ移す）。
 import { BIOMES } from "../../civ/world-consts.js";
 import { byState } from "../../civ/spatial.js";
+import { hashSeed } from "../../civ/civ-state.js";
 
 export const FX_KEYS = Object.freeze(["off", "def", "logi", "attr", "naval", "siege", "adapt", "coh", "landing", "armor", "air", "subs", "strike", "mob", "covert", "space"]);
 export const CAP = Object.freeze({ off: 0.25, def: 0.4, logi: 0.3, attr: 0.25, naval: 0.35, siege: 0.3, adapt: 0.2, coh: 0.25, landing: 0.25, armor: 0.3, air: 0.35, subs: 0.3, strike: 0.3, mob: 0.3, covert: 0.4, space: 0.3 });
@@ -67,7 +68,7 @@ export function doctrineInfo(ctx, st) {
   const { world, civ } = ctx, ce = world.cell, gs = byState(ctx).get(st.id) ?? [], P = st.politics, inf = { nobility: 0, clergy: 0, merchants: 0, military: 0, commoners: 0 };
   if (P) for (const k of Object.keys(inf)) inf[k] = P.factions[k]?.influence ?? 0;
   let tot = 0, past = 0, mtn = 0, riv = 0, coast = 0, steppe = 0, wet = 0, city = 0;
-  for (const g of gs) { tot += g.pop; const c = g.cell; if (g.subsistence === "pastoral") past += g.pop; if ((ce.mountain?.[c] ?? 0) > 0 || ce.biome[c] === BIOMES.ALPINE) mtn += g.pop; if (ce.river[c]) riv += g.pop; if (ce.coastDist[c] <= 1) coast += g.pop; const b = ce.biome[c]; if (b === BIOMES.GRASSLAND || b === BIOMES.SAVANNA || b === BIOMES.COLD_DESERT) steppe += g.pop; if (b === BIOMES.WETLAND) wet += g.pop; const s = g.settlementId ? civ.settlements[g.settlementId]?.stage : null; if (s === "town" || s === "city") city += g.pop; }
+  for (const g of gs) { tot += g.pop; const c = g.cell; if (g.subsistence === "pastoral") past += g.pop; if ((ce.mountain?.[c] ?? 0) > 0.5 || ce.biome[c] === BIOMES.ALPINE /* v7.9.x: 山の値は全セルの約 7 割が 0 より大きい。0.5 超（上位約 1 割）だけを山とみなす（以前は 9 割の国が山国になり、陣地戦略に偏った） */) mtn += g.pop; if (ce.river[c]) riv += g.pop; if (ce.coastDist[c] <= 1) coast += g.pop; const b = ce.biome[c]; if (b === BIOMES.GRASSLAND || b === BIOMES.SAVANNA || b === BIOMES.COLD_DESERT) steppe += g.pop; if (b === BIOMES.WETLAND) wet += g.pop; const s = g.settlementId ? civ.settlements[g.settlementId]?.stage : null; if (s === "town" || s === "city") city += g.pop; }
   const f = (x) => (tot ? x / tot : 0), x = st.military?.exp ?? {};
   return { polity: st.polity, inf, pastoral: f(past), mountain: f(mtn), river: f(riv), coast: f(coast), steppe: f(steppe), wet: f(wet), city: f(city), pop: tot, stability: st.stability, expOff: (x.won ?? 0) + (x.sieges ?? 0), expDef: x.defended ?? 0, expLost: x.lost ?? 0 };
 }
@@ -83,6 +84,48 @@ export function lineScores(info) {
   };
 }
 export function bestLine(info, prev = null) { const s = lineScores(info); let best = null; for (const l of LINES) { const v = s[l.id] + (prev === l.id ? 0.12 : 0); if (!best || v > best.v || (v === best.v && l.id < best.id)) best = { id: l.id, v }; } return best.id; }
+/** v7.9.x M2-4: 国ごとに個性が出る、決定的な系統の選択（乱数なし。国 id と系統 id のハッシュで国ごとの癖を持つ）。
+ *  得点 = 国の事情（地形・政体・派閥・戦争経験）＋ 国ごとの癖 ＋ 同盟国の流派への寄り ＋ （負け越している国は）交戦中の敵の流派への倣い ＋ 今の系統への粘り。
+ *  戻り値: { id, why: [理由…], scores }。why は上位の寄与を日本語で残す（M.doc.why に保存し、画面に出す） */
+/** 系統ごとの得点の典型値（v7.9.0 の実測。3000 セル・約 250 年の AI 国の平均）。引いて「その国が、典型よりどれだけ向くか」で比べる（引かないと、基準の高い系統に偏る） */
+const LINE_MEAN = Object.freeze({ firepower: 0.95, mobile: 0.8, mass: 0.5, position: 1.1, special: 0.65 });
+export function chooseLine(ctx, st, prev = null) {
+  const civ = ctx.civ, info = doctrineInfo(ctx, st), base = lineScores(info), lineOfId = (id) => civ.states[id]?.military?.doc?.line ?? null;
+  const allyLines = {}, foeLines = {}; let nAlly = 0, nFoe = 0;
+  for (const a of Object.values(civ.wcde?.alliances?.items ?? {})) if (a.active && a.members.includes(st.id)) for (const m of a.members) { const l = m !== st.id && civ.states[m]?.alive ? lineOfId(m) : null; if (l) { allyLines[l] = (allyLines[l] ?? 0) + 1; nAlly++; } }
+  { const lt = st.flags?.lostTo; if (lt && civ.monthIndex - lt.at <= 180) for (const id of lt.by ?? []) { const l = lineOfId(id); if (l) { foeLines[l] = (foeLines[l] ?? 0) + 1; nFoe++; } } } // 敗戦（15 年以内）の勝者の流派に倣う
+  for (const wid of st.warIds ?? []) { const w = civ.wars?.[wid]; if (!w) continue; const foes = w.sides?.a?.includes(st.id) ? w.sides.d : w.sides.a; for (const id of foes ?? []) { const l = lineOfId(id); if (l) { foeLines[l] = (foeLines[l] ?? 0) + 1; nFoe++; } } }
+  const losing = info.expLost > info.expOff, out = {}, scores = {};
+  for (const l of LINES) {
+    const parts = { 事情: 0.9 * (base[l.id] - LINE_MEAN[l.id]), 癖: ((hashSeed(st.id, l.id, "docbias") % 1000) / 1000 - 0.5) * 0.7, 同盟国: nAlly ? 0.3 * (allyLines[l.id] ?? 0) / nAlly : 0, 敵への倣い: nFoe && (losing || st.flags?.lostTo) ? 0.4 * (foeLines[l.id] ?? 0) / nFoe : 0, 粘り: prev === l.id ? 0.08 : 0 };
+    out[l.id] = parts; scores[l.id] = Object.values(parts).reduce((a, b) => a + b, 0);
+  }
+  let best = null; for (const l of LINES) { const v = scores[l.id]; if (!best || v > best.v + 1e-9 || (Math.abs(v - best.v) <= 1e-9 && l.id < best.id)) best = { id: l.id, v }; }
+  const why = []; const P = out[best.id]; if (P.事情 >= 0.12) why.push(`国の事情（地形・政体・戦争経験）が${LINE_BY_ID[best.id].ja}に向く`); if (P.癖 > 0.08) why.push("この国の気質が向く"); if (P.同盟国 > 0.03) why.push("同盟国の戦い方に倣う"); if (P.敵への倣い > 0.03) why.push("負け越していて、敵の戦い方に倣う"); if (P.粘り) why.push("いまの系統を続ける");
+  return { id: best.id, why: why.length ? why : ["国の事情による"], scores };
+}
+/** v7.9.x M2-5 の口（M3 R8）: 動員の速さ（月あたり、0〜1 の動員の進み）。技術（鉄道・電信・ラジオ・徴兵・兵站）とドクトリン（大軍／機動は速い、陣地は遅い。段が進むほど速い）で決まる。戻り値 { rate, parts } */
+export function mobilizationSpeed(civ, st) {
+  const has = (k) => st.techAdopted?.[k] != null, line = st.military?.doc?.line ?? null, tiers = Object.keys(st.military?.doctrine?.taken ?? {}).length;
+  const parts = { 基礎: 0.05, 徴兵制: has("conscription") ? 0.025 : 0, 蒸気機関車: has("railway") ? 0.05 : 0, 電信: has("telegraph") ? 0.03 : 0, ラジオ: has("radio") ? 0.02 : 0, 兵站: has("military_logistics") ? 0.02 : 0, 自動車: has("motor_vehicle") ? 0.02 : 0, 戦い方: (line === "mass" ? 0.03 : line === "mobile" ? 0.025 : line === "position" ? -0.01 : 0) + Math.min(0.03, tiers * 0.003) };
+  return { rate: Math.max(0.03, Object.values(parts).reduce((a, b) => a + b, 0)), parts };
+}
+// ---- v7.9.x M2-4: 排他の段（教義の選択）・経験値・副流派
+/** 排他の段: 5・9・13 段は、攻勢（a）か守勢（b）かを選ぶ。選ばなかった側は取れない。効果の配分が変わる（総量はほぼ同じ） */
+export const EXCL_TIERS = Object.freeze([5, 9, 13]);
+export const STANCES = Object.freeze({ a: { ja: "攻勢", up: ["off", "siege", "strike", "armor", "landing", "naval", "air"], down: ["def", "coh", "attr"] }, b: { ja: "守勢", up: ["def", "coh", "attr", "logi"], down: ["off", "siege", "strike", "armor"] } });
+export const isExclusiveTier = (tier) => EXCL_TIERS.includes(tier);
+export function stanceFx(fx, v) { const S = STANCES[v]; if (!S) return fx; const o = {}; for (const k in fx) o[k] = Math.round(fx[k] * (S.up.includes(k) ? 1.3 : S.down.includes(k) ? 0.8 : 1) * 10000) / 10000; return o; }
+/** 排他の段で、AI が選ぶ姿勢（決定的）。攻める経験が多ければ攻勢、守る経験が多ければ守勢。同点は国の癖（ハッシュ） */
+export function defaultStance(ctx, st, nodeId) { const e = st.military?.exp ?? {}, off = (e.won ?? 0) + (e.sieges ?? 0), def = (e.defended ?? 0) + (e.lost ?? 0); if (off !== def) return off > def ? "a" : "b"; return hashSeed(st.id, nodeId, "stance") % 2 ? "a" : "b"; }
+/** 経験値。段が進むほど、取るのに経験が要る（1〜3 段は不要）。平時の訓練・戦争・同盟国の戦争の観察・戦後の総括で貯まる */
+export const xpCost = (tier) => (tier <= 3 ? 0 : (tier - 3) * 4);
+export const xpOf = (st) => st.military?.doc?.xp ?? 0;
+export function gainXp(st, n) { /* 上限 200 */ const M = st.military; if (!M || !(n > 0)) return; M.doc ??= { line: null, since: null }; M.doc.xp = Math.min(200, Math.round(((M.doc.xp ?? 0) + n) * 100) / 100); }
+/** 副流派: 主流派より 2 段以上浅く、9 段まで。効果は半分で、結束が少し落ちる */
+export const SUB_MAX = 9;
+export const subCap = (st) => Math.max(0, Math.min(SUB_MAX, tierOf(st) - 2));
+export const subTier = (st) => { const sub = st.military?.doc?.sub; if (!sub) return 0; let t = 0; for (let i = 1; i <= TIERS; i++) if (st.military?.doctrine?.taken?.[`${sub}:${i}`] != null) t = i; return t; };
 /** 互換: 旧い「固有の系統」は無い */
 export const chooseSpecial = () => [];
 
@@ -99,7 +142,7 @@ export const masteredSchools = () => [];
 const MASTERY = Object.freeze({ off: 0.02, def: 0.02, coh: 0.03 });
 /** 効果の集計。全体は CAP まで（欠点の側は CAP の半分まで）。混乱の間は、効果が最大 6 割落ちる */
 export function doctrineFx(st) {
-  const out = Object.fromEntries(FX_KEYS.map((k) => [k, 0])); for (const n of activeNodes(st)) for (const k in n.fx) if (k in out) out[k] += n.fx[k];
+  const out = Object.fromEntries(FX_KEYS.map((k) => [k, 0])); const sub = st.military?.doc?.sub ?? null, choice = st.military?.doctrine?.choice ?? {}; let subTaken = 0; for (const n of activeNodes(st)) { const wgt = sub && n.branch === sub ? 0.5 : 1, fx = choice[n.id] ? stanceFx(n.fx, choice[n.id]) : n.fx; if (wgt < 1) subTaken++; for (const k in fx) if (k in out) out[k] += fx[k] * wgt; } if (subTaken) out.coh -= 0.02; /* v7.9.x: 副流派は半分の効き。混成のため結束が少し落ちる */
   if (tierOf(st) >= TIERS) for (const k in MASTERY) out[k] += MASTERY[k];
   const conf = Math.max(0, Math.min(1, (st.military?.confusion ?? 0) / 12)), keep = 1 - 0.6 * conf;
   for (const k of FX_KEYS) { const v = (out[k] >= 0 ? out[k] * keep : out[k]); out[k] = Math.round(Math.max(-CAP[k] * 0.5, Math.min(v, CAP[k])) * 1000) / 1000; } return out;

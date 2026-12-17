@@ -4,7 +4,7 @@
 import { registerAction } from "../../civ/actions.js";
 import { byState } from "../../civ/spatial.js";
 import { nodesOf, canAdopt, adoptDoctrine, bestLine } from "./military.js";
-import { doctrineInfo } from "./doctrine.js";
+import { doctrineInfo, chooseLine } from "./doctrine.js";
 import { hashSeed } from "../../civ/civ-state.js";
 import { CAP } from "./doctrine.js";
 import { FACTIONS, recomputeLegitimacy } from "./politics.js";
@@ -22,8 +22,8 @@ export function registerWcdeActions() {
     candidates(ctx, st, e) {
       if (!ctx.civ.options.wcde) return []; const out = [];
       const coastal = (byState(ctx).get(st.id) ?? []).some((g) => ctx.world.cell.coastDist[g.cell] <= 1), at = st.warIds.length > 0, f = (d) => d.fx; // 候補の評価は結果の値だけで決める（理由・採点は保存しない）
-      const line = st.military?.doc?.line ?? bestLine(doctrineInfo(ctx, st)); const next = nodesOf(st).filter((d) => d.branch === line && canAdopt(st, d.id).ok).slice(0, 1);
-      for (const d of next) { const x = d.fx; out.push(cand("adopt_doctrine", { security: 0.5 + 2.2 * (x.def ?? 0) + 0.8 * (x.off ?? 0) + (at ? 0.2 : 0) + 0.8 * (x.coh ?? 0) + 0.6 * (x.logi ?? 0) + (coastal ? 1.5 * (x.naval ?? 0) : 0), expansion: 3 * (x.off ?? 0) + 1.2 * (x.siege ?? 0) - d.cost / 2000 }, { opt: d.id, label: `${d.ja}を取り入れる` })); }
+      const line = st.military?.doc?.line ?? chooseLine(ctx, st).id; const sub = st.military?.doc?.sub ?? null, next = [...nodesOf(st).filter((d) => d.branch === line && canAdopt(st, d.id).ok).slice(0, 1), ...(sub ? nodesOf(st).filter((d) => d.branch === sub && canAdopt(st, d.id).ok).slice(0, 1) : [])]; /* v7.9.x: 副流派の次の段も候補（効きは半分なので、評価も半分） */
+      for (const d of next) { const x = d.fx, hf = d.branch === line ? 1 : 0.5; out.push(cand("adopt_doctrine", { security: 0.5 + hf * (2.2 * (x.def ?? 0) + 0.8 * (x.off ?? 0) + 0.8 * (x.coh ?? 0) + 0.6 * (x.logi ?? 0) + (coastal ? 1.5 * (x.naval ?? 0) : 0)) + (at ? 0.2 : 0), expansion: hf * (3 * (x.off ?? 0) + 1.2 * (x.siege ?? 0)) - d.cost / 2000 }, { opt: d.id, label: `${d.ja}を取り入れる` })); }
       return out.sort((a, b) => (b.factors.security + b.factors.expansion) - (a.factors.security + a.factors.expansion) || (a.opt < b.opt ? -1 : 1)).slice(0, 3);
     },
     execute(ctx, st, c) { const r = adoptDoctrine(ctx, st, c.opt, { provenance: c.provenance ?? "ai", decisionId: c.decisionId ?? null }); return r.ok ? { ok: true, silent: true, effects: [] } : { ok: false, error: r.reason }; } });

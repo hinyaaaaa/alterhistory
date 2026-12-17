@@ -24,9 +24,9 @@ const modern = (st) => { for (const t of TREE) st.techAdopted[t.id] ??= 0; st.tr
 console.log("=== ドクトリン（5 系統 × 15 段）===");
 await check("5 系統・75 ノード。段の前提は 1 つ前。技術は実在する", () => { assert.equal(LINES.length, 5); assert.equal(COMMON_NODES.length, 5 * TIERS); const ids = new Set(TREE.map((t) => t.id)); for (const n of COMMON_NODES) for (const t of n.tech) assert.ok(ids.has(t), t); });
 await check("系統は 1 つだけ。切り替えると段を失い混乱が出る。混乱の間は効果が落ちる", () => {
-  const w = fresh(), st = own(w), ctx = w.sim.ctx; modern(st); st.military.doctrine = { taken: {} }; st.military.doc = { line: null, since: 0 };
+  const w = fresh(), st = own(w), ctx = w.sim.ctx; modern(st); st.military.doctrine = { taken: {} }; st.military.doc = { line: null, since: 0, xp: 100 }; /* v7.9.x: 4 段以上は戦いの経験（xp）が要る */
   assert.ok(adoptDoctrine(ctx, st, "mass:1").ok); assert.ok(!canAdopt(st, "mobile:1").ok); for (let i = 2; i <= 6; i++) assert.ok(adoptDoctrine(ctx, st, `mass:${i}`).ok, `mass:${i}`);
-  const fx0 = doctrineFx(st); assert.ok(fx0.mob > 0); const r = switchLine(ctx, st, "mobile"); assert.ok(r.ok && r.lost === 6 && st.military.confusion === 12); assert.equal(Object.keys(st.military.doctrine.taken).length, 0);
+  const fx0 = doctrineFx(st); assert.ok(fx0.mob > 0); const r = switchLine(ctx, st, "mobile"); /* v7.9.x M2-4: 全部ではなく一部を失う。無関係の系統へ替えると、旧主流派は副流派として半分の段（6 段 → 3 段）が残り、混乱は 3 か月 + 失った段数 */ assert.ok(r.ok && r.lost === 3 && st.military.confusion === 6); assert.equal(Object.keys(st.military.doctrine.taken).length, 3); assert.equal(st.military.doc.sub, "mass");
   assert.ok(adoptDoctrine(ctx, st, "mobile:1").ok); const a = doctrineFx(st).off; st.military.confusion = 0; assert.ok(doctrineFx(st).off > a, "混乱が解けると効果が戻る");
 });
 await check("人海戦術は同じ兵力でも陸・海の戦力が増える（動員）", () => {

@@ -7,7 +7,7 @@ import { createNewWorld } from "../../core/wcde/world.js";
 import { advanceEntryStep } from "../../core/wcde/world.js";
 import { APP_VERSION } from "../../version.js";
 
-export const SPLASH_MS = 5000,
+export const SPLASH_MS = 1600,
   SLIDE_MS = 5000;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const rndScene = () => Math.floor(Math.random() * SCENE_COUNT);
@@ -65,10 +65,11 @@ export function runSplash(ms = SPLASH_MS) {
       "div",
       { class: "spl" },
       h("div", { class: "logo" }),
-      h("div", { class: "splbar" }, h("i", { style: `animation-duration:${ms}ms` })),
+      h("div", { class: "splbar" }, h("i", { id: "splfill", style: `animation:none;transform:scaleX(${window.__splashFill ?? 0});transition:transform ${skip ? 0 : ms}ms linear` })),
       h("div", { class: "spltip" }, "世界を、作る。　— 押すと先へ進みます"),
     ),
   );
+  const fill = el.querySelector("#splfill"); requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transform = "scaleX(1)"; })); // 読み込みの帯のつづきから 100% へ
   el.querySelector(".splbg").replaceChildren(html(sceneSvg(rndScene())));
   el.querySelector(".logo").replaceChildren(html(logoSvg()));
   return new Promise((done) => {

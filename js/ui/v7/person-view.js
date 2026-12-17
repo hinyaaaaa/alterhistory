@@ -12,12 +12,15 @@ import { chainBand, setPersonOpener } from "./chain-view.js";
 import { iterRecords } from "../../core/civ/archive.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import { biographyOf } from "../../core/wcde/biography.js";
+import { LAWS, INST } from "../../core/wcde/laws.js";
+import { ACTION_BY_ID } from "../../core/wcde/nation-actions-data.js";
+import { ancestorsOf } from "../../core/wcde/domains/people.js";
 
 const fig = (id) => civ().figures?.[id] ?? archived(id), yearOf = (mi) => (mi == null ? "—" : formatWorldDate(S.w, mi).split("年")[0] + "年");
 const nav = () => (S.personNav ??= { stack: [], i: -1 });
 /** 人物を開く（全画面）。戻る・進むの履歴に積む */
 /** v7.5.0: 古くなって台帳から消えた人物は、短い要約（名前・生没・在位・主な役職）から開く */
-const archived = (id) => { const a = civ().figArchive?.[id]; return a ? { ...a, history: [{ at: a.bornAt }], parents: [], children: [], archived: true, houseId: null } : null; };
+const archived = (id) => { const a = civ().figArchive?.[id]; if (!a) return null; const q = a.persona, persona = q ? { place: q.place ? { name: q.place } : null, religionId: q.religionId ?? null, cultureId: q.cultureId ?? null, spouses: q.spouses ?? [], end: q.end ?? null } : null; return { ...a, persona, history: [{ at: a.bornAt }], parents: [], children: [], archived: true, houseId: null }; }; // v7.10: 要約にも、出生地・配偶者の名・埋葬などが残る
 export function openPerson(figId) {
   if (!fig(figId)) return; const n = nav();
   if (n.stack[n.i] !== figId) { n.stack = n.stack.slice(0, n.i + 1); n.stack.push(figId); n.i = n.stack.length - 1; }
@@ -82,14 +85,14 @@ function stateEventsOf(f) {
 function articleOf(f) {
   const c = civ(), st = c.states[f.stateId], house = f.houseId && c.houses?.[f.houseId], seq = sequence(f);
   const leaders = Object.values(c.figures ?? {}).filter((x) => x.stateId === f.stateId && x.role === "leader").map((x) => ({ id: x.id, from: x.history?.[0]?.at ?? x.bornAt ?? 0, to: x.diedAt ?? null }));
-  return biographyOf(f, { year: (mi) => yearOf(mi), now: c.monthIndex, state: st, house, leaders, seq: { prev: seq.prev, next: seq.next, nth: seq.nth, all: seq.all }, siblings: siblings(f), figs: fig, events: f.archived ? [] : involved(f), stateEvents: f.archived ? [] : stateEventsOf(f), career: (k) => CAREER_TRAITS[k], postLabel: (p) => postLabel(c, f, p), traitJa, domainJa: (k) => OFFICE_DOMAIN_JA[k] ?? k, warKinds: WAR_KINDS });
+  return biographyOf(f, { year: (mi) => yearOf(mi), now: c.monthIndex, state: st, house, leaders, seq: { prev: seq.prev, next: seq.next, nth: seq.nth, all: seq.all }, siblings: siblings(f), figs: fig, events: f.archived ? [] : involved(f), stateEvents: f.archived ? [] : stateEventsOf(f), career: (k) => CAREER_TRAITS[k], postLabel: (p) => postLabel(c, f, p), traitJa, domainJa: (k) => OFFICE_DOMAIN_JA[k] ?? k, warKinds: WAR_KINDS, religionName: (id) => c.religions?.[id]?.name ?? null, cultureName: (id) => c.cultures?.[id]?.name ?? null, languageName: (id) => c.languages?.[id]?.name ?? null, stateName: (id) => c.states?.[id]?.name ?? null, actionDef: (k) => ACTION_BY_ID[k] ?? null, lawJa: (cat, id) => LAWS[cat]?.[id]?.ja ?? null, instJa: (id) => INST[id]?.ja ?? null, ancestors: f.archived ? [] : ancestorsOf(c, f.id).map((id) => c.figures?.[id]).filter(Boolean) });
 }
-const seg = (x) => (typeof x === "string" ? x : x.b ? h("b", {}, x.b) : h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(x.id); } }, x.t));
+const seg = (x) => (typeof x === "string" ? x : x.ref != null ? h("sup", { class: "v-fnref" }, h("a", { href: "#fn-" + x.ref, onclick: (e) => { e.preventDefault(); document.getElementById("fn-" + x.ref)?.scrollIntoView({ block: "center" }); } }, `[${x.ref}]`)) : x.b ? h("b", {}, x.b) : h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(x.id); } }, x.t)); // v7.10: { ref } は脚注の番号
 const para = (p) => h("p", { class: "v-art" }, ...p.map(seg));
 function article(f) {
   const a = articleOf(f);
   return h("div", { class: "v-article" },
-    h("div", { class: "v-art-main" }, para(a.lead), ...a.sections.flatMap((s) => [H3(s.title), ...s.paras.map(para)]), a.see.length ? H3("関連項目") : null, a.see.length ? h("p", { class: "v-art" }, ...a.see.flatMap((x, i) => [i ? "・" : "", seg({ id: x.id, t: x.name })])) : null),
+    h("div", { class: "v-art-main" }, para(a.lead), ...a.sections.flatMap((s) => [H3(s.title), ...s.paras.map(para)]), a.see.length ? H3("関連項目") : null, a.see.length ? h("p", { class: "v-art" }, ...a.see.flatMap((x, i) => [i ? "・" : "", seg({ id: x.id, t: x.name })])) : null, a.notes?.length ? H3("脚注", "本文が拠った出来事の記録。押すと連鎖が開く") : null, a.notes?.length ? h("div", { class: "v-fnotes" }, ...a.notes.map((n) => { const box = h("div", {}); return h("div", { id: "fn-" + n.n, class: "v-fn" }, h("div", { class: "v-evh", role: "button", tabindex: "0", onclick: () => { if (box.firstChild) box.replaceChildren(); else box.append(chainBand(civ(), n.eventId, {}) ?? h("p", { class: "v-mut", style: "font-size:11px" }, "連鎖は記録されていません")); } }, h("span", { class: "v-mut" }, `[${n.n}] ${n.year != null ? n.year + "年" : "—"}`), "　", n.title), box); })) : null),
     h("aside", { class: "v-art-box", "aria-label": "人物の項目表" }, h("div", { class: "v-art-cap" }, f.name), ...a.facts.map((x) => h("div", { class: "v-art-row" }, h("span", { class: "v-mut" }, x.k), h("span", {}, ...x.segs.map(seg))))));
 }
 export function personSpec(sc) {
@@ -101,7 +104,7 @@ export function personSpec(sc) {
     h("div", { class: "v-mut" }, `${st?.name ?? "—"}の${f.role === "leader" ? "為政者" : "人物"}${st && !st.alive ? "（滅亡）" : ""}${house ? `・${house.name}` : ""}`),
     h("div", { class: "v-kv" }, h("div", {}, h("span", { class: "v-mut" }, "生没"), `${yearOf(f.bornAt)} – ${f.diedAt == null ? "存命" : yearOf(f.diedAt)}`), h("div", {}, h("span", { class: "v-mut" }, "登場"), yearOf(f.history?.[0]?.at)), h("div", {}, h("span", { class: "v-mut" }, "順"), seq.all ? `この国の指導者として ${seq.nth} / ${seq.all} 人目` : "—")),
     H3("関係図", "押すとその人物へ"), graph(f),
-    H3("家系"), h("div", { class: "v-kv" }, h("div", {}, h("span", { class: "v-mut" }, "親"), ...((f.parents ?? []).length ? f.parents.map((id) => link(id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "子"), ...((f.children ?? []).length ? f.children.map((id) => link(id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "きょうだい"), ...(siblings(f).length ? siblings(f).map((x) => link(x.id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "配偶者"), "記録なし（世界のデータに配偶者は無い）")),
+    H3("家系"), h("div", { class: "v-kv" }, h("div", {}, h("span", { class: "v-mut" }, "親"), ...((f.parents ?? []).length ? f.parents.map((id) => link(id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "子"), ...((f.children ?? []).length ? f.children.map((id) => link(id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "きょうだい"), ...(siblings(f).length ? siblings(f).map((x) => link(x.id)) : ["記録なし"])), h("div", {}, h("span", { class: "v-mut" }, "配偶者"), (f.persona?.spouses ?? []).length ? f.persona.spouses.map((s) => (typeof s === "string" ? s : `${s.name}${s.marriedAt != null ? `（${yearOf(s.marriedAt)}婚）` : ""}`)).join("、") : "記録なし")),
     H3("役職・経歴", f.archived ? "古い記録の要約" : null), careerBox(f),
     H3("上下関係"), h("div", { class: "v-kv" }, h("div", {}, h("span", { class: "v-mut" }, "前任"), seq.prev ? link(seq.prev.id) : "—"), h("div", {}, h("span", { class: "v-mut" }, "後継"), seq.next ? link(seq.next.id) : "—")),
     ...(() => { const ev = involved(f), wars = ev.filter((r) => WAR_KINDS.has(r.kind)), rest = ev.filter((r) => !WAR_KINDS.has(r.kind)).slice(-25).reverse(); const row = (r) => { const box = h("div", {}); return h("div", {}, h("div", { class: "v-evh", role: "button", tabindex: "0", onclick: () => { if (box.firstChild) box.replaceChildren(); else box.append(chainBand(c, r.eventId, {}) ?? h("p", { class: "v-mut", style: "font-size:11px" }, "連鎖は記録されていません")); } }, h("span", { class: "v-mut" }, r.date ? `${r.date.year}年` : "—"), "　", r.title), box); };

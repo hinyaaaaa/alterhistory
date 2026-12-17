@@ -130,3 +130,108 @@ T({
     ], N([], null)),
   ],
 });
+
+// ---- v7.9.x M3: 危機の火種・保障・中立・屈辱の記憶。結果のトークン crisis: / guarantee: / neutral:（situations.js）が、外交の危機（crisis.js）を動かす。
+T({
+  id: "dip.border_grievance", flavor: true, title: "国境の不満", truth: "history", e: [1, 5], needs: { war: false }, w: 0.5, cast: ["official", "governor", "envoy", "general"], cd: 900,
+  stages: [
+    S("国境の土地の帰属をめぐり、隣国への不満が積もっている。{who}は、強い態度を取るよう求めている。", [
+      O("隣国に抗議して、危機を開く", ["crisis:grievance", "fac:mil+1", "legacy:border_protest"], 1, "close"),
+      O("使者を送り、交渉の席を求める", ["fac:bur+1", "legacy:border_talks"], 1, "open"),
+      O("様子を見る", ["tens+1", "legacy:border_waited"], 2, "mid"),
+    ], N(["tens+1"], 2)),
+    S("国境の不満は、民のあいだにも広がっている。{place}では、隣国の悪口が絶えない。", [
+      O("民の声を外交の材料にする", ["fac:mil+1", "tens+1", "legacy:border_pressure"], 2, "close"),
+      O("噂を抑えて、事を荒立てない", ["stab+1", "legacy:border_calm"], 2, "open"),
+      O("境界を確かめる使節団を出す", ["tre-1", "legacy:border_survey"], 3, "mid"),
+    ], N(["tens+1"], 3)),
+    S("隣国が国境の守りを固め始めた。動員の噂も聞こえる。", [
+      O("こちらも備えを固める", ["fac:mil+1", "tre-1", "legacy:border_guard"], 3, "mid"),
+      O("守りを固めた理由を問いただす", ["crisis:grievance", "legacy:border_question"], 3, "close"),
+      O("信頼を示すため、守りを減らす", ["fac:mil-1", "stab+1", "legacy:border_trust"], 3, "open"),
+    ], N(["stab-1"], 3)),
+    Z("国境の不満は、のちの交渉や戦のたびに持ち出される古傷になった。", [
+      O("境界の取り決めを文書にして残す", ["inst:archive", "fac:bur+1"], null, "open"),
+      O("主張は降ろさず、機会を待つ", ["legacy:border_claim_kept", "fac:mil+1"], null, "close"),
+      O("忘れたことにして、国を安定させる", ["stab+1"], null, "mid"),
+    ], N([], null)),
+  ],
+});
+
+T({
+  id: "dip.guarantee_request", flavor: true, title: "独立の保障を求められた", truth: "history", e: [2, 5], needs: { war: false }, w: 0.4, cast: ["envoy", "noble", "official"], cd: 1200,
+  stages: [
+    S("小さな隣国の使者が、大国に脅かされているとして、独立の保障を求めてきた。", [
+      O("独立を保障する", ["guarantee:give", "leg+1", "legacy:guarantee_given"], 1, "close"),
+      O("支持を表明するだけにとどめる", ["tre-1", "legacy:guarantee_words_only"], 1, "mid"),
+      O("巻き込まれたくないと断る", ["stab+1", "legacy:guarantee_refused"], 2, "open"),
+    ], N(["tens+1"], 2)),
+    S("保障を与えたことで、大国から強い抗議が届いた。{who}は、約束の重さを説いている。", [
+      O("約束を守り抜くと宣言する", ["leg+1", "fac:mil+1", "legacy:guarantee_held"], 2, "close"),
+      O("大国と話し合い、落としどころを探る", ["fac:bur+1", "legacy:guarantee_negotiated"], 2, "open"),
+      O("保障の範囲を曖昧にする", ["tre-1", "leg-1", "legacy:guarantee_blurred"], 3, "mid"),
+    ], N(["stab-1"], 3)),
+    S("保障をめぐる緊張が、{place}の周辺にも広がっている。{who}は、次の一手を急いでいる。", [
+      O("保障の約束を、文書に書き改めて残す", ["inst:archive", "leg+1", "legacy:guarantee_written"], 3, "open"),
+      O("軍の一部を国境に送って、本気を示す", ["fac:mil+1", "tre-1", "legacy:guarantee_troops"], 3, "close"),
+      O("使者を重ねて、緊張を和らげる", ["fac:bur+1", "legacy:guarantee_envoys"], 3, "mid"),
+    ], N(["tens+1"], 3)),
+    Z("保障は、国の信用そのものとして語られるようになった。", [
+      O("約束を守る国としての名を誇る", ["leg+1", "legend:guarantee_pride"], null, "close"),
+      O("保障の負担を見直す", ["tre+1", "fac:bur+1", "legacy:guarantee_burden_reviewed"], null, "open"),
+      O("あえて語らず、事が起きたときに決める", ["legacy:guarantee_silence"], null, "mid"),
+    ], N([], null)),
+  ],
+});
+
+T({
+  id: "dip.neutral_oath", flavor: true, title: "中立の誓い", truth: "history", e: [2, 5], needs: { war: false }, w: 0.35, cast: ["official", "envoy", "noble"], cd: 1500,
+  stages: [
+    S("近隣で大国どうしの緊張が高まっている。{who}は、どちらの陣営にも加わらない道を説いている。", [
+      O("中立を宣言する", ["neutral:declare", "stab+1", "legacy:neutral_declared"], 1, "open"),
+      O("どちらにもつかず、状況を見極める", ["tens+1", "legacy:neutral_watching"], 1, "mid"),
+      O("有利な側を選んで同盟を急ぐ", ["fac:mil+1", "tre-1", "legacy:neutral_rejected"], 2, "close"),
+    ], N(["tens+1"], 2)),
+    S("中立を宣言したが、両陣営から参戦を求める使者が相次いでいる。", [
+      O("国境の守りを固めて、中立を守り抜く", ["fac:mil+1", "tre-1", "legacy:neutral_armed"], 2, "close"),
+      O("両陣営に、通行を許さないと伝える", ["stab+1", "legacy:neutral_no_passage"], 2, "open"),
+      O("交易を通じて、双方と関係を保つ", ["tre+1", "legacy:neutral_trade"], 3, "mid"),
+    ], N(["stab-1"], 3)),
+    S("中立を宣言してから数年。通行を求める軍が、国境に近づいている。", [
+      O("通行を丁重に断り、守りを示す", ["fac:mil+1", "legacy:neutral_refused_passage"], 3, "close"),
+      O("見返りを求めて、限られた通行を許す", ["tre+1", "stab-1", "legacy:neutral_limited_passage"], 3, "mid"),
+      O("国々の場で、中立の保障を求める", ["leg+1", "fac:bur+1", "legacy:neutral_guarantee_sought"], 3, "open"),
+    ], N(["stab-1"], 3)),
+    Z("中立は、守り抜いたにせよ破られたにせよ、国の語り草になった。", [
+      O("中立の伝統を国の誇りにする", ["legend:neutral_pride", "stab+1"], null, "open"),
+      O("中立の限界を学び、備えを改める", ["fac:mil+1", "inst:archive"], null, "close"),
+      O("中立の記憶を静かに忘れる", [], null, "mid"),
+    ], N([], null)),
+  ],
+});
+
+T({
+  id: "dip.humiliation_memory", flavor: true, title: "屈辱の記憶", truth: "history", e: [2, 5], needs: { legacy: ["crisis_backdown", "defeat", "treaty_breach", "surprise_attack"], legacyAge: 240, war: false }, w: 0.5, cast: ["general", "noble", "official", "heir"], cd: 1200,
+  stages: [
+    S("先の屈辱を忘れない者たちが、宮廷で声を上げている。{who}は、あの日の雪辱を求めている。", [
+      O("抗議を再び突きつけ、危機を開く", ["crisis:revenge", "fac:mil+1", "legacy:revenge_demanded"], 1, "close"),
+      O("屈辱を力に変え、内政を固める", ["stab+1", "fac:bur+1", "legacy:humiliation_turned"], 1, "open"),
+      O("報復を求める声を抑える", ["fac:mil-1", "tens-1", "legacy:revenge_suppressed"], 2, "mid"),
+    ], N(["tens+1"], 2)),
+    S("雪辱を求める声は、軍と民のあいだに広がっている。", [
+      O("軍を鍛え、機会を待つ", ["fac:mil+2", "tre-2", "legacy:revenge_drill"], 2, "close"),
+      O("同盟国を探し、相手を孤立させる", ["fac:bur+1", "legacy:revenge_alliance"], 2, "mid"),
+      O("和解の使節を送る", ["tens-1", "stab+1", "legacy:revenge_reconcile"], 3, "open"),
+    ], N(["stab-1"], 3)),
+    S("屈辱の日から長い年月がたち、記憶は語り手ごとに違う形を取り始めた。", [
+      O("出来事を正確に記録させる", ["inst:archive", "fac:bur+1", "legacy:humiliation_recorded"], 3, "open"),
+      O("英雄の物語として語らせる", ["fac:mil+1", "legacy:humiliation_heroic"], 3, "close"),
+      O("あえて語らせず、風化にまかせる", ["stab+1", "legacy:humiliation_faded"], 3, "mid"),
+    ], N(["tens+1"], 3)),
+    Z("屈辱の記憶は、やがて国の物語の一部になった。", [
+      O("記憶を碑に刻む", ["legend:humiliation_stone", "inst:archive"], null, "mid"),
+      O("記憶を和解の教訓として語る", ["stab+1", "legacy:humiliation_lesson"], null, "open"),
+      O("雪辱の誓いを世代に受け継ぐ", ["legacy:revenge_oath", "fac:mil+1"], null, "close"),
+    ], N([], null)),
+  ],
+});

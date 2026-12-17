@@ -18,7 +18,7 @@ let fails = 0; const check = async (name, fn) => { try { await fn(); console.log
 console.log("=== 国家行動 ===");
 
 const ERA_STAGE = [2, 4, 6, 8, 10];
-const setEra = (st, era) => { for (let e = 1; e <= era; e++) { let n = 0; for (const k in NODE) { const t = NODE[k]; if (t && !t.hidden && t.lane !== "mil" && t.stage === ERA_STAGE[e - 1] && n < 3) { st.techAdopted[k] = 0; n++; } } } };
+const setEra = (st, era) => { for (let e = 1; e <= era; e++) { let n = 0; for (const k in NODE) { const t = NODE[k]; if (t && !t.hidden && t.lane !== "mil" && t.stage === ERA_STAGE[e - 1] && n < 3) { st.techAdopted[k] = 0; n++; } } } for (const d of NATION_ACTIONS) if (d.e[0] <= era) for (const k of d.tech ?? []) st.techAdopted[k] = 0; /* v7.10: 解禁は技術で決まる。その時代の行動に要る技術も採用済みにする */ };
 const make = (seed, era = 3) => {
   const R = createNewWorld({ worldSeed: seed, spec: { resolution: { targetCells: 3000 } }, magic: { enabled: false } }), w = R.w;
   dispatch(w, { type: "founding.delegate", authority: A.ADMIN }); dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 6 });
@@ -29,7 +29,7 @@ const make = (seed, era = 3) => {
   ctx._byState = null; return { w, ctx, st, civ: w.civ };
 };
 const advance = (ctx, st, n) => { for (let i = 0; i < n; i++) { ctx.civ.monthIndex++; stepActions(ctx, st); } };
-const GRAMMAR = [/^spread:[\w.]+@\d+$/, /^war:\w+$/, /^fig:(die|exile|jail|rise)$/, /^fac:(nob|mil|clr|mer|com|bur|art|clan)[+-]\d+(\.\d+)?$/, /^(stab|tre|leg|tens|pop)[+-]\d+(\.\d+)?$/, /^law:\w+=\w+$/, /^legacy:\w+$/, /^legend:\w+$/, /^inst:\w+$/, /^seed:[\w.]+@\d+$/];
+const GRAMMAR = [/^spread:[\w.]+@\d+$/, /^war:\w+$/, /^fig:(die|exile|jail|rise)$/, /^fac:(nob|mil|clr|mer|com|bur|art|clan)[+-]\d+(\.\d+)?$/, /^(stab|tre|leg|tens|pop)[+-]\d+(\.\d+)?$/, /^law:\w+=\w+$/, /^legacy:\w+$/, /^legend:\w+$/, /^inst:\w+$/, /^seed:[\w.]+@\d+$/, /^crisis:[\w:]+$/, /^(guarantee|neutral):\w+$/];
 
 await check("定義の整合: 行動は一意。法は LAWS に実在。結果の記法が正しい。外交は条約に実在。行政命令は規則を持つ。計画の制度は表に実在。局面の予約は実在", () => {
   const ids = new Set(); assert.ok(NATION_ACTIONS.length >= 55, `行動 ${NATION_ACTIONS.length}`);

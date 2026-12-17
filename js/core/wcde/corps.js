@@ -8,6 +8,8 @@ import { neighborGroups, byState } from "../civ/spatial.js";
 import { stateCan } from "../civ/tech.js";
 import { SERVICES, SERVICE_KEYS, UNIT_TYPES, serviceOf, unitName, autoRoster } from "./orbat.js";
 import { navyShare, landShare } from "./power.js";
+import { corpsNameOf, stableEchelon } from "./army-names.js";
+import { makeEvent } from "../civ/events.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
 export const CORPS_MAX = 12, POOL_MAX = 12, SERVICE_CAP = Object.freeze({ land: 6, sea: 3, air: 3, space: 2 }), AI_CAP = Object.freeze({ land: 4, sea: 2, air: 2, space: 1 }), OFFICER_SLOTS = Object.freeze({ vanguard: "先鋒", quartermaster: "兵站", strategist: "参謀" });
@@ -25,9 +27,7 @@ export const TRAITS = Object.freeze({
   fortifier: { ja: "築城の名手", def: 0.05, coh: 0.03, line: "position" }, raider: { ja: "奇襲の達人", off: 0.04, line: "special" }, orbital_mind: { ja: "軌道の目", off: 0.05, svc: "space" }, uplink: { ja: "通信の達人", coh: 0.06, svc: "space" },
 });
 const TRAIT_KEYS = Object.keys(TRAITS), traitsFor = (svc) => TRAIT_KEYS.filter((k) => !TRAITS[k].svc || TRAITS[k].svc === svc);
-/** v7.6: 軍団の名は「番号＋編成」に、駐屯・担当の方面を添える（「第二軍団（北方軍）」。史実の軍管区・方面軍・艦隊の呼び方）。色や印の名は、反乱軍・党派の軍だけに使う */
-const REGION = { land: ["中央軍", "北方軍", "東方軍", "南方軍", "西方軍", "辺境軍"], sea: ["本国艦隊", "北洋艦隊", "東洋艦隊", "南洋艦隊", "西洋艦隊", "遠洋艦隊"], air: ["中央", "北部", "東部", "南部", "西部", "辺境"] };
-const ORD = ["第一", "第二", "第三", "第四", "第五", "第六", "第七", "第八", "第九", "第十", "第十一", "第十二"];
+/** v7.9.1 M5: 軍団の名は「第〇」＋階層の呼び名（army-names.js）。階層は人数、呼び名は技術で進む。称号・方面名は付けない */
 const idOf = (S, p) => `${p}${++S.seq}`;
 export const corpsOf = (st) => st.corps?.list ?? [];
 export const corpsById = (st, id) => corpsOf(st).find((c) => c.id === id) ?? null;
@@ -73,9 +73,9 @@ export function liveRoster(ctx, st) {
 }
 const capOf = (st, svc) => (st.player ? SERVICE_CAP : AI_CAP)[svc];
 function newFormation(ctx, st, svc) {
-  const S = st.corps, n = S.list.filter((c) => c.service === svc).length, cap = ctx.civ.groups[st.capitalGroupId];
-  const cp = { id: idOf(S, "cp"), name: `${ORD[n] ?? `第${n + 1}`}${SERVICES[svc].formation}${REGION[svc]?.[n] ? `（${REGION[svc][n]}）` : ""}`, service: svc, comp: "auto", weight: 1, manual: null, size: 0, at: cap?.id ?? null, order: { kind: "auto", since: ctx.civ.monthIndex }, warId: null, units: [], commander: null, officers: {}, history: [], created: ctx.civ.monthIndex };
-  S.list.push(cp); return cp;
+  const S = st.corps, mine = S.list.filter((c) => c.service === svc), num = mine.reduce((m, c) => Math.max(m, c.num ?? 0), mine.length) + 1, cap = ctx.civ.groups[st.capitalGroupId];
+  const cp = { id: idOf(S, "cp"), name: "", num, auto: true, ech: 1, service: svc, comp: "auto", weight: 1, manual: null, size: 0, at: cap?.id ?? null, order: { kind: "auto", since: ctx.civ.monthIndex }, warId: null, units: [], commander: null, officers: {}, history: [], created: ctx.civ.monthIndex };
+  cp.name = corpsNameOf(svc, num, 1, st.techAdopted); S.list.push(cp); return cp;
 }
 /** 国家の軍を、陸・海・空の部隊に分ける（まだ無ければ作る）。担当国もアルゴリズム国家も同じ。指揮官は自動で任命する（アルゴリズム国家は総司令官も） */
 export function ensureCorps(ctx, st) {
@@ -114,6 +114,19 @@ export function assignRoster(ctx, st) {
 }
 /** 部隊を手動にする（今の構成を固定する）。移動・分割・統合・再訓練のあと */
 const lockManual = (cp) => { cp.comp = "manual"; cp.manual = Object.fromEntries(cp.units.map((u) => [u.kind, u.size])); };
+/** v7.9.1 M5: 自動の名の見直し（3 か月ごと）。階層（人数）か呼び名（技術）が変わったときだけ改名し、軍団の nameHistory と年表に残す。
+ *  利用者が名を付けた軍団（renamed）と、旧セーブの軍団（auto の印がない）は触らない。同じ国の同じ時の改名は、年表に 1 行にまとめる */
+export function refreshNames(ctx, st) {
+  const S = st.corps; if (!S) return; const mi = ctx.civ.monthIndex, changed = [];
+  for (const cp of S.list) {
+    if (!cp.auto || cp.renamed) continue; cp.num ??= 1; const svc = cp.service ?? "land", e = stableEchelon(svc, cp.size, cp.ech), nm = corpsNameOf(svc, cp.num, e, st.techAdopted); cp.ech = e;
+    if (nm === cp.name) continue; (cp.nameHistory ??= []).push({ at: mi, from: cp.name, to: nm, why: "階層か技術が進んだ" }); if (cp.nameHistory.length > 20) cp.nameHistory.shift(); changed.push({ from: cp.name, to: nm }); cp.name = nm;
+  }
+  if (!changed.length) return;
+  const list = changed.slice(0, 3).map((c) => `${c.from}は${c.to}`).join("、") + (changed.length > 3 ? `など${changed.length}部隊` : ""), ids = ctx.ids;
+  if (ids) makeEvent(ctx.civ, ids, { kind: "corps_renamed", title: `${st.name}の${list}と呼ばれるようになった`, participants: [{ entityId: st.id, role: "state" }], location: null, facts: { stateId: st.id, count: changed.length }, why: "軍の編成が整い、呼び名が改まった" });
+}
+
 // ---- 人事の自動（アルゴリズム国家は全員を自動で。担当国は、空いた指揮官の席だけ自動で埋める）
 function staffOne(ctx, st, cp, i) {
   const S = st.corps, svc = cp.service ?? "land"; if (cp.commander) return;
@@ -134,7 +147,7 @@ function retireOld(ctx, st) {
 /** 毎月: 部隊を、国家の人数にそろえる（損耗は戦闘で部隊に直接反映済み。残りの増減は割り当てで配る）。アルゴリズム国家は、戦争に入るときと、年 1 回 */
 export function syncCorps(ctx, st) {
   if (!st?.alive) return; const S = ensureCorps(ctx, st); if (!S) return; const { civ } = ctx, mi = civ.monthIndex;
-  growFormations(ctx, st); assignRoster(ctx, st); staffAll(ctx, st);
+  growFormations(ctx, st); assignRoster(ctx, st); staffAll(ctx, st); if (mi % 3 === 0) refreshNames(ctx, st);
   for (const cp of S.list) { for (const u of cp.units) if (u.autoName) u.name = unitName(st, u.kind); if (cp.warId && civ.wars[cp.warId]?.status !== "active") cp.warId = null; if (!civ.groups[cp.at]) cp.at = civ.groups[st.capitalGroupId]?.id ?? null; }
   if (mi % 12 === 0) retireOld(ctx, st);
   refreshPool(ctx, st);
@@ -165,7 +178,7 @@ export const marchSteps = (ctx, st) => 2 + (stateCan(ctx.civ, st, "war:far") ? 1
 // ---- 人事・編成の命令（検証してから変える）
 const fail = (error) => ({ ok: false, error });
 const need = (st, id) => { const cp = corpsById(st, id); return cp ?? null; };
-export function renameCorps(st, { corpsId, name }) { const cp = need(st, corpsId); if (!cp) return fail("その軍団はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); cp.name = n; return { ok: true }; }
+export function renameCorps(st, { corpsId, name }, ctx = null) { const cp = need(st, corpsId); if (!cp) return fail("その軍団はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); if (/[（）()「」『』]/.test(n)) return fail("名前に（ ）「 」は使えません"); if (n === cp.name) return { ok: true }; (cp.nameHistory ??= []).push({ at: ctx?.civ?.monthIndex ?? null, from: cp.name, to: n, why: "利用者の改名" }); if (cp.nameHistory.length > 20) cp.nameHistory.shift(); cp.name = n; cp.renamed = true; return { ok: true }; }
 export function renameUnit(st, { corpsId, unitId, name }) { const cp = need(st, corpsId), u = cp?.units.find((x) => x.id === unitId); if (!u) return fail("その部隊はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); u.name = n; u.autoName = false; return { ok: true }; }
 /** 軍団を分ける: 各部隊の fraction（0.1〜0.9）を新しい部隊へ。指揮官は候補（同じ軍の人）から任命する（commanderId）。分けた部隊は、手動の構成になる */
 export function splitCorps(ctx, st, { corpsId, name, fraction, commanderId }) {
@@ -286,5 +299,5 @@ export function createCorps(ctx, st, { service = "land", name, commanderId }) {
   if (S.list.length >= CORPS_MAX) return fail(`軍団は ${CORPS_MAX} まで`); if (S.list.filter((c) => c.service === service).length >= SERVICE_CAP[service]) return fail(`${SERVICES[service].ja}の軍団は ${SERVICE_CAP[service]} まで`);
   const nm = typeof name === "string" ? name.trim() : ""; if (nm.length > 20) return fail("名前は 20 文字まで"); const cmd = S.pool.find((p) => p.id === commanderId); if (!cmd || (cmd.service ?? "land") !== service) return fail("指揮官を選んでください");
   if (st.treasury < 25) return fail("編成の費用 25 が足りない"); st.treasury -= 25;
-  const cp = newFormation(ctx, st, service); if (nm) cp.name = nm; S.pool = S.pool.filter((p) => p.id !== cmd.id); cmd.role = "commander"; cp.commander = cmd; assignRoster(ctx, st); return { ok: true, corpsId: cp.id, cost: 25 };
+  const cp = newFormation(ctx, st, service); if (nm) { cp.name = nm; cp.renamed = true; } S.pool = S.pool.filter((p) => p.id !== cmd.id); cmd.role = "commander"; cp.commander = cmd; assignRoster(ctx, st); return { ok: true, corpsId: cp.id, cost: 25 };
 }

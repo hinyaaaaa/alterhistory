@@ -10,6 +10,7 @@ import { recentEventsFor, asCauses } from "../../civ/graph.js";
 import { enqueue } from "../../civ/compaction-queue.js";
 import { stepTraits } from "../traits.js";
 import { stepCharacter } from "../ai-character.js";
+import { makePersona, ensurePersonas } from "../persona.js"; // v7.10: 人物の生い立ち・家族・没後の事実
 
 const AGE_MIN = 14 * 12;
 /** 人物を作る（civ.figures）。parents は既知の親の人物ID（なければ null＝未知） */
@@ -56,7 +57,11 @@ export function stepPeople(ctx) {
       cur.children.push(child.id); st.heirFigureId = child.id;
       makeEvent(civ, ids, { kind: "heir_named", title: `${st.name}の${cur.name}が継承者${child.name}を定めた`, participants: [{ entityId: st.id, role: "state" }, { entityId: cur.id, role: "parent" }, { entityId: child.id, role: "heir" }], provenance: "simulation", why: "指導者に子が生まれ、継承者に定められた" });
     }
+    // v7.10: 為政者と継承者に、生い立ち・家族などの事実（persona）を一度だけ付ける。乱数は人物 ID から決まり、世界の乱数・採番を変えない
+    if (cur && !cur.persona) cur.persona = makePersona(ctx, st, cur);
+    { const hf = st.heirFigureId ? civ.figures[st.heirFigureId] : null; if (hf && !hf.persona) hf.persona = makePersona(ctx, st, hf); }
   }
+  if (mi % 12 === 0) ensurePersonas(ctx, { cap: 120 }); // 旧セーブの人物・没した人物の没後の事実を、年に 1 度ずつ補う
 }
 /** 過去の時点の人物（生没で判定）。history の過去復元と同じ考え方 */
 export const figuresAt = (civ, month) => Object.values(civ.figures ?? {}).filter((f) => f.history[0].at <= month && (f.diedAt == null || f.diedAt > month));

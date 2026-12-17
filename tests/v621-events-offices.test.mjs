@@ -7,7 +7,7 @@ import { EVENTS, EVENT_BY_ID } from "../js/core/wcde/events-data.js";
 import { varOf } from "../js/core/wcde/event-variety.js";
 import { DECISION_HOOKS } from "../js/core/wcde/decisions.js";
 import { pendingOf, decisionsOf } from "../js/core/wcde/decision-state.js";
-import { REGIMES, OFFICES, officeInfo, DEBUFF_JA } from "../js/core/wcde/regimes.js";
+import { REGIMES, OFFICES, officeInfo } from "../js/core/wcde/regimes.js";
 import { TREE } from "../js/core/civ/techtree.js";
 import { APP_VERSION } from "../js/version.js";
 
@@ -59,14 +59,14 @@ for (const cause of ["assn", "coup"]) await check(`${cause}: 担当国は後継�
 });
 
 console.log("=== 役職 ===");
-await check("政体ごとに役職があり、効果は乱数でなく役職の意味から決まる（宰相は安定が高いが貴族が反発・元帥は軍事・財務は税収）", () => {
+await check("政体ごとに役職があり、効果は乱数でなく役職の分野から決まる（軍は軍事・経済は税収・情報は偵察・外交は外交）。旧い役職 ID と欠点の印は v7.9.1 で廃止", () => {
   for (const [id, r] of Object.entries(REGIMES)) { assert.ok(r.offices.length >= 8, `${id} ${r.offices.length}`); for (const o of r.offices) assert.ok(officeInfo(o), `${id} ${o}`); }
-  const byJa = (ja) => officeInfo(Object.keys(OFFICES).find((k) => OFFICES[k][0] === ja));
-  assert.equal(byJa("宰相").debuff, "arrogant"); assert.ok(byJa("宰相").strong); assert.ok(byJa("元帥").fx.mil > 0); assert.ok(byJa("財務長官").fx.tax > (byJa("侍従長").fx.tax ?? 0));
-  assert.ok(byJa("密偵頭").fx.scout > 0 && byJa("王室使節").fx.dipl > 0 && byJa("侍医").fx.tech > 0);
+  const base = { mil: "mil", econ: "tax", intel: "scout", dipl: "dipl" };
+  for (const [dom, key] of Object.entries(base)) { const ids = Object.keys(OFFICES).filter((k) => OFFICES[k][1] === dom); assert.ok(ids.length >= 5, dom); assert.ok(ids.every((k) => officeInfo(k).fx[key] > 0), `${dom} の役職は ${key} が正`); }
+  assert.ok(Object.keys(OFFICES).every((k) => k.startsWith("AH-OFF-")), "役職は候補ライブラリだけ"); assert.ok(Object.keys(OFFICES).every((k) => officeInfo(k).debuff === undefined), "欠点の印は無い");
 });
-await check("同じ名前なら、いつ読んでも同じ効果（乱数でない）。欠点には名前がある。全役職にバフが 1 つ以上ある", () => {
-  for (const id of Object.keys(OFFICES)) { const a = officeInfo(id), b = officeInfo(id); assert.deepEqual(a, b); if (a.dom !== "ruler") assert.ok(Object.keys(a.fx).length >= 1, id); if (a.debuff) assert.ok(DEBUFF_JA[a.debuff], a.debuff); }
+await check("同じ名前なら、いつ読んでも同じ効果（乱数でない）。全役職にバフが 1 つ以上ある", () => {
+  for (const id of Object.keys(OFFICES)) { const a = officeInfo(id), b = officeInfo(id); assert.deepEqual(a, b); if (a.dom !== "ruler") assert.ok(Object.keys(a.fx).length >= 1, id); }
 });
 await check("近代の政体は役職の候補が 25 個以上（xlsx のライブラリ。v7.5.0 で 30 件前後になった）、史実の官名（総理大臣・国務長官・党書記…）が入っている", () => {
   for (const id of ["presidential_republic", "parliamentary_republic", "planned_socialist", "parliamentary_monarchy"]) assert.ok(REGIMES[id].offices.length >= 25, `${id} ${REGIMES[id].offices.length}`);

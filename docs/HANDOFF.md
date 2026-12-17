@@ -1,22 +1,20 @@
-# 引き継ぎ（7.0.0）
+# 引き継ぎ
 
-## 状態
-- 6.21.0（GitHub main）に、別エージェント 2 本（都市生成・Obsidian 出力／戦争の再設計）を統合し、未使用コード（旧 v5 の画面・描画・編集層ほか 223 ファイル、旧テスト 115 本）を削除した。
-- 画面（`js/ui/v6`）は 6.21.0 のまま。新機能の操作は命令として使えるが、画面からはつないでいない（`docs/UI_GUIDE.md` §5）。
-- 版は `7.0.0-rc.1`。UI の組み換えが終わったら `package.json`・`js/version.js` を 7.0.0 にして、`npm run build` する。
+現在の版は `js/version.js`（と `package.json`）を見る。版の数字はここに書かない。版を付けるのは統合する側。
 
-## リリース手順
-1. `npm ci && npm run build && npm test`（全 38 スイート。1 本ずつでよい）
-2. `npm run test:e2e`（実ブラウザ。Chromium が要る）
-3. `dist/` を含めてコミット（CI が dist とソースの一致を確かめる）
+## 構成の注意
 
-## このリリースで入れたこと
-`docs/CHANGELOG.md` の 7.0.0-rc.1。契約は `docs/WAR_API.md`・`docs/CITY_REPORT.md`・`docs/COMMANDS.md`。
+- `js/ui/v6/`・`dist/v6.js` は、名前が古いだけで、中身は v7 の画面。参照・試験・ビルドへの波及が大きいので、名前は変えない。
+- 画面の規則は `docs/UI_RULES.md`（値は `css/v7-tokens.css`、部品は `js/ui/v7/ui.js`）。`npm run lint:ui` が基準値のまま通ること。
+- 世界を変えるのは `dispatch` だけ。契約は `docs/COMMANDS.md`（`npm run docs` で再生成）・`docs/WAR_API.md`・`docs/PEACE_API.md`。
+- 保存は「無ければ作る」で足す（旧セーブをそのまま読める）。保存形式の版を上げるのは、それで足りないときだけ。
 
-## 削除した検査（古い仕様の前提。6.21.0 でも失敗していた）
-`v612-core`（国策の枠数・継承候補・会戦）、`v613-core`（兵種数・学派）、`v660-core`（背景の絵の通り数）、`v620-naming`（称号・家系）、`v670-naming`（称号 2 件）、`v617-nation`（国名変更の代償）。旧 UI のスモークテスト 5 本。
-緩めた閾値: `v600-m5-control`（AI が動く国 4→2 か国以上）、`v670-naming`（語根の平均 4.5→4.2）。`v640-founding` の政体数は定義に従う（24 種）。
+## 道具
 
-## 注意
-- 重いテストは並列にすると時間切れになる。1 本ずつ実行する。
-- `docs/V6_1_M1_CONTRACT_TICK.md`・`V6_1_M3_TECH_TREE.md`・`COMMANDS.md` は `npm run docs` の生成物。
+`npm test`（全スイート。1 本が数分かかるので `npm test -- <名前の一部>` で分ける）／`npm run test:e2e`／`npm run lint:ui`／`npm run screens`／`npm run handoff:manifest`（差分の基準を取る）／`npm run handoff:diff`（差分 zip）／`tools/baseline-7.9.mjs`（基準線の測定。結果は `docs/PERF-7.9-baseline.md`）。
+
+## いまの状態と、残っていること
+
+- 直近の変更は `docs/CHANGES-v7.9.1-m1.md`、試験の結果は `docs/TEST_STATUS-7.9.1.md`、依頼ごとの状況は `docs/LEDGER_STATUS.md`。
+- 未実装: 戦争名・軍隊名の改善（`docs/handoff/NAMING_PROPOSAL_WAR_ARMY.md`。方針の合意が先）、戦争の経過の見せ方、先史の観察の画面。
+- 月の処理時間が、軽量化の目標（平均 5 ms 以下）を上回っている（基準線は `docs/PERF-7.9-baseline.md`）。

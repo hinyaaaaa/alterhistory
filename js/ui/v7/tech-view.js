@@ -27,6 +27,7 @@ export function techScreen(st, mine, rerender) {
   // 上段: 系統・探す・進み具合
   const top = h("div", { class: "tv-top" },
     h("div", { class: "tv-prog" }, h("b", {}, `${done(all)}`), h("small", {}, ` / ${all.length} 採用`)),
+    h("button", { id: "tech-matrix-open", onclick: () => { S.screen = { key: "techmatrix", id: st.id }; S.hooks.panel(); } }, "一覧表"), // v7.9.x M2-1: 分野 × 時代段の表（js/ui/v79/m2m3.js）
     h("input", { type: "search", id: "tech-q", placeholder: "技術を探す", value: V.q, oninput: (e) => { V.q = e.target.value; clearTimeout(top._t); top._t = setTimeout(() => { rerender(); document.querySelector("#tech-q")?.focus(); }, 220); } }),
   );
   const famBar = h("div", { class: "tv-fam" }, ...[{ id: null, ja: "すべて" }, ...FAMILIES].map((f) => h("button", { class: V.fam === f.id ? "on" : "", onclick: () => go({ fam: f.id, field: null }) }, f.ja)));

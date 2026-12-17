@@ -3,6 +3,7 @@
 //   ・アルゴリズム国家（と、決断が出せない一括の進行）: 同じ出来事が、より低い頻度で起き、利害で選択肢が自動で選ばれる。結果は同じ仕組みで世界に反映される。
 //   ・連鎖: 選択肢（または出来事）が、次の出来事を数か月後に予約する（st.evq）。予約は条件を満たす限り必ず起こる。
 //   ・出来事は国の履歴（civ.events の kind=event_occurred）に、選んだ結果とともに残る。
+import { declareOrCrisis } from "./crisis.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { byState } from "../civ/spatial.js";
 import { distKm, enthrone, runSecession } from "../civ/states.js";
@@ -100,7 +101,7 @@ function applyFx(ctx, st, fx, cx) {
     } else if ((m = /^regime:(\w+)$/.exec(t))) shift(ctx, st, m[1]);
     else if ((m = /^(war|warby):R:(\w+)$/.exec(t))) {
       const r = cx.rival; if (!r?.alive || atWarWith(civ, st, r)) continue; const reason = m[2]; if (civ.monthIndex - Math.max(st.lastWarWith?.[r.id] ?? -9999, r.lastWarWith?.[st.id] ?? -9999) < 96 && reason !== "revenge") continue; /* v7.5.0: 同じ国どうしの戦争は、終わってから 8 年は繰り返さない（復讐を除く） */
-      if (m[1] === "war") declareWar(ctx, st, r, { reason, provenance: "simulation" }); else if (st.player && isLive(civ) && DECISION_HOOKS.warIncoming(ctx, r, st, { reason })) { /* 担当国は、宣戦に答える */ } else declareWar(ctx, r, st, { reason, provenance: "simulation" });
+      if (m[1] === "war") declareOrCrisis(ctx, st, r, { reason, provenance: "simulation" }); else if (st.player && isLive(civ) && DECISION_HOOKS.warIncoming(ctx, r, st, { reason })) { /* 担当国は、宣戦に答える */ } else declareOrCrisis(ctx, r, st, { reason, provenance: "simulation" }); /* v7.9.x M3: AI どうしの宣戦は、危機の段階を踏む */
     }
   }
   ctx._byState = null;

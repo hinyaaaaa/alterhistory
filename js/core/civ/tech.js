@@ -138,6 +138,7 @@ export function stepTech(ctx) {
       const t = TECH[key]; if ((t.minPop ?? 0) > g.pop) break; // 候補は必要人口の昇順
       if (!conditionsMet(world, g, t)) continue; const rate = eb * emergenceTech(civ, g, t); if (rate <= 0 || hashStep(pre, key) / 4294967296 >= pEmerge(rate, yrs)) continue;
       const r = resolve(civ, g, key, mi, "independent");
+      if (r.first) { const F = (civ.techFirst ??= {}); F[key] ??= { stateId: g.stateId ?? null, year: civ.date?.year ?? Math.floor(mi / 12), at: mi }; } // v7.9.x M2-1: 最初の発見国・年（無ければ作る。保存はそのまま）
       if (r.first || r.wasLost) makeEvent(civ, ids, { kind: r.wasLost ? "tech_rediscovered" : "tech_discovered", title: `${t.name}を${r.wasLost ? "再発見" : "初めて発見"}`, participants: [{ entityId: g.id, role: "discoverer" }], location: { cell: g.cell }, effects: [{ targetId: g.id, property: `tech.${t.key}`, before: null, after: mi }] });
     }
     // 2) 近隣からの伝播（接触）。同じ文化・同じ国家は伝わりやすい。件数だけ数え、個々の伝播は歴史資料にしない
@@ -168,7 +169,8 @@ function customAdoption(civ, mi) {
   }
 }
 /** 教育・記録の制度（国家が採用した技術の learn 効果の合計）。国内への伝播の強さ */
-export const learnBonus = (civ, st) => { let s = 0; for (const k in st.techAdopted) s += fxOf(civ, TECH[k] ?? { key: k, fx: {} }).learn ?? 0; return s; };
+const lbonusCache = new WeakMap();
+export const learnBonus = (civ, st) => { const o = st.techAdopted, sg = sigOf(o) + (civ?.techOverrides ? 0.5 : 0), c = lbonusCache.get(o); if (c && c.sg === sg) return c.v; let s = 0; for (const k in o) s += fxOf(civ, TECH[k] ?? { key: k, fx: {} }).learn ?? 0; lbonusCache.set(o, { sg, v: s }); return s; };
 /** 交易（有効な交易条約）の相手の首都集団から、技術が伝わる。年に 1 回 */
 function tradeTransfer(ctx) {
   const { world, civ } = ctx, mi = civ.monthIndex;
@@ -220,7 +222,11 @@ const capCache = new WeakMap();
 export function capsOf(civ, st) { const o = st.techAdopted, ver = verKey(civ, o), c = capCache.get(o); if (c && c.ver === ver) return c.set; const set = new Set(); for (const k in o) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } capCache.set(o, { ver, set }); return set; }
 export const stateCan = (civ, st, cap) => capsOf(civ, st).has(cap);
 /** 集団が知っている技術から見た caps（国家の成立前・国家の外の集団。例: 建国の政体の選択肢） */
-export function groupCaps(civ, g) { const set = new Set(); for (const k in g.tech.known) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } return set; }
+const gcCache = new WeakMap();
+/** v7.9.1 軽量化: 採用技術・既知技術の「署名」（数＋版）。同じなら、派生データ（caps・時代）を使い回す */
+export const sigOf = (o) => { let n = 0; for (const _k in o) n++; return n + (o[AV] ?? 0) * 100000; };
+export function groupCaps(civ, g) { const kn = g.tech.known, sg = sigOf(kn) + (civ?.techOverrides ? 0.5 : 0), c = gcCache.get(kn); if (c && c.sg === sg) return c.set; const set = groupCapsNow(civ, g); gcCache.set(kn, { sg, set }); return set; }
+function groupCapsNow(civ, g) { const set = new Set(); for (const k in g.tech.known) { const t = TECH[k]; if (t) for (const x of capsOfTech(civ, t)) set.add(x); } return set; }
 /** その caps を解禁する技術（理由の表示用） */
 const TF = new Map(); export const techsFor = (cap) => { let r = TF.get(cap); if (!r) { r = TECHS.filter((t) => t.caps.includes(cap)); TF.set(cap, r); } return r; }; // TECHS は不変なので使い回す
 /** 行動ごとの必要な caps。AI・プレイヤー・UI が同じ表から検証する */

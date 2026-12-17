@@ -3,7 +3,7 @@
 //   - dist/build-info.json = 版・ビルド識別子・各配信ファイルの SHA-256。公開された dist/app.js が、このソースから作られたものかを、
 //     ファイル名やサイズではなく内容の一致で確かめるための記録（tests/build-integrity.test.mjs が、ソースから作り直した結果と照合する）。
 //   使い方: node scripts/build.mjs [--check]   （--check は dist を書き換えず、作り直した結果が dist と一致するかだけを確かめる）
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -42,10 +42,12 @@ export async function buildAll({ write = true } = {}) {
   };
   const src = sourceHash(), buildId = src.slice(0, 12);
   await run("js/ui/v6/main.js", "dist/v6.js", { define: { __BUILD_ID__: JSON.stringify(buildId) } }); // 画面（index.html が読む）。世界の生成から、地図・ハブ・ニュースと時間まで
+  // v7.9.1 軽量化: 11 本の CSS を 1 本・最小化にまとめる（読み込みの往復を 11→1）。順序は変えない。url() は ../assets/ を指すので dist/ に置いても同じ
+  { const order = ["tokens", "base", "widgets", "views", "layout", "nation", "fonts", "v7-tokens", "v7-components", "v7-shell", "v7-legacy"], css = order.map((n) => readFileSync(rel(`css/${n}.css`), "utf8")).join("\n"), r = await transform(css, { loader: "css", minify: true, legalComments: "none" }); outs["dist/app.css"] = Buffer.from(r.code); if (write) { mkdirSync(rel("dist"), { recursive: true }); writeFileSync(rel("dist/app.css"), r.code); } }
   await run("js/tools/worldgen-preview.js", "dist/worldgen-preview.js");
   await run("js/workers/history-worker.js", "dist/history-worker.js"); // v6.20.0: 履歴の圧縮・展開を画面の外で行う Worker
   const pkg = JSON.parse(readFileSync(rel("package.json"), "utf8"));
-  const info = { version: pkg.version, buildId, sourceSha256: src, files: { "worldgen-preview.js": sha256(outs["dist/worldgen-preview.js"]), "v6.js": sha256(outs["dist/v6.js"]), "history-worker.js": sha256(outs["dist/history-worker.js"]) } };
+  const info = { version: pkg.version, buildId, sourceSha256: src, files: { "app.css": sha256(outs["dist/app.css"]), "worldgen-preview.js": sha256(outs["dist/worldgen-preview.js"]), "v6.js": sha256(outs["dist/v6.js"]), "history-worker.js": sha256(outs["dist/history-worker.js"]) } };
   outs["dist/build-info.json"] = Buffer.from(JSON.stringify(info, null, 2) + "\n");
   if (write) writeFileSync(rel("dist/build-info.json"), outs["dist/build-info.json"]);
   return { outs, info };

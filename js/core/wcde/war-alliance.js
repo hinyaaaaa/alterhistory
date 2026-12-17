@@ -14,6 +14,7 @@ import { createPact, joinPact, leavePact, pactAccepts, pactsOf, PACT_PURPOSES, c
 import { registerDecision, resolveDecision } from "./decisions.js";
 import { depFeasible } from "./dependency.js";
 import { wlog, sideOf, otherSide, leaderOf, GOAL_KINDS } from "./war-core.js";
+import { guaranteesFor, isNeutral, violateNeutrality, secretsOf, exposeSecret } from "./guarantee.js";
 import * as NAMING from "./domains/naming.js"; // v7.5.0: allianceNameFor は A 分野が足す。無ければ既存の命名
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -100,31 +101,101 @@ function aiJoins(ctx, a, w, m, host, foe, side) {
   if (ob === "must") return true; if (ob === "defense_only") return side === "d" && u < 0.9; if (a.kind === "defense" && side === "a") return false;
   const rel = (M.relations[host.id] ?? 0) - (M.relations[foe.id] ?? 0) * 0.3; return u < clamp(0.3 + rel / 200 + (M.army > foe.army ? 0.1 : -0.1), 0.1, 0.85);
 }
-function joinWar(ctx, a, w, m, host, foe, side, ev, how) {
-  const civ = ctx.civ, M = civ.states[m]; w.sides[side].push(m); M.warIds.push(w.id); adjustRel(M, foe, -25); addCredit(M, 0.02);
-  makeEvent(civ, ctx.ids, { kind: "ally_joined", title: `${M.name}が${a.name}の約束に従い、${host.name}側で参戦した`, participants: [{ entityId: m, role: "ally" }, { entityId: w.id, role: "war" }], location: null, causes: ev ? [{ targetId: ev, relation: "reaction_to", basis: "strong" }] : [], facts: { allianceId: a.id, obligation: oblOf(a, m), how } });
-  makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が${host.name}の参戦要請に応じた`, participants: [{ entityId: m, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: a.id, answer: "join" }, provenance: M.player ? "player" : "simulation" });
+/** 連鎖の深さの上限（R2）。宣戦国の同盟＝深さ 1、その参戦国の「必ず」同盟＝深さ 2 … */
+export const CHAIN_MAX_DEPTH = 4;
+/** 戦争ごとの連鎖の記録。{ called: {国id: true}（呼ばれた国。1 戦争 1 回）, depth: {国id: 深さ}, path: {国id: 呼んだ国id}, breaches: [] }。無ければ作る（古い保存を読める） */
+export const chainOf = (w) => { const c = (w.chain ??= {}); c.called ??= {}; c.depth ??= {}; c.path ??= {}; c.breaches ??= []; return c; };
+const OBL_RANK = { must: 2, optional: 1, defense_only: 0 };
+/** 相手側の同盟 b が、国 m を（相手 foe の味方として）縛るか。trade は縛らない。必ず・または相手が守る側なら縛る。counter は、対象が host のときだけ */
+function bindsFoe(a, m, foeSide, host) { if (a.kind === "trade") return false; if (a.kind === "counter") return a.enemy === host.id; const ob = oblOf(a, m); return ob === "must" || foeSide === "d"; }
+/** R3 板挟み: 国 m が host 側の同盟 hostAl と、相手側の同盟 foeAl の両方に縛られるとき、どちらの義務を取るか。決定的（乱数なし）。{ winner: "host"|"foe", why }
+ *  1. 盟主の同盟、または古い同盟 → 2. 「必ず」を「任意」より → 3. 守る側（防衛）の同盟を攻める側より → 同点は同盟 id の小さいほう */
+export function resolveDilemma(civ, m, hostAl, foeAl, hostSide) {
+  const lead = (x) => x.leaderId === m ? 1 : 0, ageOf = (x) => x.formedAt ?? 0;
+  if (lead(hostAl) !== lead(foeAl)) return lead(hostAl) > lead(foeAl) ? { winner: "host", why: `${hostAl.name}では盟主だったため` } : { winner: "foe", why: `${foeAl.name}では盟主だったため` };
+  if (ageOf(hostAl) !== ageOf(foeAl)) return ageOf(hostAl) < ageOf(foeAl) ? { winner: "host", why: `${hostAl.name}のほうが古い同盟のため` } : { winner: "foe", why: `${foeAl.name}のほうが古い同盟のため` };
+  const rh = OBL_RANK[oblOf(hostAl, m)] ?? 1, rf = OBL_RANK[oblOf(foeAl, m)] ?? 1; if (rh !== rf) return rh > rf ? { winner: "host", why: `${hostAl.name}の義務のほうが強い（${OBLIGATIONS[oblOf(hostAl, m)]}）ため` } : { winner: "foe", why: `${foeAl.name}の義務のほうが強い（${OBLIGATIONS[oblOf(foeAl, m)]}）ため` };
+  if (hostSide !== undefined) return hostSide === "d" ? { winner: "host", why: `${hostAl.name}は守る側の同盟のため` } : { winner: "foe", why: `${foeAl.name}は守る側の同盟のため` };
+  return hostAl.id <= foeAl.id ? { winner: "host", why: "同点のため古い番号を優先" } : { winner: "foe", why: "同点のため古い番号を優先" };
 }
-/** 開戦時: 同盟の参戦要請。declareWar から。ev は開戦の出来事 id */
-export function callAlliances(ctx, w, atk, def) {
-  const civ = ctx.civ; ensureAlliances(ctx); const inWar = (id) => w.sides.a.includes(id) || w.sides.d.includes(id), ev = w.declaredEvent;
-  for (const [side, host, foe] of [["a", atk, def], ["d", def, atk]]) for (const a of alliancesOfState(civ, host.id)) {
-    if (a.members.includes(foe.id)) { if (side === "a") { addCredit(host, -0.1); leaveAlliance(ctx, a, host, { why: "同盟国を攻めたため脱退した" }); } continue; }
-    for (const m of [...a.members]) { const M = civ.states[m]; if (m === host.id || !M?.alive || inWar(m) || M.dependency?.overlord === foe.id || alliancesOfState(civ, m).some((b) => b.members.includes(foe.id))) continue;
-      if (a.kind === "trade") continue; const ob = foe.id === a.enemy ? "must" : oblOf(a, m);
-      if (M.player && ctx.decisions?.raise) { if (a.kind === "counter" && foe.id !== a.enemy) continue; if (ob === "defense_only" && side !== "d") continue;
-        const d = ctx.decisions.raise(ctx, { kind: "ally_call", key: `a|${w.id}|${m}`, stateId: m, title: `同盟国${host.name}が参戦を求めている`, body: `${a.name}（${ALLIANCE_KINDS[a.kind].ja}）。${host.name}と${foe.name}の戦争。義務の強さ: ${OBLIGATIONS[ob]}。`, options: [{ id: "join", ja: `${host.name}側で参戦する`, hint: `${foe.name}との関係が悪化。信用が少し上がる` }, { id: "refuse", ja: "参戦を断る", hint: ob === "must" ? "約束を破ることになり、信用が大きく下がる" : `${host.name}との関係が悪化。信用が少し下がる` }, { id: "mediate", ja: "調停に回る", hint: "双方に停戦を促す。どちらの側にも立たない" }], payload: { warId: w.id, side, host: host.id, foe: foe.id, allianceId: a.id, ally: m, obligation: ob } }); if (d) continue; }
-      if (aiJoins(ctx, a, w, m, host, foe, side)) joinWar(ctx, a, w, m, host, foe, side, ev, "ai"); else if (ob === "must") { addCredit(M, -0.05); }
+/** 違約。国 m が同盟 broken の義務を取らなかった。信用・関係が下がり、出来事（treaty_breach）と戦争の記録に理由を残す */
+function breach(ctx, w, M, broken, other, why, heavy = false) {
+  const civ = ctx.civ; addCredit(M, heavy ? -0.15 : -0.1); for (const x of broken.members) if (x !== M.id && alive(civ, x)) adjustRel(M, civ.states[x], heavy ? -25 : -15); M.stability = clamp(M.stability - (heavy ? 0.02 : 0.01));
+  chainOf(w).breaches.push({ state: M.id, alliance: broken.id, other: other?.id ?? null, why, at: civ.monthIndex });
+  (M.legacy ??= {}).treaty_breach = civ.monthIndex; // 痕跡: 約束を破った記憶
+  return makeEvent(civ, ctx.ids, { kind: "treaty_breach", title: `${M.name}が${broken.name}の約束を破った（${why}）`, participants: [{ entityId: M.id, role: "breacher" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: broken.id, other: other?.id ?? null, heavy }, provenance: M.player ? "player" : "simulation", why });
+}
+function joinWar(ctx, a, w, m, host, foe, side, ev, how, depth = 1, via = null) {
+  const civ = ctx.civ, M = civ.states[m], ch = chainOf(w); w.sides[side].push(m); M.warIds.push(w.id); adjustRel(M, foe, -25); addCredit(M, 0.02); ch.depth[m] = depth; ch.called[m] = true; if (via) ch.path[m] = via;
+  const joined = makeEvent(civ, ctx.ids, { kind: "ally_joined", title: `${M.name}が${a.name}の約束に従い、${host.name}側で参戦した`, participants: [{ entityId: m, role: "ally" }, { entityId: w.id, role: "war" }], location: null, causes: ev ? [{ targetId: ev, relation: "reaction_to", basis: depth > 1 ? "direct" : "strong" }] : [], facts: { allianceId: a.id, obligation: oblOf(a, m), how, chainDepth: depth, via } });
+  makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が${host.name}の参戦要請に応じた`, participants: [{ entityId: m, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: a.id, answer: "join" }, provenance: M.player ? "player" : "simulation" });
+  return joined;
+}
+/** host の同盟から、参戦を呼ぶ。深さ depth（宣戦国＝0）。onlyMust: 連鎖（depth>0）では「必ず」の義務だけを呼ぶ（R2）。参戦した国は、再帰的に自分の「必ず」同盟を呼ぶ。戻り値: 参戦した国 id の配列 */
+function callFrom(ctx, w, host, foe, side, depth, ev, onlyMust) {
+  const civ = ctx.civ, ch = chainOf(w), inWar = (id) => w.sides.a.includes(id) || w.sides.d.includes(id), joined = [], foeSide = side === "a" ? "d" : "a";
+  for (const a of alliancesOfState(civ, host.id)) {
+    if (a.members.includes(foe.id)) { if (side === "a" && depth === 0) { addCredit(host, -0.1); leaveAlliance(ctx, a, host, { why: "同盟国を攻めたため脱退した" }); } continue; }
+    for (const m of [...a.members]) { const M = civ.states[m]; if (m === host.id || !M?.alive || inWar(m) || ch.called[m] || M.dependency?.overlord === foe.id) continue;
+      if (a.kind === "trade") continue; const ob = foe.id === a.enemy ? "must" : oblOf(a, m); if (onlyMust && ob !== "must") continue; if (ob !== "must" && isNeutral(civ, m) && (civ.wcde.crisisx.neutral[m].since ?? 0) >= (a.formedAt ?? 0)) continue; /* R5: 中立国は「任意」の要請を受けない。中立を宣言したあとに結んだ同盟は、中立に優先する */ if (a.kind === "counter" && foe.id !== a.enemy) continue; if (ob === "defense_only" && side !== "d") continue;
+      // 板挟み（R3）: 相手側の同盟にも縛られているなら、決まった順序で片方の義務を取り、もう片方を違約とする。理由を出来事に残す
+      const foeAls = alliancesOfState(civ, m).filter((b) => b.id !== a.id && b.members.includes(foe.id) && bindsFoe(b, m, foeSide, host)).sort((x, y) => (x.id < y.id ? -1 : 1)), foeAl = foeAls[0] ?? null; let dil = null;
+      if (foeAl) { dil = resolveDilemma(civ, m, a, foeAl, side === "d" ? "d" : "a"); ch.called[m] = true;
+        if (M.player && ctx.decisions?.raise) { // v7.9.x 板挟みの決断: どちらの義務を取るか。規則の勧め（dil）と、それぞれの代償を並べる
+          const d = ctx.decisions.raise(ctx, { kind: "ally_call", key: `d|${w.id}|${m}`, stateId: m, title: `板挟み: ${a.name}と${foeAl.name}の義務がぶつかっている`, body: `${host.name}と${foe.name}の戦争。${a.name}（${host.name}側）と${foeAl.name}（${foe.name}側）の両方に加わっています。規則に照らすと、${dil.winner === "host" ? a.name : foeAl.name}の義務が重い（${dil.why}）。取らなかった側の約束は破ることになり、信用と関係が下がり、年表に残ります。`, options: [{ id: "join", ja: `${a.name}の義務を取り、${host.name}側で参戦する`, hint: `${foeAl.name}の約束を破る。${foe.name}との関係が悪化${dil.winner === "host" ? "（規則の勧め）" : ""}` }, { id: "foe", ja: `${foeAl.name}の義務を取り、参戦しない`, hint: `${a.name}の約束を破る。${host.name}との関係が悪化${dil.winner === "foe" ? "（規則の勧め）" : ""}` }], payload: { warId: w.id, side, host: host.id, foe: foe.id, allianceId: a.id, ally: m, obligation: ob, depth: depth + 1, dilemma: foeAl.id, dilemmaWhy: dil.why, dilemmaHost: a.name } }); if (d) continue; }
+        if (dil.winner === "foe") { if (ob === "must" || !M.player) breach(ctx, w, M, a, foeAl, dil.why, false); continue; } }
+      ch.called[m] = true;
+      if (M.player && ctx.decisions?.raise) { // 担当国: 「必ず」は断れない。代わりに「条約を破棄して離脱する」（R1）
+        const must = ob === "must"; const d = ctx.decisions.raise(ctx, { kind: "ally_call", key: `a|${w.id}|${m}`, stateId: m, title: `同盟国${host.name}が参戦を求めている`, body: `${a.name}（${ALLIANCE_KINDS[a.kind].ja}）。${host.name}と${foe.name}の戦争。義務の強さ: ${OBLIGATIONS[ob]}。${must ? "「必ず」の義務は断れません。破るなら、条約を破棄して離脱することになります。" : ""}${dil ? `${foeAl.name}にも加わっていますが、${dil.why}、こちらの義務を取ります。` : ""}`, options: must ? [{ id: "join", ja: `${host.name}側で参戦する`, hint: `${foe.name}との関係が悪化。信用が少し上がる` }, { id: "leave", ja: "条約を破棄して離脱する", hint: "信用が大きく下がり、同盟国の恨みを買う。年表に残る" }] : [{ id: "join", ja: `${host.name}側で参戦する`, hint: `${foe.name}との関係が悪化。信用が少し上がる` }, { id: "refuse", ja: "参戦を断る", hint: `${host.name}との関係が悪化。信用が少し下がる` }, { id: "mediate", ja: "調停に回る", hint: "双方に停戦を促す。どちらの側にも立たない" }], payload: { warId: w.id, side, host: host.id, foe: foe.id, allianceId: a.id, ally: m, obligation: ob, depth: depth + 1, dilemma: foeAl?.id ?? null, dilemmaWhy: dil?.why ?? null } }); if (d) continue; }
+      if (aiJoins(ctx, a, w, m, host, foe, side)) { const evj = joinWar(ctx, a, w, m, host, foe, side, ev, "ai", depth + 1, host.id); joined.push(m); if (foeAl) { breach(ctx, w, M, foeAl, a, dil.why, false); leaveAlliance(ctx, foeAl, M, { why: "約束を破って相手側についたため脱退した", penalty: false }); }
+        if (depth + 1 < CHAIN_MAX_DEPTH) joined.push(...callFrom(ctx, w, M, foe, side, depth + 1, evj?.eventId ?? ev, true)); }
+      else if (ob === "must") { addCredit(M, -0.05); }
     }
   }
+  return joined;
+}
+/** v7.9.x R4〜R6: 保障・中立・密約による参戦。同盟とは別の約束（必ず）。AI は確実に参戦、担当国は「参戦する／条約を破棄して離脱する」。参戦した国は、さらに自分の「必ず」同盟を呼ぶ（連鎖） */
+function callExtra(ctx, w, atk, def, ev) {
+  const civ = ctx.civ, ch = chainOf(w), inWar = (id) => w.sides.a.includes(id) || w.sides.d.includes(id);
+  const bring = (id, name, host, foe, side, how, pseudoId) => {
+    const M = civ.states[id]; if (!M?.alive || inWar(id) || ch.called[id] || M.dependency?.overlord === foe.id) return false; ch.called[id] = true;
+    const al = { id: pseudoId, name, kind: "defense", obligation: "must", memberObl: {}, members: [host.id, id], active: false };
+    if (M.player && ctx.decisions?.raise) { const d = ctx.decisions.raise(ctx, { kind: "ally_call", key: `x|${w.id}|${id}|${pseudoId}`, stateId: id, title: `${name}の約束により、参戦が求められている`, body: `${host.name}と${foe.name}の戦争。${name}は「必ず」の約束です。断れません。破るなら、約束を破棄して離脱することになります。`, options: [{ id: "join", ja: `${host.name}側で参戦する`, hint: `${foe.name}との関係が悪化。信用が少し上がる` }, { id: "leave", ja: "約束を破棄して離脱する", hint: "信用が大きく下がり、相手の恨みを買う。年表に残る" }], payload: { warId: w.id, side, host: host.id, foe: foe.id, allianceId: pseudoId, allianceName: name, ally: id, obligation: "must", depth: 1, dilemma: null, dilemmaWhy: null } }); if (d) return true; }
+    const evj = joinWar(ctx, al, w, id, host, foe, side, ev, how, 1, host.id); if (CHAIN_MAX_DEPTH > 1) callFrom(ctx, w, M, foe, side, 1, evj?.eventId ?? ev, true); return true;
+  };
+  violateNeutrality(ctx, atk, def); // R5: 中立国への侵入。攻めた側の信用が下がる
+  for (const g of guaranteesFor(civ, def.id)) if (g.by !== atk.id) bring(g.by, `${def.name}の保障`, def, atk, "d", "guarantee", g.id); // R4: 保障された国への侵略
+  for (const [host, foe, side] of [[atk, def, "a"], [def, atk, "d"]]) for (const sp of secretsOf(civ, host.id)) { // R6: 密約
+    const partner = sp.a === host.id ? sp.b : sp.a; if (sp.kind === "alliance" && (!sp.enemy || sp.enemy === foe.id) && partner !== foe.id) { if (bring(partner, "密約", host, foe, side, "secret", sp.id)) exposeSecret(ctx, sp, { how: "発動" }); } }
+  for (const sp of secretsOf(civ, atk.id)) if (sp.kind === "nonaggression" && (sp.a === def.id || sp.b === def.id)) { addCredit(atk, -0.1); exposeSecret(ctx, sp, { how: "発動" }); } // 不可侵の密約を破って攻めた
+}
+/** 同盟以外の経路（入札・保障・密約）で国 m を、host 側で参戦させる。連鎖も走る。戻り値は参戦の出来事（ally_joined）。wardiplo.js から使う */
+export function joinWarExternal(ctx, w, m, hostId, how, name = "約束") {
+  const civ = ctx.civ, host = civ.states[hostId], M = civ.states[m], side = sideOf(w, hostId); if (!host || !M?.alive || !side) return null; const foe = civ.states[side === "a" ? w.defender : w.aggressor], ch = chainOf(w);
+  if (w.sides.a.includes(m) || w.sides.d.includes(m)) return null; ch.called[m] = true; const al = { id: `ext_${how}`, name, kind: "defense", obligation: "must", memberObl: {}, members: [hostId, m], active: false };
+  const evj = joinWar(ctx, al, w, m, host, foe, side, w.declaredEvent, how, 1, hostId); callFrom(ctx, w, M, foe, side, 1, evj?.eventId ?? w.declaredEvent, true); return evj;
+}
+/** 開戦時: 同盟の参戦要請。declareWar から。ev は開戦の出来事 id。参戦した国の「必ず」同盟へ連鎖する（深さの上限 CHAIN_MAX_DEPTH・同じ国は 1 戦争 1 回） */
+export function callAlliances(ctx, w, atk, def) {
+  const civ = ctx.civ; ensureAlliances(ctx); const ev = w.declaredEvent, ch = chainOf(w); ch.called[atk.id] = true; ch.called[def.id] = true; ch.depth[atk.id] = 0; ch.depth[def.id] = 0;
+  for (const [side, host, foe] of [["a", atk, def], ["d", def, atk]]) callFrom(ctx, w, host, foe, side, 0, ev, false);
+  callExtra(ctx, w, atk, def, ev); // v7.9.x R4〜R6: 保障国・密約の相手
   w.aiCallDue = ctx.civ.monthIndex; // v7.5.0: AI の国が友好的な国へ参戦を要求することがある。宣戦の直後は目的などを変えず、翌月以降の月の処理で（warfare.js）
 }
 /** 同盟国の参戦要請への答え（決断 alliance_call の本体）。join／decline／mediate */
 export function answerCall(ctx, d, opt) {
   const civ = ctx.civ, p = d.payload, w = civ.wars[p.warId], a = alliancesOf(civ).items[p.allianceId], M = civ.states[p.ally], host = civ.states[p.host], foe = civ.states[p.foe]; if (!w || w.status !== "active" || !M?.alive || !host?.alive) return { ok: true, note: "戦争はすでに終わっていた" };
   if (w.sides.a.includes(M.id) || w.sides.d.includes(M.id)) return { ok: true, note: "すでに参戦している" };
-  if (opt === "join") { joinWar(ctx, a ?? { name: "同盟", id: "?", memberObl: {}, obligation: p.obligation }, w, M.id, host, foe, p.side, w.declaredEvent, "player"); wlog(ctx, w, "ally_joined", `${M.name}が${host.name}側で参戦した`); return { ok: true, note: `${host.name}側で参戦した` }; }
-  if (opt === "refuse" || opt === "decline") { const must = p.obligation === "must"; addCredit(M, must ? -0.15 : -0.05); adjustRel(M, host, must ? -25 : -10); M.stability = clamp(M.stability - (must ? 0.02 : 0)); makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が${host.name}の参戦要請を断った`, participants: [{ entityId: M.id, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: p.allianceId, answer: "decline", obligation: p.obligation }, provenance: "player", why: must ? "必ず参戦の義務を断り、信用が下がった" : "任意の参戦を断った" }); return { ok: true, note: must ? "約束を破り、信用が大きく下がった" : "参戦を断った" }; }
+  if (opt === "join") { const depth = p.depth ?? 1; const evj = joinWar(ctx, a ?? { name: p.allianceName ?? "同盟", id: p.allianceId ?? "?", memberObl: {}, obligation: p.obligation, kind: "defense" }, w, M.id, host, foe, p.side, w.declaredEvent, "player", depth, host.id); wlog(ctx, w, "ally_joined", `${M.name}が${host.name}側で参戦した`);
+    const foeAl = p.dilemma ? alliancesOf(civ).items[p.dilemma] : null; if (foeAl?.active) { breach(ctx, w, M, foeAl, a, p.dilemmaWhy ?? "板挟みの末", false); leaveAlliance(ctx, foeAl, M, { why: "約束を破って相手側についたため脱退した", penalty: false }); }
+    if (depth < CHAIN_MAX_DEPTH) callFrom(ctx, w, M, foe, p.side, depth, evj?.eventId ?? w.declaredEvent, true); return { ok: true, note: `${host.name}側で参戦した` }; }
+  if (opt === "foe") { // 板挟み: 相手側の同盟の義務を取り、host 側の約束を破る
+    chainOf(w).called[M.id] = true; if (a) breach(ctx, w, M, a, p.dilemma ? alliancesOf(civ).items[p.dilemma] : null, p.dilemmaWhy ?? "板挟みの末", false);
+    makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が板挟みの末、${host.name}の要請に応えなかった`, participants: [{ entityId: M.id, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: p.allianceId, answer: "foe", obligation: p.obligation }, provenance: "player", why: "相手側の同盟の義務を取った" }); return { ok: true, note: "相手側の義務を取り、参戦しなかった（約束を破った代償を負った）" }; }
+  if (opt === "leave" || ((opt === "refuse" || opt === "decline") && p.obligation === "must")) { // R1: 「必ず」の義務は断れない。破るなら、条約を破棄して離脱する（重い代償）
+    chainOf(w).called[M.id] = true; if (a?.active) { breach(ctx, w, M, a, null, "「必ず」の義務を果たさず離脱した", true); leaveAlliance(ctx, a, M, { why: "条約を破棄して離脱した" }); } else { addCredit(M, -0.15); adjustRel(M, host, -25); }
+    makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が${host.name}の参戦要請に応えず、同盟を離脱した`, participants: [{ entityId: M.id, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: p.allianceId, answer: "leave", obligation: p.obligation }, provenance: "player", why: "必ず参戦の義務を破り、条約を破棄して離脱した" }); return { ok: true, note: "条約を破棄して離脱した（信用が大きく下がり、同盟国の恨みを買った）" }; }
+  if (opt === "refuse" || opt === "decline") { addCredit(M, -0.05); adjustRel(M, host, -10); makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が${host.name}の参戦要請を断った`, participants: [{ entityId: M.id, role: "answerer" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: p.allianceId, answer: "decline", obligation: p.obligation }, provenance: "player", why: "任意の参戦を断った" }); return { ok: true, note: "参戦を断った" }; }
   adjustRel(M, host, -3); adjustRel(M, foe, 3); addCredit(M, -0.02); w.mediated = { by: M.id, at: civ.monthIndex }; for (const id of [w.aggressor, w.defender]) { const s = civ.states[id]; if (s?.politics) s.politics.fatigue = clamp((s.politics.fatigue ?? 0) + 0.05); }
   makeEvent(civ, ctx.ids, { kind: "call_answered", title: `${M.name}が調停に回り、停戦を促した`, participants: [{ entityId: M.id, role: "mediator" }, { entityId: host.id, role: "caller" }, { entityId: w.id, role: "war" }], location: null, facts: { allianceId: p.allianceId, answer: "mediate" }, provenance: "player" }); return { ok: true, note: "調停に回った（双方の疲労が増し、停戦が受け入れられやすくなる）" };
 }

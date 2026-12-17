@@ -18,9 +18,9 @@ import { tacticFx } from "./war-tactics.js";
 import { BIOMES } from "../civ/world-consts.js";
 import { effective } from "./domains/effective.js";
 import { nameFor, languageOfGroup } from "./domains/language.js";
-import { kanjiNum, siteDescriptors, warNameFor } from "./domains/naming.js";
+import { kanjiNum, siteDescriptors, warNameFor, provisionalWarName } from "./domains/naming.js";
 import { landPower, navalPower, navyShare, landShare, supplyAt, airSupport, supplyRange } from "./power.js";
-import { lineOf } from "./domains/doctrine.js";
+import { lineOf, LINE_BY_ID, tierOf } from "./domains/doctrine.js";
 import { pendingOf } from "./decision-state.js";
 import { groupStage } from "../civ/settlements.js";
 import { aiCallsAtStart } from "./war-alliance.js";
@@ -81,7 +81,16 @@ const stageOf = (civ, g) => (g?.settlementId ? groupStage(civ, g) ?? "village" :
 // ---- 戦争の開始・部隊・戦域
 export function initWar(ctx, w) {
   w.ops = initOps(); syncForces(ctx, w); ensureTheaters(ctx, w); initCourse(ctx, w); // v7.5.1: 戦争の展開（粘り・季節・経過の記録）
-  w.name ??= warNameFor(ctx, w, () => { const g = ctx.civ.groups[ctx.civ.states[w.defender]?.capitalGroupId], p = g ? placeName(ctx, g) : null; return p && p !== "名もなき地" ? p : null; }); // v6.2.0: 戦争名（〇〇戦争・第二次〇〇戦争）
+  w.name ??= provisionalWarName(ctx, w); w.nameInfo ??= { provisional: true, at: ctx.civ.monthIndex }; // v7.9.1 M5: 開戦は仮称。終戦で確定名（finalWarName）
+}
+
+/** v7.9.1 M5: 終戦の確定名。原因（継承・宗教・独立・乱・地方名…）から付ける（warNameFor）。主戦場は占領した土地、なければ受け手の首都。名は勝者・敗者で変えない。
+ *  7 年以上は civ/diplomacy.js の endWar が「七年戦争」の型に改める。確定の鍵と年は w.nameInfo（無ければ作る） */
+export function finalWarName(ctx, w) {
+  const { civ } = ctx, g = civ.groups[w.occupied?.[w.occupied.length - 1]] ?? civ.groups[civ.states[w.defender]?.capitalGroupId], p = g ? placeName(ctx, g) : null;
+  const nm = warNameFor(ctx, w, () => (p && p !== "名もなき地" ? p : null)), prev = w.name;
+  if (nm && nm !== prev && !Object.values(civ.wars).some((x) => x !== w && x.name === nm)) { if (prev) (w.formerNames ??= []).push(prev); w.name = nm; }
+  w.nameInfo = { provisional: false, at: civ.monthIndex, key: w.reason ?? "general", from: prev ?? null };
 }
 const capCell = (civ, st) => civ.groups[st.capitalGroupId]?.cell ?? null;
 const commitOf = (w, st) => clamp(w.ops.direction[st.id]?.commit ?? 0.75, 0.3, 1);
@@ -232,7 +241,7 @@ function fight(ctx, w, { kind, A, D, camp, g, garrison = 0, bias = 1, lossA = 1,
   const rec = { id: nid(ops, "b"), at: mi, kind, name, theater: camp.theaterId, cell: g.cell, a: A.stateId, d: sD.id, winner: winSt.id, deadA: Math.round(deadA), deadD: Math.round(deadD), win, domain: naval ? "sea" : "land", civ: Math.round(civDead) };
   ops.battles.push(rec); if (ops.battles.length > 60) ops.battles.splice(0, ops.battles.length - 60); ops.stats.battles++; ops.stats.won[winSt.id] = (ops.stats.won[winSt.id] ?? 0) + 1; if (kind === "naval") ops.stats.naval++;
   const total = deadA + deadD, notable = total >= Math.max(300, 0.02 * (sA.army + sD.army + total)) || (kind === "siege" && (stage === "city" || sD.capitalGroupId === g.id)) || kind === "landing"; rec.notable = notable; if (notable) ops.stats.big++;
-  if (notable && evBudget(ops, mi)) makeEvent(civ, ctx.ids, { kind: "battle_fought", title: `${name}（${sA.name}対${sD.name}、${winSt.name}が制した）`, participants: [{ entityId: w.id, role: "war" }, { entityId: sA.id, role: "attacker" }, { entityId: sD.id, role: "defender" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], effects: [{ targetId: w.id, property: "score", before: null, after: Math.round(w.score) }], facts: { warId: w.id, name, kind, cell: g.cell, winnerStateId: winSt.id, loserStateId: loseSt.id, dead: Math.round(total) }, provenance: "simulation" });
+  if (notable && evBudget(ops, mi)) makeEvent(civ, ctx.ids, { kind: "battle_fought", title: `${name}（${sA.name}対${sD.name}、${winSt.name}が制した）`, participants: [{ entityId: w.id, role: "war" }, { entityId: sA.id, role: "attacker" }, { entityId: sD.id, role: "defender" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], effects: [{ targetId: w.id, property: "score", before: null, after: Math.round(w.score) }], facts: { warId: w.id, name, kind, cell: g.cell, winnerStateId: winSt.id, loserStateId: loseSt.id, dead: Math.round(total) }, provenance: "simulation", why: docNote(sA, sD, kind) });
   return { win, rec, loserLoss };
 }
 
@@ -256,6 +265,11 @@ export function navalEngage(ctx, w, camp, F, Dn, g, forced = null) {
   if (th) th.control = clamp(th.control + (r.win === "A" ? 1 : -1) * (F.side === "a" ? 1 : -1) * 0.3, -1, 1); if (F.morale < 0.2) { camp.phase = "done"; camp.result = "failed"; } return r;
 }
 /** 会戦の前の戦力（攻める側 pA・守る側 pD。fight と同じ式。何も変えない）。決断の画面と、手番の判定が使う */
+/** v7.9.x M2-4: 戦闘の記録に、ドクトリンがどう効いたかを 1 行で残す（なぜ勝った・負けたかが読める）。攻め側の「攻め」と守り側の「守り」の補正だけを出す */
+function docNote(sA, sD, kind) {
+  const one = (st, role) => { const l = st.military?.doc?.line ? LINE_BY_ID[st.military.doc.line] : null; if (!l) return null; const f = st.military?.fx ?? {}, v = role === "A" ? (f.off ?? 0) + (kind === "siege" ? (f.siege ?? 0) : 0) : (f.def ?? 0), t = tierOf(st); if (!t && Math.abs(v) < 0.005) return null; const pct = Math.round(v * 100); return `${st.name}は「${l.ja}」${t}段（${role === "A" ? "攻め" : "守り"}${pct >= 0 ? "+" : ""}${pct}%）`; };
+  const a = one(sA, "A"), d = one(sD, "D"); return [a, d].filter(Boolean).join("、") || undefined;
+}
 export function battleOdds(ctx, w, { A, D, camp, g }) {
   const { civ, world } = ctx, ops = w.ops, mi = civ.monthIndex, sA = civ.states[A.stateId], sD = civ.states[D.stateId], terr = terrainBonus(world, g.cell), stage = stageOf(civ, g), fort = 1 + (stage ? (sD.defense ?? 0) + (stage === "city" ? 0.3 : stage === "town" ? 0.15 : 0.05) : 0);
   const supA = Math.max(0.2, A.supply * (1 - tacticFx(w, sD, "sup", mi))), pA = landPower(civ, sA, A.size) * moraleF(A) * (0.5 + 0.5 * supA) * cmdMult(sA, A, "atk") * (1 + tacticFx(w, sA, "atk", mi)), prep = ops.campaigns[D.campaignId]?.kind === "defense" ? 1.12 : ops.campaigns[D.campaignId]?.kind === "offensive" ? 0.75 : 0.9;

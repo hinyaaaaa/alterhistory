@@ -4,6 +4,7 @@
 //   キューへの追加・取り出し・整理の書き込みは、月次トランザクションの journal を通す（失敗した月は、整理も登録も元に戻る）。
 //   重要: コンパクションは「履歴の削除」ではない。人物の生没年・親子関係・家系・国家の名前・年・首都・政体・指導者は残し、今の計算に要らない細部だけを落とす。
 import { writerOf } from "../sim/month-transaction.js";
+import { personaSummary } from "../wcde/persona.js"; // v7.10: 古い人物の要約に、出生地・配偶者の名・埋葬などを残す
 
 export const COMPACT = Object.freeze({ treatyKeepMonths: 600, proposalKeepMonths: 360, deadStateMonths: 600, figureMonths: 3600, historyMonths: 720, budget: 64, langBudget: 400, reseedMonths: 1200 });
 export const DEAD_STATE_HEAVY = Object.freeze(["relations", "politics", "econ", "military", "sanctions", "strategy", "campaign", "interp", "interpDirty", "offices", "magic", "tradeRoutes"]);
@@ -43,7 +44,7 @@ export function drainQueue(ctx, budget = COMPACT.budget) {
     keep ??= pinnedFigures(civ); if (keep.has(it.id) || f.children?.length || parentOfLiving(civ, f)) continue; // 指導者・後継者・子を持つ人物は残す（骨格は葉から順に消える。子が消えたとき、親は再登録される）
     for (const pid of f.parents ?? []) { const par = civ.figures[pid]; if (par) { J.set(par, "children", par.children.filter((c) => c !== it.id)); if (par.diedAt != null) J.push(q.fig.a, { id: pid, due: Math.max(par.diedAt + RETAIN.fig, mi + 12) }); } } // 親の子の一覧から外す（整合性: 子は対になる）。子を失った親は次の年に整理される
     { // v7.5.0: 消す前に、短い要約を残す（古い人物の記録は、名前・在位・主な役職だけに縮む。画面や出来事の名前からの遷移で、要約が開く）
-      const A = (civ.figArchive ??= {}), posts = (f.posts ?? []).slice(-4).map((x) => ({ post: x.post, from: x.from, to: x.to ?? null })); J.set(A, it.id, { id: it.id, name: f.name, birthName: f.birthName ?? null, bornAt: f.bornAt, diedAt: f.diedAt, stateId: f.stateId ?? null, role: f.role ?? null, posts, traits: (f.traits ?? []).slice(0, 3) });
+      const A = (civ.figArchive ??= {}), posts = (f.posts ?? []).slice(-4).map((x) => ({ post: x.post, from: x.from, to: x.to ?? null })); J.set(A, it.id, { id: it.id, name: f.name, birthName: f.birthName ?? null, bornAt: f.bornAt, diedAt: f.diedAt, stateId: f.stateId ?? null, role: f.role ?? null, posts, traits: (f.traits ?? []).slice(0, 3), ...(f.persona ? { persona: personaSummary(f.persona) } : {}) });
     }
     J.delete(civ.figures, it.id); bump("figuresPruned");
   }

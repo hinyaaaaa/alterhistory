@@ -1,18 +1,26 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>AlterHistory</title><link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/widgets.css">
-<link rel="stylesheet" href="css/views.css">
-<link rel="stylesheet" href="css/layout.css">
-<link rel="stylesheet" href="css/nation.css">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/v7-tokens.css">
-<link rel="stylesheet" href="css/v7-components.css">
-<link rel="stylesheet" href="css/v7-shell.css">
-<link rel="stylesheet" href="css/v7-legacy.css">
-
+<script>/* v7.9.1: 画面のプログラム（dist/v6.js）の取得を、CSS より先に始める。進み具合は下の読み込み表示が使う */window.__splashAt=performance.now();(function(){var p=location.protocol;if((p==="http:"||p==="https:")&&window.fetch&&window.ReadableStream){try{window.__v6fetch=fetch("dist/v6.js")}catch(e){}}})();</script>
+<link rel="stylesheet" href="dist/app.css">
+<noscript><style>#splash{display:none}</style></noscript>
 </head><body><div id="v6-root" class="v7"></div>
 <div id="banner" role="status" aria-live="polite" hidden><span id="banner-body"></span><button id="banner-close" aria-label="閉じる">×</button></div><div id="loading" hidden><span id="loading-text"></span></div><div id="empty-state" hidden></div>
-<div id="splash" aria-label="ALTERHISTORY を起動しています"><div class="spl"><div class="logo" style="font-size:44px;letter-spacing:.2em;color:#e8e2d0;text-align:center">ALTERHISTORY</div></div></div>
-<script>window.__splashAt=performance.now();</script><script src="dist/v6.js"></script></body></html>
+<div id="splash" aria-label="ALTERHISTORY を起動しています" role="status"><div class="spl"><div class="logo" style="font-size:44px;letter-spacing:.2em;color:#e8e2d0;text-align:center">ALTERHISTORY</div><div class="splbar"><i id="splfill" style="animation:none;transform:scaleX(.04);transition:transform .25s ease-out"></i></div><div class="spltip" id="splstat">読み込んでいます…</div></div></div>
+<script>/* v7.9.1: 読み込みの進み具合を、帯と文字で見せる。取得 → 解析 → 起動。file:// など進み具合が取れない場所では、帯だけ少し進めて通常の読み込みにする */
+(function(){
+var bar=document.getElementById("splfill"),st=document.getElementById("splstat"),EST=2300000;
+function set(f,t){window.__splashFill=f;if(bar)bar.style.transform="scaleX("+f+")";if(st&&t)st.textContent=t}
+function fail(){set(0,"");if(st)st.textContent="読み込めませんでした。通信を確かめて、ページを再読み込みしてください"}
+function plain(){set(.3,"読み込んでいます…");var s=document.createElement("script");s.src="dist/v6.js";s.onerror=fail;document.body.appendChild(s)}
+function run(code){set(.94,"準備しています…");setTimeout(function(){var s=document.createElement("script");s.text=code+"\n//# sourceURL=dist/v6.js";document.body.appendChild(s)},30)}
+var f=window.__v6fetch,p=location.protocol;
+if(!f){if(p==="http:"||p==="https:"||p==="file:")plain();return}
+f.then(function(r){
+ if(!r.ok||!r.body)throw 0;
+ var len=+r.headers.get("content-length")||0,enc=r.headers.get("content-encoding"),total=(len&&!enc)?len:EST,got=0,parts=[],rd=r.body.getReader();
+ (function pump(){return rd.read().then(function(x){
+  if(x.done){var all=new Uint8Array(got),o=0;for(var i=0;i<parts.length;i++){all.set(parts[i],o);o+=parts[i].length}return run(new TextDecoder().decode(all))}
+  parts.push(x.value);got+=x.value.length;var q=Math.min(.9,.04+.86*got/total);set(q,"読み込んでいます… "+Math.min(99,Math.round(got/total*100))+"%");return pump()})})();
+}).catch(function(){plain()});
+})();
+</script></body></html>

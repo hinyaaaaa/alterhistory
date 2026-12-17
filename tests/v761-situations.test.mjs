@@ -15,7 +15,7 @@ import { checkWcdeIntegrity } from "../js/core/wcde/integrity.js";
 let fails = 0; const check = async (name, fn) => { try { await fn(); console.log("  OK  ", name); } catch (e) { fails++; console.log("  FAIL", name + ":", e.message.split("\n")[0]); } };
 console.log("=== 局面（Situation） ===");
 
-const GRAMMAR = [/^spread:[\w.]+@\d+$/, /^war:\w+$/, /^fig:(die|exile|jail|rise)$/, /^fac:(nob|mil|clr|mer|com|bur|art|clan)[+-]\d+$/, /^(stab|tre|leg|tens|pop)[+-]\d+$/, /^law:\w+=\w+$/, /^legacy:\w+$/, /^legend:\w+$/, /^inst:\w+$/, /^seed:[\w.]+@\d+$/];
+const GRAMMAR = [/^spread:[\w.]+@\d+$/, /^war:\w+$/, /^fig:(die|exile|jail|rise)$/, /^fac:(nob|mil|clr|mer|com|bur|art|clan)[+-]\d+$/, /^(stab|tre|leg|tens|pop)[+-]\d+$/, /^law:\w+=\w+$/, /^legacy:\w+$/, /^legend:\w+$/, /^inst:\w+$/, /^seed:[\w.]+@\d+$/, /^crisis:[\w:]+$/, /^(guarantee|neutral):\w+$/];
 await check("データの整合: 段階は 3 つの選択肢＋「何もしない」。行き先は先の段階か終点。守りと結果の記法が正しい。seed の行き先が実在する", () => {
   assert.ok(TEMPLATES.length >= 5);
   for (const t of TEMPLATES) {
@@ -138,8 +138,8 @@ await check("波及: 同じ種類の局面が隣国でも（遅れて）始ま�
 });
 await check("小さな出来事が、隣国との本物の戦争になる（war:）。理由は史実の分類。整合検査が通る", () => {
   const { w, ctx, st, civ } = make("sit-war"), n = neighborStates(ctx, st).length; if (!n) { console.log("    （隣国がないため飛ばす）"); return; }
-  const info = { eventId: null, tpl: "war.pig_war", place: "x", laws: [], fig: null }; const before = Object.keys(civ.wars).length; applyToken(ctx, st, "war:revenge", info); assert.equal(Object.keys(civ.wars).length, before + 1); const war = civ.wars[info.war]; assert.equal(war.aggressor, st.id); assert.equal(war.reason, "revenge");
-  const before2 = Object.keys(civ.wars).length; applyToken(ctx, st, "war:revenge", { ...info, war: null }); assert.ok(Object.keys(civ.wars).length <= before2 + 1, "すでに戦争中の相手とは重ねない");
+  const info = { eventId: null, tpl: "war.pig_war", place: "x", laws: [], fig: null }; const wasPlayer = st.player; st.player = true; /* v7.9.1: AI どうしは危機を経由する（M3）。本物の戦争になる道は、担当国（player）側で確かめる */ const before = Object.keys(civ.wars).length; applyToken(ctx, st, "war:revenge", info); st.player = wasPlayer; assert.equal(Object.keys(civ.wars).length, before + 1); const war = civ.wars[info.war]; assert.equal(war.aggressor, st.id); assert.equal(war.reason, "revenge");
+  const before2 = Object.keys(civ.wars).length; applyToken(ctx, st, "war:revenge", { ...info, war: null }); assert.ok(Object.keys(civ.wars).length <= before2 + 1, "すでに戦争中の相手とは重ねない"); { const i3 = { eventId: null, tpl: "war.pig_war", place: "x", laws: [], fig: null }; const w3 = Object.keys(civ.wars).length; applyToken(ctx, st, "war:conquest", i3); assert.ok(i3.war || i3.crisis || Object.keys(civ.wars).length === w3, "AI どうしは危機を開く（または開けない）"); }
   const errs = checkWcdeIntegrity(w, civ); assert.equal(errs.length, 0, errs.slice(0, 3).join(" | "));
 });
 await check("年代記: 局面は連鎖ごとの物語として読み出せる（各段階の本文・国の判断・人物）。国の記憶と伝承には日本語名がある", () => {

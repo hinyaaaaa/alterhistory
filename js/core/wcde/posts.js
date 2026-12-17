@@ -10,7 +10,7 @@ import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 import { OFFICES, officeInfo, officeJa, REGIMES, regimeOf, checkOffices, officeEffects } from "./regimes.js";
 import { pname } from "./domains/naming.js";
-import { assignOffices, ensureOffices } from "./founding.js";
+import { assignOffices, ensureOffices, hasLegacyOffice } from "./founding.js";
 import { corpsOf, appoint as corpsAppoint, appointChief, dismiss as corpsDismiss, dismissChief, installCommander } from "./corps.js";
 
 export const SKILL_DOMS = Object.freeze(["admin", "mil", "econ", "faith", "law", "cult", "dipl", "intel"]);
@@ -117,7 +117,7 @@ export function stepPosts(ctx) {
   const { civ } = ctx;
   for (const st of Object.values(civ.states)) {
     if (!st.alive || !yearlyTurn(civ, st)) continue;
-    if (!st.offices?.length) ensureOffices(ctx, st); // AI の国にも官制を置く（これまでは、画面が読んだときに初めて置かれた）。官制の構成を AI が決めるための前提
+    if (!st.offices?.length || hasLegacyOffice(st)) ensureOffices(ctx, st); // AI の国にも官制を置く（これまでは、画面が読んだときに初めて置かれた）。官制の構成を AI が決めるための前提
     if (!st.offices?.length) continue;
     for (const e of st.offices) {
       const i = officeInfo(e.id); if (!i || i.dom === "ruler") continue;

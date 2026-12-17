@@ -1,1 +1,1 @@
-alterhistory v7.4.0 + M1（高速化・区切り実行）。完全版 zip: alterhistory-v7.5-base-full.zip
+alterhistory v7.11.0（v7.9.1 の全体版 + v7.11 action-forms の差分。差分の基準は v7.9.0）。

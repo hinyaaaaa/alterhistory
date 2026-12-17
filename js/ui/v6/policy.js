@@ -1,7 +1,7 @@
 // 役職の効果の要約（officeSummary / officeChips / fxChips）。v7.9: 従来の国策（分野ごとの枠）は廃止し、国家行動の法・制度に統合した。
 import { h, btn, pct, n0, lb } from "./common.js";
 import { S, act } from "./store.js";
-import { officeEffects, officeUpkeep, officeInfo, DEBUFF_JA } from "../../core/wcde/regimes.js";
+import { officeEffects, officeUpkeep, officeInfo } from "../../core/wcde/regimes.js";
 import { stateFx } from "../../core/wcde/statefx.js";
 
 const sg = (x, d = 1) =>
@@ -71,7 +71,6 @@ export const officeChips = (id) => {
   return [
     i.strong ? h("span", { class: "chip", title: "効果が大きい代わりに、維持費も重い" }, "重職") : null,
     ...fxChips(i.fx, i.fac),
-    i.debuff ? h("span", { class: "chip bad", title: "欠点" }, `欠点：${DEBUFF_JA[i.debuff]}`) : null,
     h("span", { class: "chip", title: "維持費の重さ" }, "維持" + "●".repeat(Math.min(4, i.tier))),
   ].filter(Boolean);
 };

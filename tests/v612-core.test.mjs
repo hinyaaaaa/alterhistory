@@ -27,7 +27,7 @@ console.log("=== 役職（政体ごとに約 50）===");
 await check("30 政体すべてで、政体の複雑さに応じた数（単純 10〜25／複雑 60〜100）の役職。旧版の役職 id は残り、元首の役職を含む。全部置いても検証を通る", () => {
   assert.equal(Object.keys(REGIMES).length, 30);
   for (const [id, r] of Object.entries(REGIMES)) { assert.ok(r.offices.length >= 10 && r.offices.length <= 100, `${id}: ${r.offices.length}`); assert.ok(r.offices.includes(r.ruler)); assert.equal(new Set(r.offices).size, r.offices.length); for (const o of r.offices) assert.ok(OFFICES[o], o); assert.equal(checkOffices(id, r.offices), null, id); }
-  for (const o of ["chief", "king", "vizier", "treasurer", "prime_minister", "junta_chair", "federal_chair"]) assert.ok(OFFICES[o], o);
+  assert.ok(Object.keys(OFFICES).every((o) => o.startsWith("AH-OFF-")), "旧い役職 ID は廃止（v7.9.1）");
   assert.ok(MAX_OFFICES >= 60);
 });
 await check("役職の効果は軽く（上限あり）、全部置くと維持費と官僚肥大が重い。少なく置けば軽い。元首の力量が効く", () => {
@@ -38,7 +38,7 @@ await check("役職の効果は軽く（上限あり）、全部置くと維持�
   assert.ok(officeUpkeep(st(r.offices.length)) > officeUpkeep(st(8)) * 3, "全部置くと維持費が重い"); assert.ok(officeUpkeep(st(8)) > 0);
   const good = officeEffects({ offices: [], pop: 1, leader: { skill: 0.95 } }), bad = officeEffects({ offices: [], pop: 1, leader: { skill: 0.05 } }); assert.ok(good.stab > 0 && bad.stab < 0 && good.tax > bad.tax);
   const reg = officeEffects({ offices: [], pop: 1, leader: { skill: 0.1, regent: { skill: 0.9, until: 100 } } }, 50); assert.ok(reg.stab > 0, "摂政の力量"); assert.ok(officeEffects({ offices: [], pop: 1, leader: { skill: 0.1, regent: { skill: 0.9, until: 100 } } }, 200).stab < 0, "期限が過ぎたら元首");
-  const kinds = new Set(r.offices.map((id) => officeInfo(id).debuff)); assert.ok(kinds.has(null) && kinds.size >= 3, "欠点のある役職がある");
+  assert.ok(Object.keys(OFFICES).every((id) => officeInfo(id).debuff === undefined), "v7.9.1: 欠点の印は廃止（組織図の役職の効果は候補ごとの揺らぎ）");
 });
 await check("役職をすべて置くと、税収の効果は小さく、維持費（国庫）が毎期引かれる。アルゴリズム国家は効果ゼロ", () => {
   const w = fresh(), L = alive(w), big = L.indexOf(L.reduce((m, x) => (x.pop > m.pop ? x : m), L[0])), st = own(w, big), ai = alive(w).find((x) => x !== st); /* 維持費の検査は、役職の数に見合う規模の国で行う（世界の状態に依らない） */ const ids = REGIMES[st.regime && REGIMES[st.regime] ? st.regime : "estates_monarchy"].offices; // v7.2.0: 政体が一度も変わらない国は st.regime が空（旧版は早くから設定されていた）

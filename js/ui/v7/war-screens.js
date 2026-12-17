@@ -6,8 +6,7 @@ import { colorOf } from "../v6/common.js";
 import { stateFlagEl } from "../v6/flagview.js";
 import { civ } from "./panels-common.js";
 import { notify } from "../v6/notify.js";
-import { GOAL_KINDS, DEMAND_KINDS, demandAllowed, vpWeight } from "../../core/wcde/war-core.js";
-import { placeName } from "../../core/wcde/warfare.js";
+import { GOAL_KINDS } from "../../core/wcde/war-core.js";
 import { ORDER_KINDS } from "../../core/wcde/corps.js";
 import { lightOutlook } from "../v6/warconfirm.js";
 import { TACTICS, availableTactics, tacticSlots } from "../../core/wcde/war-tactics.js";
@@ -15,6 +14,7 @@ import { TECH } from "../../core/civ/tech.js";
 import { dispatch, AUTHORITY as A } from "../../core/wcde/contract.js";
 import { treatyBetween, atWarWith } from "../../core/civ/diplomacy.js";
 import { openDiploWith } from "../v6/nav-a.js";
+import { peaceDesk, deskFooter, closeDesk } from "./peace-desk.js";
 
 /** 宣戦できない理由（なければ null）。core の war.declare と同じ条件。押してから「できません」と出さず、画面に先に出す */
 export function declareBlock(A_, B) {
@@ -85,61 +85,9 @@ export function openPeace(warId) {
 export function peaceSpec(sc) {
   const w = civ().wars[sc.warId], me = civ().states[sc.id];
   if (!w || !me) return null;
-  return { key: "peace", title: w.phase === "conference" ? (w.conf?.name ?? "講和会議") : "講和", build: () => (w.phase === "conference" ? conferenceBody(sc, w, me) : peaceBody(sc, w, me)), onClose: () => { S.screen = null; S.peace = null; S.hooks.render?.(); } };
+  const mode = w.phase === "conference" ? "conference" : "propose"; // v7.9.1: 地図の机（js/ui/v7/peace-desk.js）。左の側面に条件、右に地図
+  return { key: "peace", side: true, title: mode === "conference" ? (w.conf?.name ?? "講和会議") : "講和", build: () => peaceDesk(sc, w, me, mode), footer: () => deskFooter(sc, w, me, mode), onClose: closeDesk };
 }
-const foeOf = (w, me) => (w.sides.a.includes(me.id) ? w.sides.d : w.sides.a);
-// v7.3.0: 講和と講和会議は、同じ作りの 1 つの机。左に「領土の分割」（相手の土地を 1 つずつ選ぶ）、右に「そのほかの条件」。
-//   戦争目的の外の要求も出せる（高くつき、拒まれやすい）。押せない・通らないときは、理由を画面に出す。
-const OTHER = [["annex", "国ごと併合"], ["vassalize", "従属化"], ["regime", "体制を替えさせる"], ["dmz", "国境の非武装地帯"], ["amnesty", "恩赦（互いに責めない）"]];
-const REPARATION = [["軽い賠償", 0.2], ["標準の賠償", 0.4], ["重い賠償", 0.7]];
-const gname = (g) => { try { return placeName(S.w.sim.ctx, g); } catch { return `区画 ${g.id}`; } };
-function landRows(w, foeId, me) {
-  const c = civ(), foe = c.states[foeId], occ = w.ops?.occBy ?? {};
-  return Object.values(c.groups).filter((g) => g.stateId === foeId).map((g) => ({ g, vp: vpWeight(c, g), mine: occ[g.id] === me.id || (w.occupied ?? []).includes(g.id) && (w.ops?.occ?.[g.id] ?? "a") === (w.sides.a.includes(me.id) ? "a" : "d"), cap: g.id === foe?.capitalGroupId })).sort((a, b) => (b.mine - a.mine) || (b.vp - a.vp) || (a.g.id < b.g.id ? -1 : 1)).slice(0, 80);
-}
-function peaceDesk(sc, w, me, mode) {
-  const c = civ(), P = (S.peace ??= { kind: "demand", demands: [], withId: null }); P.land ??= new Set(); P.other ??= new Set(); P.rep ??= null;
-  const foes = foeOf(w, me), foeId = P.withId ?? (mode === "conference" ? (w.sides[w.conf?.loserSide] ?? [])[0] : foes[0]), foe = c.states[foeId];
-  const v = mode === "conference" ? dispatch(S.w, { type: "war.view", authority: A.ADMIN, warId: w.id }) : null, cf = v ? (v.result ?? v)?.conference : null;
-  const root = h("div", { class: "v-peace" });
-  const demands = [];
-  if (P.land.size) demands.push({ kind: "cede", target: foeId, groups: [...P.land] });
-  for (const k of P.other) demands.push({ kind: k, target: foeId });
-  if (P.rep != null && foe) demands.push({ kind: "reparations", target: foeId, amount: Math.round(Math.max(0, foe.treasury) * P.rep) });
-  const outOfGoal = (k) => !demandAllowed(w, me.id, k, foeId), toggle = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); S.hooks.panel(); };
-  // 左: 領土の分割
-  const rows = landRows(w, foeId, me), left = h("div", { class: "v-pl" }, H3("領土の分割", "相手の土地を選ぶ。占領した土地は取りやすい"));
-  left.append(h("div", { class: "v-row-btns" }, Btn("占領した土地を選ぶ", () => { P.land = new Set(rows.filter((r) => r.mine && !r.cap).map((r) => r.g.id)); S.hooks.panel(); }, "g", { size: "s" }), Btn("選びなおす", () => { P.land = new Set(); S.hooks.panel(); }, "g", { size: "s" })));
-  left.append(h("div", { class: "v-land v-scroll" }, ...rows.map((r) => Row({ title: gname(r.g), sub: `${r.cap ? "首都（国ごと併合でのみ）・" : ""}人口 ${n0(r.g.pop)}`, tag: r.mine ? "占領中" : null, on: P.land.has(r.g.id), onclick: r.cap ? null : () => toggle(P.land, r.g.id) }))));
-  // 右: そのほかの条件と、見込み
-  const right = h("div", { class: "v-pr" }, H3("そのほかの条件", "戦争目的の外の条件は出せるが、高くつく"));
-  right.append(h("div", {}, ...OTHER.map(([k, ja]) => h("span", { class: "v-chip" + (P.other.has(k) ? " on" : ""), "data-demand": k, title: outOfGoal(k) ? "戦争目的の外（高くつき、拒まれやすい）" : "", onclick: () => toggle(P.other, k) }, ja + (outOfGoal(k) ? "＊" : "")))));
-  right.append(h("div", {}, ...REPARATION.map(([ja, f]) => h("span", { class: "v-chip" + (P.rep === f ? " on" : ""), "data-rep": f, onclick: () => { P.rep = P.rep === f ? null : f; S.hooks.panel(); } }, `${ja}（${n0(Math.max(0, foe?.treasury ?? 0) * f)}）`))));
-  right.append(Mut("＊ 戦争目的にない条件。講和では拒まれやすく、会議では戦争スコアを 5 割増しで使います。"));
-  const act1 = h("div", { class: "v-pact" });
-  if (mode === "conference" && cf) {
-    const bids = (cf.bids ?? []).filter((b) => b.by === me.id), sc = cf.scores?.[me.id] ?? 0, spent = cf.spent?.[me.id] ?? 0;
-    right.append(H3("要求の一覧", `持ち点 ${Math.round(sc)}・使用 ${Math.round(spent)}`));
-    if (!bids.length) right.append(Mut("まだ要求がありません。左と上で選び、「この条件を要求に入れる」を押します。"));
-    for (const b of bids) right.append(Row({ color: "var(--br)", title: DEMAND_KINDS[b.kind]?.ja ?? b.kind, sub: b.groups?.length ? `${b.groups.length} 区画` : b.amount ? `賠償 ${n0(b.amount)}` : "", small: `${Math.round(b.cost)}点`, onclick: () => { act({ type: "conference.retract", stateId: me.id, warId: w.id, seq: b.seq }); S.hooks.panel(); } }));
-    const win = (w.sides[cf.winnerSide] ?? []).includes(me.id);
-    act1.append(Btn("この条件を要求に入れる", () => { let bad = null; for (const d of demands) { const r = act({ type: "conference.bid", stateId: me.id, warId: w.id, demand: d }); const res = r.result ?? r; if (!r.ok) { bad = "__acted"; break; } if (res.ok === false) { bad = res.error ?? "要求できませんでした"; break; } } if (bad && bad !== "__acted") notify("error", bad); if (!bad) { P.land = new Set(); P.other = new Set(); P.rep = null; } S.hooks.panel(); }, "", { id: "conf-bid", ...(win && demands.length ? {} : { disabled: true }) }), Btn("締結する", () => { const r = act({ type: "conference.finish", stateId: me.id, warId: w.id }); if (r.ok) { S.screen = null; S.peace = null; S.hooks.render(); } }, "", { id: "conf-finish" }));
-    if (!win) right.append(Mut("あなたは敗者の側です。要求は出せず、締結だけができます。"));
-  } else {
-    const terms = demands.length ? { demands } : { kind: "white" }, pr = dispatch(S.w, { type: "peace.predict", authority: A.ADMIN, stateId: me.id, warId: w.id, withId: foeId, terms }), R = pr.ok ? (pr.result ?? pr) : null;
-    right.append(H3("相手が受け入れる見込み", demands.length ? "" : "条件なしの講和（白紙）"));
-    if (!R) right.append(Mut(pr.error ?? "見込みを出せません")); else {
-      right.append(h("div", { class: "v-g3" }, h("div", {}, h("b", {}, Math.round(R.acceptPct) + "%"), h("span", {}, "受諾の見込み")), h("div", {}, h("b", {}, R.accept ? "受け入れる" : "拒む"), h("span", {}, "今の見立て"))));
-      if (R.invalid) right.append(h("p", { class: "v-bad" }, "この条件は出せません: " + R.invalid));
-      for (const x of (R.reasons ?? []).slice(0, 4)) right.append(Row({ color: "var(--ac)", title: typeof x === "string" ? x : (x.text ?? x.ja ?? "") }));
-    }
-    if (foes.length > 1) right.append(h("div", { class: "v-fd" }, h("span", {}, "相手"), h("select", { onchange: (e) => { P.withId = e.target.value; P.land = new Set(); S.hooks.panel(); } }, ...foes.map((id) => h("option", { value: id, selected: id === foeId }, stateName(id))))));
-    act1.append(Btn("やめる", () => { S.screen = null; S.peace = null; S.hooks.panel(); }, "g"), Btn(demands.length ? "この条件で申し込む" : "白紙講和を申し込む", () => { const r = act({ type: "peace.propose", stateId: me.id, warId: w.id, withId: foeId, terms }), res = r.result ?? r; if (!r.ok) return; /* 失敗の理由は act が通知する */ if (res.ok === false) { notify("error", res.error ?? "申し込めませんでした"); return; } if (res.accepted === false) { notify("info", `拒まれた（見込み ${Math.round(res.pct ?? 0)}%）。条件を軽くして、もう一度`); S.hooks.panel(); return; } S.screen = null; S.peace = null; S.hooks.render(); }, "", { id: "peace-go" }));
-  }
-  root.append(h("div", { class: "v-pgrid" }, left, right), h("div", { class: "v-pbar" }, act1));
-  return root;
-}
-const peaceBody = (sc, w, me) => peaceDesk(sc, w, me, "propose"), conferenceBody = (sc, w, me) => peaceDesk(sc, w, me, "conference");
 
 /* ---------- 動員と戦略（進行中の戦争で、出す部隊と指揮を決め直す） ---------- */
 export function openMobilize(warId) {

@@ -72,6 +72,18 @@ export const INST = Object.freeze({
   schools: L("全国の教育機関", "", null, { tech: 0.02 }), irrigation: L("灌漑・治水網", "", null, { tax: 0.02, stab: 0.005 }), roads: L("街道網", "", null, { tax: 0.015, mil: 0.01 }),
   quarantine: L("検疫の仕組み", "疫病の流入を抑える。", null, { stab: 0.005 }), printing_house: L("印刷所", "", null, { tech: 0.015 }), calendar_office: L("暦の官庁", "", null, { stab: 0.003 }),
   granary: L("国の穀倉", "", null, { stab: 0.006 }), dikes: L("堤防", "", null, { stab: 0.004, tax: 0.005 }), bank_charter: L("銀行の特許", "", null, { tax: 0.012, fac: { merchants: 0.02 } }),
+  // v7.10: 技術の解禁で増えた国家行動の制度
+  canals: L("運河網", "水路で都市と穀倉を結ぶ。", null, { tax: 0.015, stab: 0.003, fac: { merchants: 0.02 } }), library: L("国立図書館", "書物を集めて公に開く。", null, { tech: 0.012, fac: { artisans: 0.02 } }),
+  hospitals: L("公立の施療院", "病人を受け入れる施設。", null, { stab: 0.006, fac: { commoners: 0.02 } }), postal: L("駅伝・郵便", "公の通信と荷の網。", null, { tax: 0.012, mil: 0.005, fac: { merchants: 0.01, bureaucrats: 0.02 } }),
+  standard_measures: L("統一された度量衡", "ますと秤を国で揃える。", null, { tax: 0.012, fac: { merchants: 0.02 } }), standing_army: L("常備軍", "平時にも維持される職業軍。", null, { mil: 0.03, tax: -0.01, stab: 0.003, fac: { military: 0.03 } }),
+  conscription_system: L("徴兵制", "国民から広く兵を集める。", null, { mil: 0.04, stab: -0.004, fac: { military: 0.02, commoners: -0.03 } }), naval_yard: L("海軍工廠", "艦を造り整える造船所。", null, { mil: 0.02, tax: 0.005, fac: { merchants: 0.01 } }),
+  civil_exam: L("官吏登用試験", "試験で役人を選ぶ。", null, { tax: 0.015, stab: 0.004, fac: { bureaucrats: 0.04, nobility: -0.03 } }), patent_office: L("特許局", "発明を保護する役所。", null, { tech: 0.015, fac: { artisans: 0.02 } }),
+  central_bank: L("中央銀行", "通貨と信用を預かる。", null, { tax: 0.02, stab: 0.004, fac: { merchants: 0.02 } }), public_health: L("公衆衛生局", "衛生を担う役所。", null, { stab: 0.006, tax: 0.005, fac: { bureaucrats: 0.01 } }),
+  divine_right: L("王権神授の宣言", "支配の正統を神に求める。", null, { stab: 0.006, fac: { clergy: 0.03, commoners: -0.01 } }), legal_code: L("成文の法典", "法を一冊にまとめる。", null, { stab: 0.008, tax: 0.005, fac: { bureaucrats: 0.02 } }),
+  social_insurance: L("社会保険", "病・老い・失業への備え。", null, { stab: 0.012, tax: -0.012, fac: { commoners: 0.04, merchants: -0.03 } }), broadcaster: L("国営放送", "声を全土へ届ける。", null, { stab: 0.004, tech: 0.005, fac: { bureaucrats: 0.01 } }),
+  waterworks: L("上水道網", "清い水を都市へ引く。", null, { stab: 0.005, tax: 0.005 }), harbors: L("整備された港湾", "大型船を迎える港。", null, { tax: 0.02, fac: { merchants: 0.02 } }),
+  power_grid: L("電力網", "発電と送電の網。", null, { tax: 0.03, tech: 0.01, mil: 0.01 }), sewers: L("下水道網", "汚水を都市の外へ流す。", null, { stab: 0.006 }),
+  telecom_net: L("通信網", "電線で結ぶ情報の網。", null, { tax: 0.01, tech: 0.008, fac: { bureaucrats: 0.01 } }), border_forts: L("国境要塞線", "国境に連なる砦。", null, { mil: 0.02, stab: 0.004, tax: -0.005, fac: { military: 0.02 } }),
   guild_hall: L("ギルドの会所", "", null, { fac: { artisans: 0.02 } }), mint_reform: L("貨幣制度の改革", "", null, { tax: 0.01, fac: { merchants: 0.01 } }), courts: L("法廷の整備", "", null, { stab: 0.006, fac: { bureaucrats: 0.01 } }),
 });
 
@@ -79,6 +91,8 @@ export const INST = Object.freeze({
 export const ORDER_FX = Object.freeze({
   "order.education": { tech: 0.02, tax: -0.005 }, "order.agriculture": { tax: 0.015, stab: 0.003 }, "order.efficiency": { tax: 0.012, fac: { bureaucrats: 0.02 } },
   "order.culture": { stab: 0.008, fac: { artisans: 0.02, clergy: 0.01 } }, "order.disaster": { stab: 0.01, tax: -0.005 },
+  "order.industry": { tax: 0.02, stab: -0.004 }, "order.public_works": { tax: 0.01, stab: 0.004 }, "order.trade_fair": { tax: 0.02, fac: { merchants: 0.02 } },
+  "order.literacy": { tech: 0.025, tax: -0.005 }, "order.martial_law": { stab: 0.02, mil: 0.02, fac: { commoners: -0.03 } }, "order.health": { stab: 0.006, tax: 0.005 },
 });
 
 export const lawOf = (st, cat) => st.laws?.[cat]?.id ?? null;

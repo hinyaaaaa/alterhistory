@@ -196,6 +196,15 @@ export function warNameFor(ctx, w, placeOf, { era: eraOverride = null } = {}) {
   return name;
 }
 
+/** v7.9.1 M5: 開戦の仮称。勝者・敗者で変えない。「〇〇との戦争」「〇〇国境の紛争」、古代・部族の時代は「〇〇との戦い」。同名があれば「第二次」を付ける。終戦で確定名（warNameFor）に改まる */
+export function provisionalWarName(ctx, w) {
+  const { civ } = ctx, A = civ.states[w.aggressor], D = civ.states[w.defender]; if (!A || !D) return null;
+  const plain = (x) => x.replace(/^灰の/, "").replace(/の灯$/, "").replace(/避難市$/, ""), a = plain(shortNameOf(A)), d = plain(shortNameOf(D)), era = Math.max(eraOfState(A), eraOfState(D));
+  const base = era <= 1 ? `${a}と${d}の戦い` : (w.reason === "plunder" || w.reason === "defense") ? `${d}国境の紛争` : `${a}と${d}の戦争`;
+  const others = Object.values(civ.wars).filter((x) => x.id !== w.id && x.name); let name = base, k = 1; while (others.some((x) => x.name === name)) name = `${ORD(++k)}${base}`;
+  return name;
+}
+
 // ---- 同盟名 ----
 /** 同盟の名前。kind は defense・offense_defense・trade・counter・military（religion には依存しない。来ても防衛同盟として扱う）。
  *  史実の型: 〜同盟（三国同盟）／〜連盟／〜盟約／〜協商（三国協商）／〜条約機構（北大西洋条約機構）／神聖〜・大〜（神聖同盟・対仏大同盟）／合従・連衡（戦国の中国）／〜リーグ（ロンバルディア同盟・シュマルカルデン同盟）。
@@ -214,7 +223,7 @@ export function allianceNameFor(ctx, { kind = "defense", leaderId, memberIds = [
       pool = style === "zh" ? [`${X}商盟`, `${X}通商同盟`] : style === "steppe" ? [`${X}交易連盟`, `${X}交易盟約`] : early || (ce >= 1000 && !modern) ? [`${X}通商同盟`, `${X}リーグ`, `${X}交易同盟`] : modern ? [`${X}通商同盟`, `${X}経済連合`, `${X}通商協定`] : [`${X}通商同盟`, `${X}交易同盟`, `${X}商業連盟`]; break;
     case "counter": {
       const T = E ? shortNameOf(E) : null;
-      pool = T ? (style === "zh" ? [`合従（対${T}）`, `${T}に抗する合従`] : style === "ja" ? [`対${T}同盟`, `${T}包囲網`] : early || modern ? [`対${T}${pre || "大"}同盟`, `対${T}同盟`] : [`対${T}同盟`, `${X}と${T}の対抗同盟`]) : [`${X}対抗同盟`, `${X}${pre}同盟`]; break;
+      pool = T ? (style === "zh" ? [`対${T}合従`, `${T}に抗する合従`] : style === "ja" ? [`対${T}同盟`, `${T}包囲網`] : early || modern ? [`対${T}${pre || "大"}同盟`, `対${T}同盟`] : [`対${T}同盟`, `${X}と${T}の対抗同盟`]) : [`${X}対抗同盟`, `${X}${pre}同盟`]; break;
     }
     case "military":
       pool = modern ? [`${X}条約機構`, `${X}共同防衛機構`, `${X}軍事同盟`] : early ? [`${X}軍事同盟`, `${X}盟約`] : style === "steppe" ? [`${X}盟約`, `${X}軍盟`] : [`${X}軍事同盟`, `${X}攻守同盟`, `${X}盟約`]; break;

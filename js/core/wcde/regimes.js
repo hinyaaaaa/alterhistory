@@ -6,40 +6,17 @@
 //   ・選べる政体は、成立する集団（または国家の首都の集団）が知っている技術で絞る（WCDE の制限）。
 import { libMod, orgEffects } from "./org-effects.js";
 import { groupCaps, POLITY_CAP } from "../civ/tech.js";
-import { OFFICE_LISTS, MODERN_REGIMES, MODERN_EXTRA, SIMPLE_CAP } from "./offices-data.js";
 import { POLITY_LIST, MIGRATE_REGIME, DEFAULT_BY_CORE } from "./polity30.js";
 import { LIB_OFFICES, LIB_BY_REGIME, defaultOrg, orgToOffices } from "./org.js"; // v7.5.0: 30 政体・役職候補ライブラリ（1,660 件）と組織図
 
-/** 役職: id → [表示名, 分野] 分野: ruler 元首／admin 行政／mil 軍／econ 経済／faith 信仰／law 司法／cult 文化／dipl 外交／intel 情報 */
-const LEGACY_OFFICES = Object.freeze({
-  chief: ["族長", "ruler"], elder_council: ["長老会議", "admin"], shaman: ["呪術師", "faith"], war_leader: ["戦士長", "mil"], hunt_master: ["狩猟長", "econ"],
-  chieftain: ["首長", "ruler"], steward: ["家政長", "admin"], storyteller: ["語り部", "cult"], tribute_collector: ["貢納取立役", "econ"],
-  high_priest: ["大祭司", "ruler"], temple_steward: ["神殿管理官", "admin"], oracle: ["神託官", "faith"], inquisitor: ["審問官", "law"], temple_guard: ["神殿守護長", "mil"],
-  despot: ["専制君主", "ruler"], king: ["国王", "ruler"], vizier: ["宰相", "admin"], chancellor: ["大法官", "law"], marshal: ["元帥", "mil"], treasurer: ["財務長官", "econ"],
-  chamberlain: ["侍従長", "admin"], court_historian: ["史官", "cult"], royal_envoy: ["王室使節", "dipl"], spymaster: ["密偵頭", "intel"], court_physician: ["侍医", "cult"],
-  overlord: ["宗主王", "ruler"], duke: ["大諸侯", "admin"], constable: ["軍務長官", "mil"], bishop: ["司教", "faith"],
-  emperor: ["皇帝", "ruler"], governor: ["総督", "admin"], censor: ["監察官", "law"], grand_secretary: ["大書記官長", "admin"], legion_commander: ["軍団司令官", "mil"],
-  consul: ["執政官", "ruler"], senate: ["元老院議長", "admin"], tribune: ["護民官", "law"], magistrate: ["司法官", "law"], general: ["将軍", "mil"], trade_master: ["交易長官", "econ"],
-  convener: ["民会議長", "ruler"], strategos: ["将軍職", "mil"], archon: ["行政官", "admin"],
-  president: ["大統領", "ruler"], prime_minister: ["総理大臣", "ruler"], minister_finance: ["財務大臣", "econ"], minister_defense: ["国防大臣", "mil"], minister_interior: ["内務大臣", "admin"],
-  minister_foreign: ["外務大臣", "dipl"], speaker: ["議長", "admin"], chief_justice: ["最高裁判所長官", "law"], intel_director: ["情報機関長官", "intel"], minister_culture: ["文化大臣", "cult"],
-  figurehead: ["象徴の君主", "ruler"],
-  party_secretary: ["党書記長", "ruler"], politburo: ["政治局員", "admin"], commissar: ["人民委員", "mil"], planner: ["計画経済官", "econ"], prosecutor: ["検察総長", "law"], propaganda: ["宣伝部長", "cult"],
-  junta_chair: ["軍事評議会議長", "ruler"], security_chief: ["治安長官", "intel"], admiral: ["提督", "mil"],
-  federal_chair: ["連邦議長", "ruler"], federal_envoy: ["連邦使節", "dipl"], federal_court: ["連邦裁判官", "law"],
-});
+/** 役職: id → [表示名, 分野] 分野: ruler 元首／admin 行政／mil 軍／econ 経済／faith 信仰／law 司法／cult 文化／dipl 外交／intel 情報（v7.9.1: 旧い役職 ID と欠点の印は廃止。役職は org.js の候補ライブラリだけ） */
 export const OFFICE_DOMAIN_JA = Object.freeze({ ruler: "元首", admin: "行政", mil: "軍事", econ: "経済", faith: "信仰", law: "司法", cult: "文化", dipl: "外交", intel: "情報" });
 
 /** 政体: id → { ja, core（内部の政体）, needs（技術）, ruler（元首の役職）, offices（選べる役職）, heredity（世襲か）, blurb } */
 /** v7.1.0: 政体は polity30.js の 30 種。役職の一覧は旧い政体の一覧を元にする（offices-data.js） */
-const LEGACY_REGIMES = Object.freeze(Object.fromEntries(POLITY_LIST.map((r) => [r.id, { ja: r.ja, core: r.core, needs: r.needs, ruler: "@", offices: [], heredity: r.heredity, blurb: r.blurb, center: r.center, group: r.grp, ex: r.ex, ...(r.id === "council_republic" ? { crisisOnly: true } : {}) }])));
-// v6.12.0: 政体ごとに約 50 個の役職。旧版の役職（id）はそのまま残し（保存の互換）、名前と分野が同じものは同じ id を使う。新しい役職の id は「政体_番号」
-const DOM = { R: "ruler", A: "admin", M: "mil", E: "econ", F: "faith", L: "law", C: "cult", D: "dipl", I: "intel" }, byKey = new Map(Object.entries(LEGACY_OFFICES).map(([id, [ja, d]]) => [`${d}:${ja}`, id]));
-const GEN_OFFICES = {}, GEN_BY_REGIME = {}, TAGS = {}; // v6.21.0: TAGS = 役職 id → { b: バフの印, d: 欠点の印 }（offices-data.js の「:印」）
-const parseTag = (t) => { const m = /^([stmchkdSTMCHKD])?(?:-([np$cmtb]))?$/.exec(t ?? ""); return { b: m?.[1] ?? null, d: m?.[2] ?? null }; };
-for (const [rid, text0] of Object.entries(OFFICE_LISTS)) { const ids = [], seen = new Set(); let n = 0, cnt = 0; const text = MODERN_REGIMES.includes(rid) ? text0 + "\n" + MODERN_EXTRA : text0; for (const line of text.trim().split("\n")) { const [k, ...names] = line.trim().split(/\s+/); const dom = DOM[k]; for (const tok of names) { const [ja, tg] = tok.split(":"); n++; if (seen.has(ja)) continue; seen.add(ja); if (SIMPLE_CAP[rid] && ++cnt > SIMPLE_CAP[rid]) continue; const old = byKey.get(`${dom}:${ja}`), id = old ?? `${rid}_${String(n).padStart(2, "0")}`; if (!old) GEN_OFFICES[id] = [ja, dom]; if (tg != null && dom !== "ruler" && !(id in TAGS)) TAGS[id] = parseTag(tg); ids.push(id); } } GEN_BY_REGIME[rid] = ids; }
-export const OFFICES = Object.freeze({ ...LEGACY_OFFICES, ...GEN_OFFICES, ...LIB_OFFICES }); // 旧い役職（保存の互換）＋新しい候補ライブラリ
-export const REGIMES = Object.freeze(Object.fromEntries(Object.entries(LEGACY_REGIMES).map(([id, r]) => [id, { ...r, ruler: LIB_BY_REGIME[id]?.[0] ?? (r.ruler === "@" ? GEN_BY_REGIME[id][0] : r.ruler), offices: LIB_BY_REGIME[id] ?? [...new Set([...r.offices, ...(GEN_BY_REGIME[id] ?? [])])], oldRuler: r.ruler === "@" ? GEN_BY_REGIME[id]?.[0] : r.ruler, oldOffices: [...new Set([...r.offices, ...(GEN_BY_REGIME[id] ?? [])])] }]))); // v7.5.0: 選べる役職は、新しい候補ライブラリ。旧い役職の ID は、古い保存の国家のためだけに受け付ける
+const LEGACY_REGIMES = Object.freeze(Object.fromEntries(POLITY_LIST.map((r) => [r.id, { ja: r.ja, core: r.core, needs: r.needs, ruler: null, offices: [], heredity: r.heredity, blurb: r.blurb, center: r.center, group: r.grp, ex: r.ex, ...(r.id === "council_republic" ? { crisisOnly: true } : {}) }])));
+export const OFFICES = Object.freeze({ ...LIB_OFFICES }); // v7.9.1: 役職の候補ライブラリだけ
+export const REGIMES = Object.freeze(Object.fromEntries(Object.entries(LEGACY_REGIMES).map(([id, r]) => [id, { ...r, ruler: LIB_BY_REGIME[id][0], offices: LIB_BY_REGIME[id] }]))); // v7.9.1: 選べる役職は候補ライブラリだけ（旧い役職 ID は廃止。旧い保存の国家は、読み込み後に ensureOffices が既定の組織図へ作り直す）
 export const REGIME_IDS = Object.freeze(Object.keys(REGIMES));
 /** 内部の政体から、標準の政体（古い保存・AI が作った国家の表示用） */
 export const DEFAULT_REGIME = DEFAULT_BY_CORE;
@@ -79,8 +56,8 @@ export function checkOffices(regime0, ids) {
   const regime = canonRegime(regime0);
   const r = REGIMES[regime]; if (!r) return "未知の政体"; if (!Array.isArray(ids)) return "役職の一覧が必要です";
   const set = new Set(ids); if (set.size !== ids.length) return "同じ役職が重複しています";
-  for (const i of ids) if (!r.offices.includes(i) && !r.oldOffices.includes(i)) return `「${officeJa(i)}」はこの政体では置けません`;
-  if (!set.has(r.ruler) && !set.has(r.oldRuler)) return `元首の役職「${officeJa(r.ruler)}」は外せません`;
+  for (const i of ids) if (!r.offices.includes(i)) return `「${officeJa(i)}」はこの政体では置けません`;
+  if (!set.has(r.ruler)) return `元首の役職「${officeJa(r.ruler)}」は外せません`;
   if (ids.length < MIN_OFFICES) return `役職は ${MIN_OFFICES} 以上`; if (ids.length > MAX_OFFICES) return `役職は ${MAX_OFFICES} まで`;
   return null;
 }
@@ -97,18 +74,14 @@ export const BUFF_JA = Object.freeze({ s: "安定度", t: "税収", m: "軍事�
 const DEFAULT_TAG = { admin: "s", mil: "m", econ: "t", faith: "s", law: "s", cult: "c", dipl: "d", intel: "k" }, TIER0 = { admin: 2, mil: 2, econ: 2, faith: 1, law: 2, cult: 1, dipl: 1, intel: 1 };
 /** 分野ごとの、味方になる勢力（支持の目標への加減） */
 const FAC = { mil: ["military", 0.012], econ: ["merchants", 0.01], faith: ["clergy", 0.012], admin: ["bureaucrats", 0.01], law: ["commoners", 0.004], cult: ["artisans", 0.008], dipl: ["merchants", 0.004], intel: ["commoners", -0.005] };
-/** 欠点の印 → [欠点の名前, 勢力の支持の加減, 安定度の加減] */
-const DEBUFF_FX = { n: ["arrogant", { nobility: -0.006 }, 0], p: ["unpopular", { commoners: -0.006 }, -0.001], $: ["costly", {}, 0], c: ["clergy", { clergy: -0.006 }, 0], m: ["military", { military: -0.006 }, 0], t: ["merchants", { merchants: -0.006 }, 0], b: ["bureaucrats", { bureaucrats: -0.006 }, 0] };
 const infoCache = new Map();
-export const DEBUFF_JA = Object.freeze({ costly: "維持費が重い", unpopular: "民衆に疎まれる", arrogant: "貴族が反発する", clergy: "聖職者が反発する", military: "軍が反発する", merchants: "商人が反発する", bureaucrats: "官僚が反発する" });
-/** 役職 1 つの効果。fx: バフ／fac: 勢力の支持の目標への加減／tier: 維持費の階層（1〜4）／debuff: 欠点／strong: 重職（効果 1.5 倍・維持費 +1） */
+/** 役職 1 つの効果。fx: バフ／fac: 勢力の支持の目標への加減／tier: 維持費の階層（1〜4）／strong: 重職（効果 1.5 倍・維持費 +1）。v7.9.1: 欠点の印は廃止（候補ごとの揺らぎは libMod） */
 export function officeInfo(id) {
   if (infoCache.has(id)) return infoCache.get(id); const o = OFFICES[id]; if (!o) return null; const dom = o[1];
-  if (dom === "ruler") { const info0 = { id, ja: o[0], dom, fx: {}, fac: {}, tier: 0, debuff: null, strong: false }; infoCache.set(id, info0); return info0; }
-  const tag = TAGS[id], letter = tag?.b ?? DEFAULT_TAG[dom], strong = letter === letter.toUpperCase(), mult = strong ? 1.5 : 1, fx = {}, fac = {};
-  for (const [k, v] of Object.entries(BUFF[letter.toLowerCase()] ?? {})) fx[k] = r4(v * mult); if (FAC[dom]) fac[FAC[dom][0]] = r4(FAC[dom][1] * mult);
-  const db = tag?.d ? DEBUFF_FX[tag.d] : null; if (db) { for (const [k, v] of Object.entries(db[1])) fac[k] = r4((fac[k] ?? 0) + v); if (db[2]) fx.stab = r4((fx.stab ?? 0) + db[2]); }
-  const deb = db ? db[0] : null, info = { id, ja: o[0], dom, fx, fac, tier: (TIER0[dom] ?? 1) + (strong ? 1 : 0) + (deb === "costly" ? 1 : 0), debuff: deb, strong }; if (id.startsWith("AH-OFF-")) libMod(id, info); /* v7.5.1: 候補ごとの個別の効果 */ infoCache.set(id, info); return info;
+  if (dom === "ruler") { const info0 = { id, ja: o[0], dom, fx: {}, fac: {}, tier: 0, strong: false }; infoCache.set(id, info0); return info0; }
+  const letter = DEFAULT_TAG[dom], strong = false, mult = 1, fx = {}, fac = {};
+  for (const [k, v] of Object.entries(BUFF[letter] ?? {})) fx[k] = r4(v * mult); if (FAC[dom]) fac[FAC[dom][0]] = r4(FAC[dom][1] * mult);
+  const info = { id, ja: o[0], dom, fx, fac, tier: (TIER0[dom] ?? 1) + (strong ? 1 : 0), strong }; libMod(id, info); infoCache.set(id, info); return info;
 }
 /** 国家の役職すべての効果（置いた役職の合計＋官僚肥大＋元首の力量）。上限あり（軽いバフ・デバフ）。mi: 摂政の期限の判定に使う */
 export function officeEffects(st, mi = null) {

@@ -7,6 +7,7 @@ import { stateDetail, tDoctrine } from "../v6/views-a.js";
 import { techScreen } from "./tech-view.js";
 import { tInfoV } from "../v6/nation.js";
 import { actionsScreen } from "./actions-view.js";
+import { actionFormSpec } from "./action-form-view.js"; // v7.11: 国家行動の中身を決める画面
 import { civ, legacy } from "./panels-common.js";
 import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
 import { personSpec } from "./person-view.js";
@@ -29,6 +30,7 @@ export function screenSpec(sc = S.screen) {
   if (sc?.key === "declare") return declareSpec(sc);
   if (sc?.key === "peace") return peaceSpec(sc);
   if (sc?.key === "mobilize") return mobilizeSpec(sc);
+  if (sc?.key === "actionform") return actionFormSpec(sc); // v7.11
   if (sc?.key === "person") return personSpec(sc); // v7.5 A: 人物の wiki
   if (sc?.key === "callarms") return callSpec(sc); // v7.5.0: 参戦を求める（call-screens.js）
   if (sc && ["settings", "shortcut", "about"].includes(sc.key)) return specOf(sc, null);
@@ -44,9 +46,9 @@ function specOf(sc, st) {
     case "about": return { key: "about", title: "バージョン情報", build: () => about(), onClose: close };
     case "nation": return { key: "nation", title: st.name, build: () => legacy(h("div", { class: "v-nation" }, stateDetail(stateOf(sc.id)))), onClose: () => { close(); S.detail = false; } };
     case "info": return { key: "info", title: `${st.name} の情報`, build: () => legacy(h("div", {}, tInfoV(stateOf(sc.id), mine))), onClose: close };
-    case "tech": return { key: "tech", title: "技術", build: () => techScreen(stateOf(sc.id), mine, () => S.hooks.panel()), onClose: close };
+    case "tech": return { key: "tech", title: "技術", build: () => techScreen(stateOf(sc.id), mine, () => S.hooks.panel()), onClose: () => { close(); S.detail = false; } };
     case "actions": return { key: "actions", title: "国家行動", build: () => actionsScreen(stateOf(sc.id), mine), onClose: close };
-    case "doctrine": return { key: "doctrine", title: "軍事ドクトリン", build: () => legacy(h("div", {}, tDoctrine(stateOf(sc.id), mine))), onClose: close };
+    case "doctrine": return { key: "doctrine", title: "軍事ドクトリン", build: () => legacy(h("div", {}, tDoctrine(stateOf(sc.id), mine))), onClose: () => { close(); S.detail = false; } };
   }
   return null;
 }

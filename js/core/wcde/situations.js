@@ -58,7 +58,14 @@ function spreadTo(ctx, st, tplId, delay, info) {
 function escalate(ctx, st, reason, info) {
   const { civ } = ctx; if (!WAR_REASON_JA[reason] || !st.warIds) return; let pick = null, low = 1e9;
   for (const id of neighborStates(ctx, st)) { const o = civ.states[id]; if (!o?.alive || !o.warIds || atWarWith(civ, st, o)) continue; const r = st.relations?.[id] ?? 0; if (r < low || (r === low && id < pick?.id)) { low = r; pick = o; } }
-  if (!pick) return; const w = declareWar(ctx, st, pick, { reason, provenance: "simulation" }); if (w) info.war = w.id;
+  if (!pick) return; if (ctx.crisisGate && !st.player && !pick.player) { const g = ctx.crisisGate(ctx, st, pick, { reason, provenance: "simulation" }); if (g?.war) info.war = g.war.id; else if (g?.crisis) info.crisis = g.crisis.id; return; } /* v7.9.x M3: 宣戦は危機の出口。AI どうしは段階を踏む */ const w = declareWar(ctx, st, pick, { reason, provenance: "simulation" }); if (w) info.war = w.id;
+}
+/** v7.9.x M3: 局面の結果から、危機の火種（crisis:）・保障（guarantee:）・中立（neutral:）を起こす。相手は、関係がいちばん悪い隣国（保障は、関係がよく、脅かされている弱い隣国） */
+function crisisSeed(ctx, st, kind, info) {
+  const { civ } = ctx; if (!st.warIds || !ctx.crisisApi) return; const pickBy = (ok, score) => { let pick = null, best = -1e9; for (const id of neighborStates(ctx, st)) { const o = civ.states[id]; if (!o?.alive || !o.warIds || !ok(o)) continue; const v = score(o); if (v > best || (v === best && id < pick?.id)) { best = v; pick = o; } } return pick; };
+  if (kind === "neutral") { ctx.crisisApi.neutral(ctx, st, info); return; }
+  if (kind === "guarantee") { const o = pickBy((x) => !atWarWith(civ, st, x) && (st.relations?.[x.id] ?? 0) > 10, (x) => -(x.army ?? 0)); if (o) ctx.crisisApi.guarantee(ctx, st, o, info); return; }
+  const o = pickBy((x) => !atWarWith(civ, st, x), (x) => -(st.relations?.[x.id] ?? 0)); if (o) ctx.crisisApi.open(ctx, st, o, { reason: kind, info });
 }
 
 export function applyToken(ctx, st, t, info) {
@@ -79,6 +86,8 @@ export function applyToken(ctx, st, t, info) {
   if ((m = /^inst:(\w+)$/.exec(t))) { (st.inst ??= {})[m[1]] = mi; return; }
   if ((m = /^seed:([\w.]+)@(\d+)$/.exec(t))) { (st.sitq ??= []).push({ tpl: m[1], at: mi + +m[2], cause: info.eventId }); return; }
   if ((m = /^spread:([\w.]+)@(\d+)$/.exec(t))) { spreadTo(ctx, st, m[1], +m[2], info); return; } // 波及: 隣国で同じ種類の局面が（遅れて）始まる。原因は、この国の出来事
+  if ((m = /^crisis:(\w+)$/.exec(t))) { crisisSeed(ctx, st, m[1] === "dispute" ? "dispute" : m[1], info); return; } // v7.9.x M3: 危機の火種（抗議の段階から始まる）
+  if ((m = /^(guarantee|neutral):(\w+)$/.exec(t))) { crisisSeed(ctx, st, m[1], info); return; } // v7.9.x M3: 保障を与える／中立を宣言する
   if ((m = /^war:(\w+)$/.exec(t))) { escalate(ctx, st, m[1], info); return; } // 小さな出来事が、隣国との本物の戦争になる
   if ((m = /^fig:(die|exile|jail|rise)$/.exec(t))) { fateOf(ctx, st, m[1], info); return; } // 局面に登場した人物の行く末
 }
@@ -89,7 +98,7 @@ export function hintOfTokens(tokens) {
   const up = [], down = [], sp = []; let m;
   for (const t of tokens) {
     if ((m = /^fac:(\w+)([+-])/.exec(t))) { (m[2] === "+" ? up : down).push(`${FAC_JA[m[1]] ?? m[1]}の支持`); continue; }
-    if ((m = /^(stab|tre|leg|pop|tens)([+-])/.exec(t))) { const good = (m[2] === "+") !== (m[1] === "tens"); (good ? up : down).push(KEY_JA[m[1]]); continue; }
+    if (/^(crisis|guarantee|neutral):/.test(t)) { sp.push("外交の危機が動く"); continue; } /* v7.9.x M3 */ if ((m = /^(stab|tre|leg|pop|tens)([+-])/.exec(t))) { const good = (m[2] === "+") !== (m[1] === "tens"); (good ? up : down).push(KEY_JA[m[1]]); continue; }
     if ((m = /^law:(\w+)=(\w+)/.exec(t))) { sp.push(`${LAWS[m[1]]?.[m[2]]?.ja ?? "法"}が定まる`); continue; }
     if (t.startsWith("legend:")) sp.push("伝承が残る"); else if (t.startsWith("inst:")) sp.push("制度が生まれる");
   }

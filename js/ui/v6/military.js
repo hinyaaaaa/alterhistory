@@ -1,6 +1,7 @@
 // v6.12.0: 軍。担当国の軍団（名前のある部隊）を一覧し、指揮官・副官の人事、部隊の編成（改名・分割・統合・兵の移動・再訓練）、作戦の命令（進軍・包囲・守備・撤退・待機）を出す。
 //   軍団の位置と行軍ルートは地図に出る。命令は担当国だけ。実際の移動と戦闘は戦争エンジンが毎月進める。
 import { personLink } from "../v7/person-view.js";
+import { dateOf } from "../v7/chain-view.js";
 import { h, btn, holdBtn, pct, n0, lb, bar, face, FACTION_JA } from "./common.js";
 import { notify } from "./notify.js";
 import { covertChance, COVERT, NUKE, canNuke } from "../../core/wcde/special-ops.js";
@@ -433,6 +434,8 @@ function corpsDetail(cp, view, st) {
       ),
     ),
   );
+  // v7.9.1 M5: 改名の履歴（自動の改名と、利用者の改名）
+  if (cp.nameHistory?.length) out.append(lb("改名の履歴"), h("div", { class: "sub" }, ...cp.nameHistory.slice().reverse().map((r) => h("div", {}, `${r.at != null ? dateOf(r.at) : "年月不明"}　${r.from}から${r.to}へ（${r.why}）`))));
   return out;
 }
 

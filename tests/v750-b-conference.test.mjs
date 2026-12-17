@@ -28,7 +28,7 @@ await check("優勢な側が招集すると、会議が開かれ（またはす�
   const ev = Object.values(w.civ.events ?? {}).find((e) => e.kind === "conference_opened"); assert.ok(!ev || /講和会議(（\d+年）)?が開かれた/.test(ev.title));
 });
 await check("劣勢な側の招集は、AI の勝者が戦争支持の高いうちは応じない。長引けば応じる", () => {
-  const w = fresh(), { war, a, d } = mk(w, { age: MIN_WAR_MONTHS + 1, score: -10 }); d.fatigue = 0; const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /応じない/.test(r.error), JSON.stringify(r));
+  const w = fresh(), { war, a, d } = mk(w, { age: MIN_WAR_MONTHS + 1, score: -10 }); d.fatigue = 0; d.warLoss = 0; /* v7.9.x: 世界の歴史が変わっても「戦争支持が高い」状態になるよう、累積の戦損も 0 にする */ const r = convene(w.sim.ctx, war, a.id); assert.ok(!r.ok && /応じない/.test(r.error), JSON.stringify(r));
   const w2 = fresh(), m2 = mk(w2, { age: 30, score: -10 }); live(w2); const r2 = convene(w2.sim.ctx, m2.war, m2.a.id); assert.ok(r2.ok, JSON.stringify(r2)); assert.equal(r2.loserSide, "a");
 });
 await check("命令 conference.convene: 担当国から招集できる。参加していない国・存在しない戦争は不可", () => {

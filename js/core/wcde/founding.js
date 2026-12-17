@@ -126,13 +126,15 @@ export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
   st.interpDirty = true; return st.offices;
 }
 /** AI の国家など、役職を持たない国家に、標準の役職を置く（読み取りのたびに呼んでよい） */
-export function ensureOffices(ctx, st) { const rg = regimeOf(st); if (!st.offices?.length || !st.org || st.orgRegime !== rg) assignOffices(ctx, st, st.org && st.orgRegime === rg ? orgToOffices(st.org) : defaultOffices(rg), { keep: st.offices }); return st.offices; } // v7.5.0: 古い保存・政体が変わった国には、その政体の組織図を作る
+export const hasLegacyOffice = (st) => (st.offices ?? []).some((o) => !String(o?.id).startsWith("AH-OFF-")); // v7.9.1: 旧い役職 ID（廃止）を持つ国は、読み込み後に既定の組織図へ作り直す
+export function ensureOffices(ctx, st) { const rg = regimeOf(st), legacy = hasLegacyOffice(st); if (legacy || !st.offices?.length || !st.org || st.orgRegime !== rg) assignOffices(ctx, st, !legacy && st.org && st.orgRegime === rg ? orgToOffices(st.org) : defaultOffices(rg), { keep: legacy ? null : st.offices }); return st.offices; } // v7.5.0: 古い保存・政体が変わった国には、その政体の組織図を作る
 
 /* ---------- 検証と共通の建国 ---------- */
 function checkSpec(w, s) {
   const { civ } = w;
   const auto = !!s.auto, nm = String(s.name ?? "").trim(); if ((!nm && !auto && !s.nameParts?.base) || nm.length > 30) return fail("国名は 1〜30 文字で決めてください"); if (nm && Object.values(civ.states).some((x) => x.alive && x.name === nm)) return fail("同じ名前の国がすでにあります");
   if (!REGIMES[s.regime]) return fail("政体を選んでください");
+  if (s.org == null && Array.isArray(s.offices) && s.offices.some((i) => typeof i !== "string" || !i.startsWith("AH-OFF-"))) return fail("役職の指定が正しくありません（組織図の役職 ID で指定してください）"); // v7.9.1: 旧い役職 ID を黙って既定の組織図に差し替えない
   if (s.org == null) s.org = s.offices && s.offices.every((i) => typeof i === "string" && i.startsWith("AH-OFF-")) ? orgFromIds(s.regime, s.offices) : defaultOrg(s.regime); // v7.5.0: 組織図を指定しなければ、役職の一覧から、それもなければ既定の組織図
   { const oe = checkOrg(s.regime, s.org); if (oe) return fail(oe); s.offices = orgToOffices(s.org); }
   const ln = String(s.leader?.name ?? "").trim(); if ((!ln && !auto) || ln.length > 30) return fail("為政者の名前は 1〜30 文字で決めてください");

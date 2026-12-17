@@ -5,7 +5,9 @@
 //   世界を変えるのは action.start / action.cancel / action.force だけ（js/core/wcde/commands.js）。
 import { H3, Btn, Row, Mut, Tabs, Chips, Gauge, Tag, h } from "./ui.js";
 import { S, act, aliveStates } from "../v6/store.js";
-import { listActions, MAX_ACT, stanceOf, FAC_JA } from "../../core/wcde/nation-actions.js";
+import { listActions, MAX_ACT, stanceOf, FAC_JA, techNameOf, hasForm } from "../../core/wcde/nation-actions.js";
+import { describePayload } from "../../core/wcde/action-forms.js"; // v7.11: 行動の中身
+import { openActionForm } from "./action-form-view.js";
 import { ACTION_BY_ID, KIND_JA } from "../../core/wcde/nation-actions-data.js";
 import { LAWS, LAW_CATS, INST } from "../../core/wcde/laws.js";
 import { pressureOf, PRESS_KEYS, PRESS_JA } from "../../core/wcde/pressure.js";
@@ -20,7 +22,7 @@ const startLabel = (d) => (d.kind === "talks" ? "打診する" : d.kind === "ord
 
 /** 敷かれている法・制度の札（最大 n 個。残りは「ほか n」） */
 function ruleChips(st, n) {
-  const laws = Object.entries(st.laws ?? {}).map(([c, v]) => ({ k: LAW_CATS[c] ?? c, t: LAWS[c]?.[v.id]?.ja ?? v.id, d: LAWS[c]?.[v.id]?.desc ?? "" }));
+  const laws = Object.entries(st.laws ?? {}).map(([c, v]) => ({ k: LAW_CATS[c] ?? c, t: LAWS[c]?.[v.id]?.ja ?? v.id, d: [LAWS[c]?.[v.id]?.desc ?? "", ...(st.actDetail?.[`law.${c}.${v.id}`]?.lines ?? [])].filter(Boolean).join("\n") }));
   const inst = Object.keys(st.inst ?? {}).filter((k) => INST[k]?.ja).map((k) => ({ k: "制度", t: INST[k].ja, d: INST[k].desc || INST[k].ja }));
   const all = [...laws, ...inst];
   if (!all.length) return Mut("まだ、国として定めた法も設けた制度もありません。「国家行動」で定められます。");
@@ -35,6 +37,7 @@ function runningRow(st, mine, a) {
   return h("div", { class: "v-arun", "data-act": a.id },
     Row({ color: "var(--br)", title: d.ja, sub: `${KIND_JA[d.kind]}${to ? `・${to}へ` : ""}・あと ${monthsLeft(a)} か月${a.forced ? "・強行" : ""}`, small: gate ? `通りやすさ ${a.margin >= 0 ? "＋" : ""}${Math.round(a.margin * 100)}` : null }),
     h("div", { class: "v-pbar" }, h("i", { style: `width:${Math.round(prog * 100)}%` })),
+    a.payload ? h("small", { class: "v-mut v-adetail" }, describePayload(S.w.sim.ctx, st, d, a.payload).slice(0, 3).join("　/　")) : null,
     mine ? h("div", { class: "v-row-btns" }, gate ? Btn("強行する", () => act({ type: "action.force", stateId: st.id, actId: a.id }), "g", { size: "s", title: "反対を押し切る。確実に・早く成就するが、正統性と安定を失い、反対する勢力が離れる" }) : null, Btn("取りやめる", () => act({ type: "action.cancel", stateId: st.id, actId: a.id }), "g", { size: "s" })) : null);
 }
 /** 内政の左パネルに出す要約 */
@@ -58,6 +61,7 @@ function card(st, mine, x) {
   const d = x.def, blocked = !!x.reason, tgt = S.actTarget?.[d.id] ?? "", gate = d.kind === "law" || d.kind === "decision";
   const cost = d.kind === "order" || d.kind === "plan" ? `${d.months}か月・月 ${Math.round(x.mcost * 10) / 10}` : d.kind === "talks" ? "返答まで数か月" : `約 ${x.months}か月・費用 ${Math.round(x.cost)}`;
   const kids = [h("div", { class: "v-ah" }, h("b", {}, d.ja), x.relevance >= 0.3 ? Tag("機運", "v-t-h") : null), h("small", { class: "v-mut" }, cost), h("p", { class: "v-ad" }, d.desc)];
+  if (d.tech?.length) kids.push(h("small", { class: "v-mut v-atech" + (x.missing?.length ? " lock" : ""), title: "この行動は、技術ツリーの技術を国が採用すると起こせるようになる" }, `${x.missing?.length ? "未解禁・要る技術" : "解禁済みの技術"}: ${d.tech.map((k) => (x.missing?.includes(k) ? `${techNameOf(k)}（未採用）` : techNameOf(k))).join("・")}${x.near ? "　あと一歩" : ""}`)); // v7.10: 技術による解禁
   if (gate) kids.push(h("small", { class: "v-mut" }, `${stanceLine(d)}${stanceLine(d) ? "　" : ""}いまの通りやすさ ${Math.round(x.p * 100)}%`));
   if (d.kind === "talks") {
     const opts = aliveStates().filter((s) => s.id !== st.id).sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -65,7 +69,10 @@ function card(st, mine, x) {
   }
   // 押せない理由は、ボタンの横の 1 行に（押してから失敗させない）
   const noTarget = d.kind === "talks" && !tgt, why = x.reason ?? (noTarget ? "相手の国を選んでください" : null);
-  if (mine) kids.push(h("div", { class: "v-row-btns" }, Btn(startLabel(d), () => act({ type: "action.start", stateId: st.id, key: d.id, target: d.kind === "talks" ? tgt || null : null }), "", { size: "s", disabled: !!why, "data-start": d.id, id: "start-" + d.id }), why ? h("span", { class: "v-why" }, why) : null));
+  if (mine) kids.push(h("div", { class: "v-row-btns" },
+    hasForm(d.id) ? Btn("中身を決める", () => openActionForm(st.id, d.id, d.kind === "talks" ? tgt || null : null), "", { size: "s", disabled: !!x.reason, "data-form": d.id, id: "form-" + d.id, title: "国教の宗教や連邦の区切りなど、この行動で実際に決める中身を、全面画面で決める" }) : null,
+    Btn(hasForm(d.id) ? `おまかせで${startLabel(d)}` : startLabel(d), () => act({ type: "action.start", stateId: st.id, key: d.id, target: d.kind === "talks" ? tgt || null : null }), hasForm(d.id) ? "g" : "", { size: "s", disabled: !!why, "data-start": d.id, id: "start-" + d.id, title: hasForm(d.id) ? "中身は国の事情から自動で決まる" : null }),
+    why ? h("span", { class: "v-why" }, why) : null));
   return h("div", { class: "v-acard" + (blocked ? " blocked" : ""), "data-key": d.id }, ...kids);
 }
 export function actionsScreen(st, mine) {
@@ -76,16 +83,24 @@ export function actionsScreen(st, mine) {
     h("div", {}, H3("いまの規則"), ruleChips(st, 14)),
     h("div", {}, H3(`進めている行動`, `${st.act?.length ?? 0}／${MAX_ACT} 件`), ...((st.act ?? []).map((a) => runningRow(st, mine, a)).filter(Boolean)).concat(st.act?.length ? [] : [Mut("進めている行動はありません。下から着手できます。")])),
     h("div", {}, H3("国の機運", "高いほど、その分野の法や決断が求められている"), h("div", { class: "v-press" }, ...PRESS_KEYS.map((k) => h("div", { class: "v-sr" }, h("span", {}, PRESS_JA[k]), Gauge(p[k], p[k] >= 0.5 ? "var(--dn)" : p[k] >= 0.3 ? "var(--wa)" : "var(--ac)"), h("b", {}, Math.round(p[k] * 100))))))));
+  root.append(detailsView(st));
   root.append(Tabs(KINDS.map((k) => [k, k === "story" ? "この国の歴史" : `${KIND_JA[k]}　${list.filter((x) => x.def.kind === k && !x.reason).length}`]), kind, (k) => { S.actTab = k; re(); }));
   if (kind === "story") { root.append(storyView(st)); return root; }
-  const rows = list.filter((x) => x.def.kind === kind).sort((a, b) => (!!a.reason - !!b.reason) || b.relevance - a.relevance || (a.def.id < b.def.id ? -1 : 1));
-  if (!rows.length) { root.append(Mut(`この時代に${kindLabel[kind]}ことは、まだできません。技術や政体が進むと増えます。`)); return root; }
+  const rows = list.filter((x) => x.def.kind === kind).sort((a, b) => (!!a.reason - !!b.reason) || (!!b.near - !!a.near) * (a.missing?.length && b.missing?.length ? 1 : 0) || b.relevance - a.relevance || (a.def.id < b.def.id ? -1 : 1));
+  if (!rows.length) { root.append(Mut(`この時代に${kindLabel[kind]}ことは、まだできません。技術ツリーの技術を採用すると増えます。`)); return root; }
   if (kind === "law") {
     for (const c of [...new Set(rows.map((x) => x.def.cat))]) root.append(H3(LAW_CATS[c] ?? c, st.laws?.[c] ? `いま: ${LAWS[c][st.laws[c].id]?.ja}` : "未制定"), h("div", { class: "v-agrid2" }, ...rows.filter((x) => x.def.cat === c).map((x) => card(st, mine, x))));
   } else root.append(h("div", { class: "v-agrid2" }, ...rows.map((x) => card(st, mine, x))));
   return root;
 }
 
+/** v7.11: 決めた中身（国教の宗教・連邦の区切り・憲法の条項など）の一覧。成就した行動の分だけ出る */
+function detailsView(st) {
+  const rows = Object.entries(st.actDetail ?? {}).filter(([id, v]) => ACTION_BY_ID[id] && v.lines?.length).sort((a, b) => b[1].at - a[1].at);
+  if (!rows.length) return h("div", { class: "v-adetails" }, Mut("まだ、決めた中身はありません。「中身を決める」で行動に着手し、成就するとここに残ります。"));
+  return h("details", { class: "v-ver v-adetails", open: rows.length <= 4 }, h("summary", {}, h("b", {}, "国の定め（決めた中身）"), `　${rows.length} 件`),
+    ...rows.map(([id, v]) => h("div", { class: "v-card v-adet", "data-detail": id }, h("b", {}, ACTION_BY_ID[id].ja), h("small", { class: "v-mut" }, `　${Math.floor(v.at / 12)}年`), ...v.lines.map((l) => h("div", { class: "v-fsum-l" }, l)))));
+}
 const FATE_JA = { die: "処刑", exile: "追放", jail: "投獄", rise: "栄達" };
 /** この国の歴史: 局面の物語（連鎖ごと）・国の記憶（実在の人物の行く末）・伝承 */
 function storyView(st) {

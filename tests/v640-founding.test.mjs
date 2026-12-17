@@ -34,21 +34,22 @@ await check("検証: 国名・役職・為政者の名前が不正なら、世�
   for (const bad of [{ name: "" }, { regime: "nope" }, { offices: ["chief"] }, { leader: { name: "" } }, { techs: ["no_such_tech"] }]) { const r = P(w, { type: "founding.found", ...base, ...bad }); assert.equal(r.ok, false, JSON.stringify(bad)); }
   assert.equal(Object.keys(w.civ.states).length, before); assert.equal(w.civ.wcde.phase, "founding");
 });
+const OFF_ALL = defaultOffices("tribal"), OFF4 = OFF_ALL.slice(0, 4), OFF3 = OFF_ALL.slice(0, 3); // 先頭が元首
 let sid;
 await check("担当して建国する（国名→政体→役職→為政者→首都→技術）。為政者・役職・政体が国家に記録される", () => {
   const opt = AD(w, { type: "founding.options", regime: "tribal", capital: { groupId: site.groupId } }), tk = opt.techChoices.slice(0, 2).map((t) => t.key);
-  const r = P(w, { type: "founding.found", name: "ヴァルテリア部族連合", regime: "tribal", offices: ["chief", "elder_council", "shaman", "war_leader"], leader: { name: "ヴァルディスの子オルヴェン", look: 5 }, capital: { groupId: site.groupId }, techs: tk, doctrine: opt.doctrineChoices[0]?.id ?? null });
+  const r = P(w, { type: "founding.found", name: "ヴァルテリア部族連合", regime: "tribal", offices: OFF4, leader: { name: "ヴァルディスの子オルヴェン", look: 5 }, capital: { groupId: site.groupId }, techs: tk, doctrine: opt.doctrineChoices[0]?.id ?? null });
   assert.ok(r.ok, r.error); sid = r.stateId; const st = w.civ.states[sid];
   assert.equal(st.name, "ヴァルテリア部族連合"); assert.equal(st.regime, "elder_council"); assert.equal(st.polity, "tribal"); assert.equal(st.leader.name, "ヴァルディスの子オルヴェン"); assert.equal(st.leader.look, 5);
-  assert.deepEqual(st.offices.map((x) => x.id), ["chief", "elder_council", "shaman", "war_leader"]); assert.equal(st.offices[0].holder.name, st.leader.name); assert.ok(st.offices.every((x) => x.holder.name));
+  assert.deepEqual(st.offices.map((x) => x.id), OFF4); assert.equal(st.offices[0].holder.name, st.leader.name); assert.ok(st.offices.every((x) => x.holder.name));
   assert.equal(st.capitalGroupId, site.groupId); assert.ok(w.civ.groups[site.groupId].stateId === sid); assert.ok(r.realmGroups >= 1);
   for (const k of tk) assert.ok(st.techAdopted[k] != null); assert.equal(w.civ.wcde.control.stateId, sid); assert.equal(w.civ.wcde.phase, "running");
   assert.ok(w.civ.events.some((e) => e.kind === "state_constituted" && e.facts.stateId === sid));
 });
 await check("役職はいつでも組み替えられる（費用なし）。元首は外せない。出来事に残る", () => {
-  const r = P(w, { type: "state.setOffices", offices: ["chief", "shaman", "hunt_master"] }); assert.ok(r.ok, r.error); const st = w.civ.states[sid];
-  assert.deepEqual(st.offices.map((x) => x.id), ["chief", "shaman", "hunt_master"]); assert.equal(st.offices.find((x) => x.id === "shaman").holder.name, st.offices.find((x) => x.id === "shaman").holder.name);
-  assert.ok(w.civ.events.some((e) => e.kind === "office_reform")); assert.equal(P(w, { type: "state.setOffices", offices: ["shaman", "war_leader", "hunt_master"] }).ok, false);
+  const r = P(w, { type: "state.setOffices", offices: OFF3 }); assert.ok(r.ok, r.error); const st = w.civ.states[sid];
+  assert.deepEqual(st.offices.map((x) => x.id), OFF3); assert.ok(st.offices.every((x) => x.holder?.name));
+  assert.ok(w.civ.events.some((e) => e.kind === "office_reform")); assert.equal(P(w, { type: "state.setOffices", offices: OFF_ALL.slice(1, 4) }).ok, false);
   assert.ok(officeFx(st).stability >= 0 && officeFx(st).stability <= 0.04);
 });
 await check("時間を進めても壊れない（役職つきの国家が 20 年動く）", () => {
@@ -108,6 +109,6 @@ await check("既存の国家の領土は首都にできない", () => {
 await check("保存して読み込んでも、政体・役職・為政者の顔が残る（.ahw）", async () => {
   const { packSaveGz, unpackSaveAny } = await import("../js/core/wcde/savefile.js"); const p = await packSaveGz(w); const r = await unpackSaveAny(p.bytes); assert.ok(r.ok, JSON.stringify(r.errors ?? r.error));
   const st = r.w.civ.states[sid]; assert.equal(st.regime, "elder_council"); assert.deepEqual(st.offices.map((x) => x.id), w.civ.states[sid].offices.map((x) => x.id)); assert.equal(st.leader.name, w.civ.states[sid].leader.name); assert.equal(st.leader.look ?? null, w.civ.states[sid].leader.look ?? null);
-  const ro = st.offices.find((x) => x.id === "chief"); assert.equal(ro.holder.name, st.leader.name, "元首の役職は為政者と同じ人");
+  const ro = st.offices.find((x) => x.id === OFF4[0]); assert.equal(ro.holder.name, st.leader.name, "元首の役職は為政者と同じ人");
 });
 console.log(failed ? `\n${failed} 件失敗` : "\nすべて成功"); process.exit(failed ? 1 : 0);

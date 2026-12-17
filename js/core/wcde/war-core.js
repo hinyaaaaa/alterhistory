@@ -22,7 +22,7 @@ export const WAR_PHASE = Object.freeze({ active: "active", conference: "conferen
 /** 戦争目的の種類（宣戦前に選ぶ。講和で取れる範囲の枠になる） */
 export const GOAL_KINDS = Object.freeze({
   annex: { ja: "併合", needsTarget: true, unlocks: ["annex", "cede"], note: "相手の国を丸ごと自国に組み込む" },
-  territory: { ja: "領土", needsTarget: true, unlocks: ["cede"], note: "国境の土地を割譲させる" },
+  territory: { ja: "領土", needsTarget: true, unlocks: ["cede", "plebiscite", "mandate"], note: "国境の土地を割譲させる" },
   subjugate: { ja: "従属化", needsTarget: true, unlocks: ["vassalize"], note: "相手を従属国（封臣・保護国）にする" },
   liberate: { ja: "解放", needsTarget: true, unlocks: ["liberate"], note: "占領されている土地を解放し、独立国として建てる" },
   throne: { ja: "王位", needsTarget: true, unlocks: ["regime"], note: "相手国の君主・体制を替える（継承権の主張）" },
@@ -35,6 +35,7 @@ export const DEMAND_KINDS = Object.freeze({
   regime: { ja: "政体・君主の変更", cost: 35 }, reparations: { ja: "賠償", cost: 20 },
   dmz: { ja: "非武装地帯", cost: 15, free: true }, resource: { ja: "資源権", cost: 25, free: true }, fleet: { ja: "艦隊の接収", cost: 20, free: true },
   hostage: { ja: "人質", cost: 10, free: true }, amnesty: { ja: "恩赦", cost: 5, free: true },
+  plebiscite: { ja: "住民投票", cost: 30 }, mandate: { ja: "国際管理（委任統治）", cost: 60 }, guilt: { ja: "戦争責任条項", cost: 25, free: true }, // v7.9.1 M4: 土台。投票は言語・占領・不安定度から決定的に決まる／委任統治は期限つきの保護国／責任条項は相手の恨みと不安定度
 });
 
 export const sideOf = (w, id) => (w.sides.a.includes(id) ? "a" : w.sides.d.includes(id) ? "d" : null);
