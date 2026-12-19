@@ -1,3 +1,4 @@
+import { iterRecords } from "../js/core/civ/archive.js";
 // v7.5.0 B1: 任命基盤（席・任命・解任・引退・AI の官制の再編）
 import assert from "node:assert/strict";
 import { createNewWorld, serializeWorld, deserializeWorld } from "../js/core/wcde/world.js";
@@ -74,7 +75,7 @@ await check("年で引退・病没し、後任が就く。保有者の年齢は�
 await check("AI は役職の構成も決める: 官制の改めが起き、国ごとの構成は多様になる。理由が出来事に残る", () => {
   const w = fresh(); const before = new Map(alive(w).map((s) => [s.id, (s.offices ?? []).map((e) => e.id).sort().join()]));
   const seen = new Map(); for (let i = 0; i < 40; i++) { adv(w, 60); for (const e of w.civ.events) if (e.kind === "office_reform" && /（.+）/.test(e.title)) seen.set(e.eventId, e); } // 古い出来事は歴史資料へ移るので、5 年ごとに集める
-  const reforms = [...seen.values()]; assert.ok(reforms.length >= 30, `改め ${reforms.length}`);
+  const reforms = [...iterRecords(w.civ, { kinds: ["office_reform"] })].filter((r) => /（.+）/.test(r.title)); void seen; /* v7.11.1: 記録は失わず、3 年より古い分は資料へ移る。資料全体から数える（5 年ごとの採集では、3 年を過ぎた分を取りこぼす） */ assert.ok(reforms.length >= 30, `改め ${reforms.length}`);
   let changed = 0; for (const s of alive(w)) if (before.has(s.id) && before.get(s.id) !== (s.offices ?? []).map((e) => e.id).sort().join()) changed++; assert.ok(changed >= 3, `構成が変わった国 ${changed}`);
   const sets = new Set(alive(w).map((s) => (s.offices ?? []).map((e) => e.id).sort().join())); assert.ok(sets.size >= Math.min(8, alive(w).length - 1), `構成の種類 ${sets.size}/${alive(w).length}`);
   for (const s of alive(w)) { if (!s.offices?.length) continue; const e = officeEffects(s, w.civ.monthIndex); assert.ok(Number.isFinite(e.stab + e.tax + e.mil)); }

@@ -59,6 +59,12 @@ const RANK = Object.fromEntries([...TECHS].sort((a, b) => (a.minPop ?? 0) - (b.m
 const DEPS = (() => { const m = {}; for (const t of TECHS) for (const p of t.prereq) (m[p] ??= []).push(t.key); return m; })();
 export const refreshCand = (g, civ = null) => (g.tech.cand = TECHS.filter((t) => g.tech.known[t.key] == null && prereqOf(civ, t).every((p) => g.tech.known[p] != null)).map((t) => t.key).sort((a, b) => RANK[a] - RANK[b]));
 const TIDX = Object.fromEntries(TECHS.map((t, i) => [t.key, i]));
+/** v7.11.1: 発見の「深さ」の条件。段階 s（4 以上）の技術は、世界が、段階 s−1 以下の技術の DEPTH_GATE 以上を発見してから発生する。
+ *  前提（prereq）だけでは木の浅い枝から段階の高い技術（建築 s12 など）が 1000 年ごろに出てしまい、国の時代（era）が史実より数千年早く進んでいた。
+ *  発見の総数は世界の較正（techPace）が目標に合わせるので、数は変わらず、順序だけが段階に沿う */
+const DEPTH_GATE = 0.9, STG = (k) => NODE[k]?.stage ?? 0, CUMTOT = (() => { const c = new Array(13).fill(0); for (const t of TECHS) c[STG(t.key)]++; for (let i = 1; i < 13; i++) c[i] += c[i - 1]; return c; })();
+const depthCounts = (civ) => { const c = new Array(13).fill(0); for (const k in civ.techWorld) c[STG(k)]++; for (let i = 1; i < 13; i++) c[i] += c[i - 1]; return c; }; // 世界で発見済みの数（集団ごとに数えると、地理で届かない技術があるとき止まる）
+const depthOk = (cum, key) => { const st = STG(key); return st < 4 || cum[st - 1] >= DEPTH_GATE * CUMTOT[st - 1]; };
 /** g がまだ知らず前提がそろっている技術のうち、from が知っていて g に伝わりうるもの（TECHS の並び順）。全 568 項目を走査しない */
 const learnableFrom = (g, from, civ) => { if (!g.tech.cand) refreshCand(g, civ); const out = []; for (const k of g.tech.cand) if (from.tech.known[k] != null && spreadable(g, TECH[k])) out.push(TECH[k]); return out.sort((a, b) => TIDX[a.key] - TIDX[b.key]); };
 export const candAfterLearn = (g, civ, key) => {
@@ -128,15 +134,17 @@ const resolve = (civ, g, key, mi, how) => {
 export function stepTech(ctx) {
   const { world, civ, ids } = ctx, mi = civ.monthIndex, period = Math.floor(mi / PERIOD), yrs = PERIOD / 12; let worldPop = 0, nG = 0; for (const id in civ.groups) { worldPop += civ.groups[id].pop; nG++; }
   const A = accel(civ, worldPop), norm = Math.min(6, REF_GROUPS / Math.max(150, nG)); // 世界の技術の速さは、集団の数（解像度・細分化）に依らない
+  let wcum = null; // 世界の段階別の発見数（この月 1 回だけ数える）
   for (const id in civ.groups) {
     const g = civ.groups[id]; if ((hid(id) + mi) % PERIOD !== 0) continue; const k = g.tech.known, d = dominant(g), st = g.stateId ? civ.states[g.stateId] : null;
     if (!g.tech.cand) refreshCand(g, civ);
     const ns = [...neighborGroups(ctx, g, STALE)], env = { accel: A, norm, contact: (() => { const mine = knownStats(g, civ).n; let c = 0; for (const o of ns) { const og = civ.groups[o]; if (og?.tech.known && knownStats(og, civ).n >= mine) c++; } return c; })(), rivals: st ? new Set(ns.map((o) => civ.groups[o]?.stateId).filter((s) => s && s !== st.id)).size : 0 };
     // 1) 独立した発生
     const eb = g.tech.cand.length ? emergenceBase(civ, g, env) : 0, pre = hashStep(hashStep(hashStep(hashStep(HASH_INIT, civ.historySeed), "tech"), period), id);
+    const cum = g.tech.cand.length ? (wcum ??= depthCounts(civ)) : null;
     for (const key of [...g.tech.cand]) {
       const t = TECH[key]; if ((t.minPop ?? 0) > g.pop) break; // 候補は必要人口の昇順
-      if (!conditionsMet(world, g, t)) continue; const rate = eb * emergenceTech(civ, g, t); if (rate <= 0 || hashStep(pre, key) / 4294967296 >= pEmerge(rate, yrs)) continue;
+      if (!depthOk(cum, key)) continue; if (!conditionsMet(world, g, t)) continue; const rate = eb * emergenceTech(civ, g, t); if (rate <= 0 || hashStep(pre, key) / 4294967296 >= pEmerge(rate, yrs)) continue;
       const r = resolve(civ, g, key, mi, "independent");
       if (r.first) { const F = (civ.techFirst ??= {}); F[key] ??= { stateId: g.stateId ?? null, year: civ.date?.year ?? Math.floor(mi / 12), at: mi }; } // v7.9.x M2-1: 最初の発見国・年（無ければ作る。保存はそのまま）
       if (r.first || r.wasLost) makeEvent(civ, ids, { kind: r.wasLost ? "tech_rediscovered" : "tech_discovered", title: `${t.name}を${r.wasLost ? "再発見" : "初めて発見"}`, participants: [{ entityId: g.id, role: "discoverer" }], location: { cell: g.cell }, effects: [{ targetId: g.id, property: `tech.${t.key}`, before: null, after: mi }] });
@@ -165,7 +173,7 @@ function customAdoption(civ, mi) {
   for (const sid in by) {
     const st = civ.states[sid]; if (!st?.alive) continue; const gs = by[sid]; let total = 0; const have = {}; for (const g of gs) { total += g.pop; for (const key in g.tech.known) have[key] = (have[key] ?? 0) + g.pop; }
     const keys = Object.keys(have).filter((k) => TECH[k] && TECH[k].cost > 0 && st.techAdopted[k] == null && have[k] >= total * CUSTOM_COVER).sort((a, b) => TECH[a].col - TECH[b].col);
-    for (const k of keys) { if (TECH[k].prereq.every((p) => st.techAdopted[p] != null || !TECH[p])) st.techAdopted[k] = mi; } touchAdopted(st);
+    for (const k of keys) { if (TECH[k].prereq.every((p) => st.techAdopted[p] != null || !TECH[p] || TECH[p].cost === 0 /* v7.11.1: 費用 0 の根（石器）は国が採用する対象ではない。これを前提に数えていたため、採用ゼロの国は慣習採用が一度も働かなかった */)) st.techAdopted[k] = mi; } touchAdopted(st);
   }
 }
 /** 教育・記録の制度（国家が採用した技術の learn 効果の合計）。国内への伝播の強さ */

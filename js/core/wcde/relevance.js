@@ -5,7 +5,7 @@ import { alliancesOfState } from "./war-alliance.js";
 import { classifyEvent, newsContext } from "./clock.js";
 
 /** 年表の分類。r 政体／m 戦争／d 外交／s 国の興亡／i 内政・社会／w 世界 */
-export const CHRON_CATS = Object.freeze({ r: ["政体", "#c49ad6"], m: ["戦争", "#e0806f"], d: ["外交", "#7fc29a"], s: ["興亡", "#e0b86a"], i: ["内政", "#7cc4e8"], w: ["世界", "#9db4c0"] });
+export const CHRON_CATS = Object.freeze({ r: ["政体", "#c49ad6"], m: ["戦争", "#e0806f"], d: ["外交", "#7fc29a"], s: ["興亡", "#e0b86a"], i: ["内政", "#7cc4e8"], w: ["自然・文化", "#9db4c0"] });
 const KIND_CAT = Object.freeze({
   regime_change: "r", regime_arc_result: "r", dynasty_changed: "r", office_reform: "r", leader_succession: "r", succession_by_heir: "r", leader_assassinated: "r", leader_deposed: "r", uprising: "r", uprising_crushed: "r", regime_omen: "r", instability: "r",
   war_declared: "m", war_ended: "m", corps_renamed: "m", battle_fought: "m", siege: "m", territory_occupied: "m", capitulated: "m", conference_opened: "m", peace_signed: "m", conquest: "m", reparations: "m", cession: "m", vassalized: "m", world_war: "m",

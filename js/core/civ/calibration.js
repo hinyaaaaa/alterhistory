@@ -56,7 +56,8 @@ export function stepCalibration(ctx) {
   push = clamp(push + (goalPush - push) * 0.3, 1, 2.5); civ.popPush = Math.round(push * 1000) / 1000;
   const have = Object.keys(civ.techWorld).length, want = targetTechCount(year), q = (want + 3) / (have + 3);
   let pace = civ.techPace ?? 1;
-  const goal = q >= TECH_DEADBAND[0] && q <= TECH_DEADBAND[1] ? 1 : clamp(Math.pow(q, 3), 0.15, 10);
-  pace = clamp(pace + (goal - pace) * 0.3, 0.15, 10);
+  // v7.11.1: 補正を「積分型」にした。旧版は q³ へ近づけるだけ（比例）で、係数 0.3 のまま目標を 3 割超えて平衡し、年 4000 で 293 件（目標 217）に達していた。
+  //   許容幅の外では、係数を毎年その乗数だけ掛け続ける（超過が解消するまで効き続ける）。幅の内では何もしない（旧版は 1 へ戻していた）
+  if (q < TECH_DEADBAND[0] || q > TECH_DEADBAND[1]) pace = clamp(pace * clamp(Math.pow(q, 0.3), 0.85, 1.2), 0.05, 10);
   civ.techPace = Math.round(pace * 1000) / 1000;
 }

@@ -11,7 +11,7 @@ import { ensureAlliances, alliancesOfState } from "../js/core/wcde/war-alliance.
 import { signTreaty } from "../js/core/civ/diplomacy.js";
 
 let failed = 0; const check = async (n, f) => { try { await f(); console.log("  OK  ", n); } catch (e) { failed++; console.log("  FAIL", n + ":", String(e.stack ?? e).split("\n").slice(0, 6).join(" | ")); } };
-const w0 = createNewWorld({ worldSeed: "v790-chain-1", spec: { resolution: { targetCells: 4000 } }, magic: { enabled: false } }).w;
+const w0 = createNewWorld({ worldSeed: "v790-chain-3", spec: { resolution: { targetCells: 4000 } }, magic: { enabled: false } }).w;
 dispatch(w0, { type: "founding.delegate", authority: A.ADMIN }); assert.ok(dispatch(w0, { type: "time.advance", authority: A.ADMIN, months: 600 }).ok);
 const BASE = serializeWorld(w0), fresh = () => deserializeWorld(BASE);
 const pool = (w, n) => Object.values(w.civ.states).filter((s) => s.alive && !s.dependency).sort((a, b) => b.pop - a.pop || (a.id < b.id ? -1 : 1)).slice(0, n);

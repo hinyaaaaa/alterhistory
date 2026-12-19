@@ -7,7 +7,7 @@ import { decisionsOf, pendingOf } from "../js/core/wcde/decision-state.js";
 import { timeOf } from "../js/core/wcde/clock.js";
 import { REGIMES, OFFICES, checkOffices, officeEffects, officeUpkeep, officeInfo, MAX_OFFICES } from "../js/core/wcde/regimes.js";
 import { stateFx } from "../js/core/wcde/statefx.js";
-import { corpsOf, corpsFx, ensureCorps, syncCorps, routeTo } from "../js/core/wcde/corps.js";
+import { corpsOf, corpsFx, ensureCorps, syncCorps, routeTo, SERVICE_CAP, CORPS_MAX } from "../js/core/wcde/corps.js";
 import { treatyBetween, atWarWith, signTreaty, declareWar } from "../js/core/civ/diplomacy.js";
 import { treatyFeasible } from "../js/core/wcde/negotiation.js";
 import { landShare } from "../js/core/wcde/power.js";
@@ -91,7 +91,7 @@ await check("軍団: 担当国の軍を名前つきの軍団に分け、指揮�
   const ai = alive(w)[1]; assert.ok(ensureCorps(ctx, ai)?.list.length >= 1, "v6.13.0: アルゴリズム国家も部隊（と指揮官）を持つ"); assert.ok(corpsOf(ai).every((c) => c.commander?.name && c.service), "指揮官が自動で任命される");
 });
 await check("編成・人事の命令: 名前・分割・統合・兵の移動・再訓練・任命（指揮官は候補から）。検証に落ちたら何も変えない", () => {
-  const w = fresh(), me = own(w), ctx = w.sim.ctx, S = ensureCorps(ctx, me), c0 = corpsOf(me)[0], cmd = (type, o) => dispatch(w, { type, authority: A.PLAYER, stateId: me.id, ...o }); me.treasury = 9999;
+  const w = fresh(), ctx = w.sim.ctx, k = alive(w).findIndex((s) => { const L = ensureCorps(ctx, s)?.list ?? []; return L.length < CORPS_MAX && L[0] && L.filter((c) => c.service === L[0].service).length < SERVICE_CAP[L[0].service]; }), me = own(w, Math.max(0, k)) /* 部隊数の上限に達していない最大の国（世界の乱数列が変わっても、分割の検査が上限に当たらない） */, S = ensureCorps(ctx, me), c0 = corpsOf(me)[0], cmd = (type, o) => dispatch(w, { type, authority: A.PLAYER, stateId: me.id, ...o }); me.treasury = 9999;
   assert.ok(cmd("corps.rename", { corpsId: c0.id, name: "黒鷲軍" }).ok); assert.equal(c0.name, "黒鷲軍"); assert.equal(cmd("corps.rename", { corpsId: c0.id, name: "" }).ok, false); assert.ok(cmd("corps.renameUnit", { corpsId: c0.id, unitId: c0.units[0].id, name: "親衛隊" }).ok); assert.equal(c0.units[0].autoName, false);
   const tot0 = corpsOf(me).reduce((a, c) => a + c.size, 0), n0 = corpsOf(me).length, cand = S.pool[0]; assert.ok(cand, "候補がいる");
   const sp = cmd("corps.split", { corpsId: c0.id, name: "新設軍", fraction: 0.4, commanderId: cand.id }); assert.ok(sp.ok, sp.error); assert.equal(corpsOf(me).length, n0 + 1); const nc = corpsOf(me).find((c) => c.name === "新設軍"); assert.equal(nc.commander.id, cand.id); assert.ok(Math.abs(corpsOf(me).reduce((a, c) => a + c.size, 0) - tot0) < 1);

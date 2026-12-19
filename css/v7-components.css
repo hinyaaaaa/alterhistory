@@ -353,3 +353,19 @@
 .v-adetails { margin: 8px 0 12px; }
 .v-adetails .v-adet { padding: 8px 14px; margin: 6px 0; }
 .v-aform .v-row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* v7.12: 統治の要素（組織図の左の一覧） */
+.ogc-cand .ogc-gh { opacity: .6; font-size: 11px; margin: 8px 2px 2px; letter-spacing: .05em; }
+.ogc-row[data-el].used { opacity: .7; cursor: pointer; }
+.ogc-row[data-el][title]:not([title=""]) { opacity: .4; }
+.ogc-row.pick { border-color: #d8b45a; background: rgba(216, 180, 90, .14); opacity: 1; }
+
+/* v7.11.1: 組織図の読みやすさ。左右の欄は地図が透けて文字が読みにくかったので不透明にし、使用中の行も読める濃さにする */
+.ogc { background: rgba(10,14,19,.9); }
+.ogc-body > :first-child, .ogc-side { background: #0f151c; }
+.ogc-row.used { opacity: .6; }
+.ogc-row small { opacity: .75; }
+.ogc-bar small { opacity: .8; }
+.ogc-tool { font-size: 13px; }
+.ogc-stat small { opacity: .7; }
+.ogc-hint { opacity: .8; }

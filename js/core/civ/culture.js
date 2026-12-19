@@ -82,7 +82,7 @@ export function stepCulture(ctx) {
     const g = civ.groups[id], d = dominant(g), age = mi - g.bornAt;
     // v6.20.1: 言語は文化より変わりにくい。文化が分かれるときに言葉も分かれることが多く、文化と関係なく言葉だけが分かれるのは、ほかの集団と離れて長く孤立したときだけ
     // 文化の分化
-    if (age > 360 && g.pop > 400 && rng() < CULTURE_SPLIT * dt * splitFactor(civ, "culture")) {
+    if (age > 360 && g.pop > 400 && rng() < CULTURE_SPLIT * dt * splitFactor(civ, "culture") * (g.span ?? 1) /* まとめた集団は、元の数ぶんの分化の機会を持つ */) {
       const old = d.cultureId, nc = createCulture(civ, ids, rng, { parent: old, cell: g.cell }); d.cultureId = nc;
       const ce = makeEvent(civ, ids, { kind: "culture_diverged", title: `${civ.cultures[old].name}から新しい文化が分かれた`, participants: [{ entityId: g.id, role: "bearers" }, { entityId: nc, role: "culture" }, { entityId: old, role: "parent_culture" }], location: { cell: g.cell }, why: `集団ができて${Math.floor(age / 12)}年、人口${Math.round(g.pop)}人になり、土地の暮らしに合わせた独自の習わしが定まった` });
       if (rng() < LANG_WITH_CULTURE) { const ol = d.languageId, nl = createLanguage(civ, ids, rng, { parent: ol, cultureId: nc }); d.languageId = nl; makeEvent(civ, ids, { kind: "language_diverged", title: `${civ.languages[ol].name}から新しい言語が分かれた`, participants: [{ entityId: g.id, role: "speakers" }, { entityId: nl, role: "language" }, { entityId: ol, role: "parent_language" }], location: { cell: g.cell }, causes: [{ targetId: ce.eventId, relation: "part_of", basis: "direct" }], why: "文化が分かれるとき、言葉も分かれた" }); }

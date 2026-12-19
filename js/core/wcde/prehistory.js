@@ -189,6 +189,7 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
   civ.monthIndex = monthIndex(0, 1); civ.date = fromMonthIndex(civ.monthIndex);
   consolidateCultures(civ, 36); // v7.5.0: 文化を大きな単位（約 36）にまとめる
   calibrateStart(world, civ); // v6.8.0: 世界の人口を史実の起点（約 1,400 万人）へそろえる
+  mergeGroups(world, civ, order, GROUP_SPAN);
   let sitePlan = null; // v6.13.0: 集落を持つ集団とそのセルを、適地スコアの高い順に・間隔をまちまちにして決める
   if (siteNew) {
     const elig = []; for (const id of order) { const g = civ.groups[id]; if (!g) continue; g.cells = g.cells ?? territoryOf(world, g.cell); if (!g.settlementId && g.subsistence !== "forage" && g.subsistence !== "pastoral" && g.pop >= POP.settleMinPop) elig.push(g); }
@@ -212,4 +213,32 @@ export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, o
   { const ep = stats.epochs[stats.epochs.length - 1]; if (ep && lastEpEv) { ep.pop = stats.pop; ep.x = Math.round(stats.pop / Math.max(1, ep.pop / Math.max(0.01, ep.x)) * 100) / 100; const e0 = lastEpEv.effects.find((e) => e.property === "prehistory.pop"); if (e0) e0.after = stats.pop; lastEpEv.title = lastEpEv.title.replace(/人口 約\d+/, `人口 約${stats.pop}`); } } // v6.8.0: 起点の人口の較正のあと、最後の時代区分の値も終わりの値にそろえる
   civ.wcde.prehistory = stats; civ.wcde.phase = "founding";
   return stats;
+}
+
+/** 高速化: 隣り合う同じ生業の集団を、最大 span 個まで 1 つにまとめる（人口・領域・収容力・技術は引き継ぐ）。月次の計算量は集団の数にほぼ比例する。 */
+const GROUP_SPAN = 5;
+function mergeGroups(world, civ, order, span) {
+  const m = world.mesh, at = new Map(), done = new Set();
+  for (const id of order) { const g = civ.groups[id]; if (g) at.set(g.cell, id); }
+  for (const id of order) {
+    const g = civ.groups[id];
+    if (!g || done.has(id) || g.settlementId || g.player) continue;
+    done.add(id);
+    const cells = new Set(g.cells ?? territoryOf(world, g.cell)), queue = [g.cell];
+    let n = 1;
+    for (let q = 0; q < queue.length && n < span; q++) {
+      for (let k = m.neighborOffsets[queue[q]]; k < m.neighborOffsets[queue[q] + 1] && n < span; k++) {
+        const oid = at.get(m.neighborIds[k]), o = oid && civ.groups[oid];
+        if (!o || done.has(oid) || o.settlementId || o.player || o.subsistence !== g.subsistence || o.speciesId !== g.speciesId) continue;
+        done.add(oid); n++; queue.push(o.cell);
+        for (const c of o.cells ?? territoryOf(world, o.cell)) cells.add(c);
+        g.pop += o.pop;
+        for (const t in o.tech.known) g.tech.known[t] ??= o.tech.known[t];
+        g.tech.cand = null;
+        delete civ.groups[oid];
+      }
+    }
+    g.cells = [...cells];
+    if (n > 1) g.span = n;
+  }
 }

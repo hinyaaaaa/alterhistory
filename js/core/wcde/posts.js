@@ -11,6 +11,8 @@ import { makeEvent } from "../civ/events.js";
 import { OFFICES, officeInfo, officeJa, REGIMES, regimeOf, checkOffices, officeEffects } from "./regimes.js";
 import { pname } from "./domains/naming.js";
 import { assignOffices, ensureOffices, hasLegacyOffice } from "./founding.js";
+import { fillOrg } from "./org.js";
+import { eraOf } from "./era.js"; // v7.12: 解禁された統治の要素を、毎年、自動の国の役職へ入れる
 import { corpsOf, appoint as corpsAppoint, appointChief, dismiss as corpsDismiss, dismissChief, installCommander } from "./corps.js";
 
 export const SKILL_DOMS = Object.freeze(["admin", "mil", "econ", "faith", "law", "cult", "dipl", "intel"]);
@@ -119,6 +121,7 @@ export function stepPosts(ctx) {
     if (!st.alive || !yearlyTurn(civ, st)) continue;
     if (!st.offices?.length || hasLegacyOffice(st)) ensureOffices(ctx, st); // AI の国にも官制を置く（これまでは、画面が読んだときに初めて置かれた）。官制の構成を AI が決めるための前提
     if (!st.offices?.length) continue;
+    if (st.org?.nodes?.length && !st.org.manual) { try { if (fillOrg(st.org, st.orgRegime ?? regimeOf(st), eraOf(st)) > 0) st.interpDirty = true; } catch { /* 既定 */ } } // v7.12: 手で組んだ組織図（manual）には足さない
     for (const e of st.offices) {
       const i = officeInfo(e.id); if (!i || i.dom === "ruler") continue;
       ensureSeat(ctx, st, e); const age = ageOf(civ, e.p.born); if (age < 56) continue;

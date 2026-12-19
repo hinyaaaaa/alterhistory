@@ -17,7 +17,8 @@ import { lifeScale } from "../civ/species.js";
 import { languageOfGroup } from "./domains/language.js";
 import { takeControl } from "./control.js";
 import { initMilitary, nodesOf, canAdopt, adoptDoctrine } from "./domains/military.js";
-import { defaultOrg, checkOrg, orgToOffices, orgFromIds, headOf, nameOf } from "./org.js";
+import { defaultOrg, checkOrg, orgToOffices, orgFromIds, headOf, nameOf, fillOrg } from "./org.js";
+import { eraOf } from "./era.js"; // v7.12: 統治の要素の解禁は、国の時代で決まる
 import { REGIMES, DEFAULT_REGIME, regimeGate, checkOffices, defaultOffices, officeJa, OFFICES, regimeOf, canonRegime } from "./regimes.js";
 import { groupStage } from "../civ/settlements.js"; // v7.0.0
 
@@ -117,7 +118,7 @@ export function doctrineChoices(w, techKeys = []) {
 const personName = (ctx, civ, cap, rng) => pname(ctx.nameGen, civ, cap, rng) ?? "名もなき人";
 /** 役職の担当者を決める（元首は為政者）。決定的（シミュレーションの乱数を使わない） */
 export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
-  { const rg = regimeOf(st); st.org = org ? JSON.parse(JSON.stringify(org)) : orgFromIds(rg, ids, st.org && st.orgRegime === rg ? st.org : null); st.orgRegime = rg; ids = orgToOffices(st.org); applyHeadTitle(ctx, st); /* R15: 元首の別称を文化で選ぶ */ } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
+  { const rg = regimeOf(st), same = st.org && st.orgRegime === rg, era = (() => { try { return eraOf(st); } catch { return 2; } })(); st.org = org ? JSON.parse(JSON.stringify(org)) : same ? orgFromIds(rg, ids, st.org) : defaultOrg(rg, { era, seed: String(st.id) }); /* v7.12: 政体が変わった・初めての国は、その時代の要素から組み立てる */ if (!st.org.manual || !st.org.els2) fillOrg(st.org, rg, era); st.orgRegime = rg; ids = orgToOffices(st.org); applyHeadTitle(ctx, st); /* R15: 元首の別称を文化で選ぶ */ } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
   const { civ } = ctx, cap = civ.groups[st.capitalGroupId] ?? Object.values(civ.groups).find((g) => g.stateId === st.id), r = REGIMES[regimeOf(st)], old = new Map((keep ?? st.offices ?? []).map((o) => [o.id, o]));
   st.offices = ids.map((id) => { if (id === (headOf(st.org) ?? r.ruler)) return { id, holder: { name: st.leader.name, look: st.leader.look ?? 0 }, since: old.get(id)?.since ?? civ.monthIndex }; const o = old.get(id); if (o) return o; const rng = leaderRng(civ, st, "office", id); return { id, holder: { name: personName(ctx, civ, cap, rng), look: Math.floor(rng() * LOOKS) }, since: civ.monthIndex }; });
   { /* v7.5.1: 組織図が作り直されて外れた席の担当者は、人物の記録の「現職」を閉じる（古い保存・政体の変化で、席と人物の対応が宙に浮かないように） */
@@ -127,7 +128,12 @@ export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
 }
 /** AI の国家など、役職を持たない国家に、標準の役職を置く（読み取りのたびに呼んでよい） */
 export const hasLegacyOffice = (st) => (st.offices ?? []).some((o) => !String(o?.id).startsWith("AH-OFF-")); // v7.9.1: 旧い役職 ID（廃止）を持つ国は、読み込み後に既定の組織図へ作り直す
-export function ensureOffices(ctx, st) { const rg = regimeOf(st), legacy = hasLegacyOffice(st); if (legacy || !st.offices?.length || !st.org || st.orgRegime !== rg) assignOffices(ctx, st, !legacy && st.org && st.orgRegime === rg ? orgToOffices(st.org) : defaultOffices(rg), { keep: legacy ? null : st.offices }); return st.offices; } // v7.5.0: 古い保存・政体が変わった国には、その政体の組織図を作る
+export function ensureOffices(ctx, st) {
+  const rg = regimeOf(st), legacy = hasLegacyOffice(st);
+  if (legacy || !st.offices?.length || !st.org || st.orgRegime !== rg) assignOffices(ctx, st, !legacy && st.org && st.orgRegime === rg ? orgToOffices(st.org) : defaultOffices(rg), { keep: legacy ? null : st.offices });
+  else if (!st.org.els2) { try { fillOrg(st.org, rg, eraOf(st)); } catch { /* 既定 */ } st.interpDirty = true; } // v7.12: 古い保存の組織図に、解禁済みの統治の要素を入れる（1 度だけ）
+  return st.offices;
+} // v7.5.0: 古い保存・政体が変わった国には、その政体の組織図を作る
 
 /* ---------- 検証と共通の建国 ---------- */
 function checkSpec(w, s) {

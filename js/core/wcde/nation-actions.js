@@ -117,7 +117,7 @@ export function startAction(ctx, st, id, { target = null, via = "player", payloa
   if (via === "ai" && d.kind === "law") (st.catLock ??= {})[d.cat] = mi + 360;
   return { ok: true, act, eventId: ev.eventId, months, margin };
 }
-const PRESS_SHORT = { faith: "信仰の対立", unrest: "民の不満", fiscal: "財政の逼迫", hunger: "飢え", labor: "労働の摩擦", unity: "国の一体性", scale: "統治の規模", knowledge: "知の遅れ" };
+const PRESS_SHORT = { faith: "信仰の対立", unrest: "民の不満", fiscal: "財政の逼迫", hunger: "飢え", labor: "労働の摩擦", unity: "一体化への求め", scale: "統治の見直しの求め", knowledge: "知の遅れ" };
 
 function finish(ctx, st, act, d, outcome, title, tokens = [], extra = {}) {
   const mi = ctx.civ.monthIndex, info = { eventId: null, tpl: d.id, place: st.name, laws: [] };

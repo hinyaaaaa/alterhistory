@@ -71,7 +71,7 @@ export const restartsOnDynasty = (st) => hashSeed(String(st.nameLang ?? st.id), 
 export function regnalOf(st, fresh, rnd, gen = null) {
   const birth = baseOfLeader(fresh); if (!REGNAL.has(st.polity)) return { name: birth, birth, type: "none" };
   const type = regnalTypeOf(st), reg = (st.regnal ??= {});
-  if (type === "titled") { const pool = (st.epithets ??= []); if (!pool.length && gen) for (let i = 0; i < 3; i++) { const e = gen(); if (e && !pool.includes(e)) pool.push(e); } const e = pool.length ? pool[Math.floor(rnd() * pool.length)] : ""; return { name: e && e !== birth ? `${birth}　${e}` : birth, birth, type }; }
+  if (type === "titled") { const pool = (st.epithets ??= []); if (!pool.length && gen) for (let i = 0; i < 3; i++) { const e = gen(); if (e && !pool.includes(e)) pool.push(e); } const e = pool.length ? pool[Math.floor(rnd() * pool.length)] : ""; return { name: e && e !== birth ? `${birth}・${e}` : birth, birth, type }; }
   if (type === "throne") {
     const pool = (st.throneNames ??= []); if (pool.length < 4 && gen) for (let i = 0; i < 4 && pool.length < 4; i++) { const e = gen(); if (e && !pool.includes(e)) pool.push(e); } if (!pool.length) pool.push(birth);
     const used = Object.keys(reg), pick = used.length && rnd() < 0.6 ? used[Math.floor(rnd() * used.length)] : pool[Math.floor(rnd() * pool.length)];
@@ -80,7 +80,7 @@ export function regnalOf(st, fresh, rnd, gen = null) {
   reg[birth] = (reg[birth] ?? 0) + 1; return { name: reg[birth] > 1 ? `${birth}${reg[birth]}世` : birth, birth, type };
 }
 /** 即位名・通称の素材を作る関数（その国の首都の言語から。決定的） */
-export const epithetGen = (ctx, st, cap) => { if (!ctx.nameGen?.person || !cap) return null; const r = rngOf(hashSeed(ctx.civ.historySeed, "regnalpool", st.id, ctx.civ.monthIndex)); return () => ctx.nameGen.person(ctx.civ, cap, r); };
+export const epithetGen = (ctx, st, cap) => { const f = ctx.nameGen?.epithet ?? ctx.nameGen?.person; if (!f || !cap) return null; const r = rngOf(hashSeed(ctx.civ.historySeed, "regnalpool", st.id, ctx.civ.monthIndex)); return () => f(ctx.civ, cap, r); }; // v7.12: 通称は、姓のない 1 語（nameGen.epithet）。person は姓と名になった
 /** 互換: 呼び名だけを返す */
 export const leaderName = (st, fresh, rnd, gen = null) => regnalOf(st, fresh, rnd, gen).name;
 export const leaderRng = (civ, st, ...p) => rngOf(hashSeed(civ.historySeed, "leader", st.id, civ.monthIndex, ...p));

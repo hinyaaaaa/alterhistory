@@ -1,5 +1,5 @@
 // 画面台帳の自動撮影（docs/UI_AUDIT.md の撮影手順を再現する）。UI を変えたら撮り直して、前後を見比べる。
-//   使い方: npm run build && node tests/e2e/screens.mjs [--part=1|2|3|4] [--out=/tmp/screens]
+//   使い方: npm run build && node tests/e2e/screens.mjs [--part=1|2|3|4] [--out=/tmp/screens] [--w=1280 --h=853（スマホは --w=390 --h=844）]
 //   part 1: 始まり（タイトル・世界設定・モード選択・建国 8 段階）／2: 創造主（入口・表示層・設定・国・技術）
 //   part 3: 担当国（入口・外交・戦争・講和・軍団・役職・人物）／4: 通知（結果・できない・決断）
 //   画面ごとに 1 枚。撮影が遅い画面があるため、1 枚あたり最大 70 秒待つ。失敗した画面は FAIL と出して続ける。
@@ -10,7 +10,7 @@ import path from "node:path";
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).split("=")[1];
 const part = Number(arg("part", 0)), out = arg("out", "/tmp/screens");
 mkdirSync(out, { recursive: true });
-const { browser, page, problems } = await launch({ width: 1280, height: 853 });
+const { browser, page, problems } = await launch({ width: Number(arg("w", 1280)), height: Number(arg("h", 853)) });
 const log = [];
 const shot = async (n, note = "") => { try { await page.waitForTimeout(350); await page.screenshot({ path: path.join(out, `${n}.png`), timeout: 70000 }); log.push(`ok   ${n} ${note}`); } catch (e) { log.push(`FAIL ${n} ${String(e).slice(0, 50)}`); } };
 const step = async (n, fn) => { try { await fn(); } catch (e) { log.push(`ERR  ${n} ${String(e).split("\n")[0].slice(0, 90)}`); } };
@@ -50,8 +50,8 @@ if (want(3)) {
   await step("doctrine", async () => { await page.click('[data-hub="domestic"]'); await page.click("#open-doctrine"); await page.waitForSelector("#fs.on"); await shot("21_doctrine"); await reset(); });
   await step("posts", async () => { await page.click('[data-hub="domestic"]'); await page.locator("#open-posts").scrollIntoViewIfNeeded(); await page.click("#open-posts"); await page.waitForSelector(".ogc"); await page.locator(".ogc-n").nth(1).dispatchEvent("pointerdown"); await shot("22_posts"); await page.evaluate(() => document.querySelector(".ogc")?.remove()); await reset(); });
   await step("person", async () => { await page.evaluate(() => { const S = window.__v6.S; S.hooks.select(S.sel); }); await page.click("#card-detail"); await page.waitForSelector("#fs.on"); await page.locator("#fs a.lk").nth(1).click(); await page.waitForTimeout(600); await shot("23_person_a"); await scrollAll(1); await shot("23_person_b"); await reset(); });
-  await step("diplo-target", async () => { await other(); await page.locator("#cc button", { hasText: "外交" }).first().click(); await page.waitForTimeout(400); await page.locator("#dp-reconcile").scrollIntoViewIfNeeded(); await shot("24_diplo_actions"); });
-  await step("declare", async () => { await other(); await page.click("#card-war"); await page.waitForSelector("#declare-go"); await shot("25_declare"); await page.click("#declare-go"); await page.waitForTimeout(700); await shot("26_war_view");
+  await step("diplo-target", async () => { await other(); await page.locator("#cc button", { hasText: "外交" }).first().click(); await page.waitForTimeout(400); await page.locator("#dp-reconcile").scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); await shot("24_diplo_actions"); });
+  await step("declare", async () => { await other(); await page.click("#card-war"); await page.waitForSelector("#declare-go"); await shot("25_declare"); if (await page.locator("#declare-go").isEnabled()) { await page.click("#declare-go"); await page.waitForTimeout(700); await shot("26_war_view"); } else await shot("25_declare_blocked"); /* 不可侵条約の相手には、開戦できない（その画面も撮る） */
     await page.locator("button", { hasText: "参戦を求める" }).first().click(); await shot("27_callarms"); await reset(); });
   await step("peace", async () => { await page.evaluate(() => { const S = window.__v6.S; const w = Object.values(S.w.civ.wars).find((x) => x.status === "active"); S.hooks.openPeace?.(w.id); }); await page.waitForTimeout(500); await shot("28_peace"); await reset(); });
   await step("corps", async () => { await page.click('[data-hub="diplo"]'); await page.click('[data-hub="war"]'); await page.locator("#lpin button", { hasText: "軍団・兵科" }).click(); await shot("29_corps_list"); });

@@ -8,7 +8,7 @@ import { stepPolitics, POLITICS_PERIOD, regimeChange, FACTIONS, initPolitics } f
 import { DOCTRINES, DOCTRINE, canAdopt, adoptDoctrine, reorganize, UNIT_KINDS, OFF_CAP, DEF_CAP, stepMilitary, nodesOf } from "../js/core/wcde/domains/military.js";
 import { CAP, LINES, TIERS, COMMON_NODES, doctrineFx, FX_KEYS } from "../js/core/wcde/domains/doctrine.js";
 import { iterRecords } from "../js/core/civ/archive.js";
-import { ensureProfile, nameFor, syllablesOf } from "../js/core/wcde/domains/language.js";
+import { ensureProfile, nameFor, syllablesOf, diphthongRate } from "../js/core/wcde/domains/language.js";
 import { checkWcdeIntegrity } from "../js/core/wcde/integrity.js";
 import { TECHS } from "../js/core/civ/tech.js";
 import { milMult } from "../js/core/civ/techfx.js";
@@ -86,7 +86,7 @@ await check("ドクトリンの定義: 5 系統 × 15 段 = 75 ノード。段�
   const fx = doctrineFx(st); for (const k of FX_KEYS) assert.ok((fx[k] ?? 0) <= CAP[k] + 1e-9 || k in {}, `${k} が上限 ${CAP[k]} を超えた: ${fx[k]}`);
 });
 await check("部隊の再編: 使えない種類・合計が 1 でない・費用不足は拒否。成功すると編制が変わり費用を払う", () => {
-  const st = alive().find((s) => s.army > 50) ?? alive()[0]; st.army = Math.max(st.army, 100); st.treasury = 1e4; st.techAdopted = { bronze_weapons: 1 };
+  const st = alive().find((s) => s.army > 50) ?? alive()[0]; st.army = Math.max(st.army, 1000); /* 費用は差の人数×0.0005 を小数1桁に丸めるので、小さい軍では 0 になる */ st.treasury = 1e4; st.techAdopted = { bronze_weapons: 1 };
   assert.equal(reorganize(ctx(), st, { infantry: 0.5, firearms: 0.5 }).ok, false); assert.equal(reorganize(ctx(), st, { infantry: 0.5 }).ok, false); const t = st.treasury; const r = reorganize(ctx(), st, { infantry: 0.7, ranged: 0.3 }); assert.ok(r.ok, r.reason); assert.ok(st.treasury < t);
   const iu = st.military.units.find((u) => u.kind === "infantry"), ru = st.military.units.find((u) => u.kind === "ranged"); assert.ok(iu && ru && Math.abs(iu.size / (iu.size + ru.size) - 0.7) < 0.02);
 });
@@ -94,7 +94,7 @@ await check("部隊の再編: 使えない種類・合計が 1 でない・費�
 console.log("=== 言語・命名・宗教 ===");
 await check("名前は言語の音から作られ、同じ言語・同じ乱数は同じ名前。名前の仮名は、その言語の音節表に収まる", () => {
   const lg = Object.values(civ.languages).find((l) => l.phon); const mk = () => { let s = 12345; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; return r; }; const a = [1, 2, 3].map(() => nameFor(civ, mk(), lg.id)), b = [1, 2, 3].map(() => nameFor(civ, mk(), lg.id)); assert.deepEqual(a, b);
-  const kana = new Set(syllablesOf(lg.phon).flatMap((s) => [...s.kana])); kana.add("ン"); kana.add("ッ"); kana.add("ー"); const rng = mk(); for (let i = 0; i < 50; i++) for (const ch of nameFor(civ, rng, lg.id, i % 2 ? "place" : "person")) assert.ok(kana.has(ch), `${ch} は ${lg.name} の音ではない`);
+  const kana = new Set(syllablesOf(lg.phon).flatMap((s) => [...s.kana])); kana.add("ン"); kana.add("ッ"); kana.add("ー"); if (diphthongRate(lg.phon) > 0) { kana.add("イ"); kana.add("ウ"); /* v7.12: 二重母音（カイ・オウ）の後ろ半分。使う言語だけ */ } const rng = mk(); for (let i = 0; i < 50; i++) for (const ch of nameFor(civ, rng, lg.id, i % 2 ? "place" : "person")) assert.ok(kana.has(ch), `${ch} は ${lg.name} の音ではない`);
 });
 await check("言語が違えば、名前の音も違う（音節表が異なる）。子言語は親を受け継ぎ、音変化が記録される", () => {
   const ls = Object.values(civ.languages).filter((l) => l.phon); const sig = (l) => syllablesOf(l.phon).map((s) => s.kana).sort().join(""); assert.ok(new Set(ls.map(sig)).size > ls.length * 0.5, "言語ごとに音節表が異なる");

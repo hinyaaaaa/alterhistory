@@ -60,7 +60,7 @@ await check("法の制定: 着手 → 時間 → 成就。国庫を払い、法�
 await check("反対の強さで、成就の確率と月数が変わる。強行は確実で早いが、正統性・安定・反対勢力を失う", () => {
   const { ctx, st } = make("act-margin"), d = ACTION_BY_ID["law.labor.protect"], F = st.politics.factions;
   for (const k of Object.keys(stanceOf(d))) { F[k] ??= { support: 0.5, influence: 0.1 }; }
-  const good = {}, bad = {}; for (const [k, w] of Object.entries(stanceOf(d))) { good[k] = w > 0 ? 0.95 : 0.1; bad[k] = w > 0 ? 0.1 : 0.95; }
+  const good = {}, bad = {}; for (const [k, w] of Object.entries(stanceOf(d))) { void w; good[k] = 0.95; bad[k] = 0.1; /* 仕様: 支持する勢力は政府への支持が高いほど力を貸し、反対する勢力は不満なほど強く抗う。よって全勢力の支持が高ければ有利、低ければ不利（反対勢力だけを不満にすると、世界によって逆転する） */ }
   for (const k in good) F[k].support = good[k]; const mGood = marginOf(st, d); for (const k in bad) F[k].support = bad[k]; const mBad = marginOf(st, d);
   assert.ok(mGood > mBad, `${mGood} ${mBad}`); assert.ok(successRate(mGood) > successRate(mBad)); assert.equal(successRate(mBad, true), 1);
   const r = startAction(ctx, st, d.id); assert.ok(r.ok, r.error); const act = st.act[0], due0 = act.due, leg0 = st.stability; const f = forceAction(ctx, st, act.id); assert.ok(f.ok); assert.ok(act.forced && act.due <= due0);

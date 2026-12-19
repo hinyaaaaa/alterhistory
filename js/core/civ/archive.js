@@ -2,8 +2,7 @@
 //   ・保存するのは「起きた結果」だけ。AI の判断理由・候補・観測・採点・内部の計画は保存しない。因果リンクは直接かつ明確なもの（basis: direct）だけ。
 //   ・月ごとの出来事は、まず civ.events（直近の作業バッファ）に積まれる。安全な境界（commitArchive）で、意味のある結果だけが civ.archive の世紀ごとのチャンクへ移る。
 //     細かい出来事（接触・コホート・生業の変化など）は個別に残さず、件数だけを数える（counts）。
-//   ・資料は時間とともに失われる。残るかどうかは (recordId, historySeed, 記録の媒体, 重要度, 経過年) から決定的に決まり、同じ世界・同じ日付なら再実行・保存読み込みで変わらない。
-//     経過とともに残存確率は単調に下がるだけなので、一度失われた資料が後から復活しない（コンパクションで安全に捨てられる）。
+//   ・資料は失わない。古い分は history-store がメモリの外へ移す。
 //   ・固定間隔の完全スナップショットは持たない。過去の閲覧は、残っている資料から再構成する（pastView）。資料が無い部分は「不明」と示す。
 //   ・古いチャンクは JSON 文字列（cold）で持ち、必要になったときだけ読む（遅延読み込み）。索引は派生で、保存しない。
 import { hashSeed } from "./civ-state.js";
@@ -43,10 +42,9 @@ export function mediaOf(civ, participants, kind) {
   for (let i = 0; i < participants.length && i < 4; i++) { const id = participants[i].entityId, st = civ.states[id], g = st ? null : civ.groups[id]; const r = st ? rank(st.techAdopted) : g ? rank(g.tech.known) : 1; if (r > best) best = r; }
   return best >= 4 ? "print" : best === 3 ? "paper" : best === 2 ? "tablet" : "oral";
 }
-/** 残存確率（0〜1）。経過年に対して単調に下がる。直近（GRACE_YEARS）は必ず残る */
+/** 残存確率。常に 1 */
 export function survivalP(rec, nowMonth) {
-  const age = (nowMonth - rec.t) / 12; if (age <= GRACE_YEARS) return 1; const im = rec.im ?? 1, tau = (MEDIA[rec.m]?.tau ?? 120) * IMP_TAU[im], fl = IMP_FLOOR[im];
-  return fl + (1 - fl) * Math.exp(-(age - GRACE_YEARS) / tau);
+  return 1; // 記録は失わない（古い分は history-store がメモリの外へ移す）
 }
 /** 決定的な残存判定: 同じ (記録ID, historySeed, 日付) なら常に同じ */
 export const survives = (civ, rec, nowMonth = civ.monthIndex) => hashSeed(civ.historySeed, "archive", rec.chain?.id ?? rec.eventId) / 4294967296 < survivalP(rec, nowMonth); // v7.5 A: 同じ連鎖の資料は同じ乱数で決まる（重要度の高いものが残るとき、同じ連鎖の仲間も残りやすい）

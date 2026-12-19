@@ -58,7 +58,7 @@ export function pStats() {
       "国家ごとの割合",
       pie(
         sItems((s) => s.pop),
-        { size: 140, center: n0(totPop), onPick: pick },
+        { size: 140, center: totPop >= 10000 ? `${n0(Math.round(totPop / 10000))}万` : n0(totPop), onPick: pick },
       ),
     ),
     card(

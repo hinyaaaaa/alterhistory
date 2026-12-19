@@ -4,41 +4,60 @@
 import { hashSeed, rngOf } from "../../civ/civ-state.js";
 import { VIA } from "../../civ/states.js";
 import { composeStateName } from "./naming.js";
+import { eraOf } from "../era.js";
 
-// 子音ごとの仮名（ア行〜）。母音は a i u e o の順。w・y は使えない母音がある
-const KANA = Object.freeze({ "": "アイウエオ", k: "カキクケコ", g: "ガギグゲゴ", s: "サシスセソ", z: "ザジズゼゾ", t: "タチツテト", d: "ダ··デド", n: "ナニヌネノ", h: "ハヒフヘホ", b: "バビブベボ", p: "パピプペポ", m: "マミムメモ", r: "ラリルレロ", y: "ヤ・ユ・ヨ", w: "ワ····" });
+// 子音ごとの仮名（ア行〜）。母音は a i u e o の順。null はその母音がない。v7.12: 拗音・外来音（ファ・ティ・ヴ・ツァなど）の列を足した
+const KANA = Object.freeze({
+  "": ["ア", "イ", "ウ", "エ", "オ"], k: ["カ", "キ", "ク", "ケ", "コ"], g: ["ガ", "ギ", "グ", "ゲ", "ゴ"], s: ["サ", "シ", "ス", "セ", "ソ"], z: ["ザ", "ジ", "ズ", "ゼ", "ゾ"], t: ["タ", "チ", "ツ", "テ", "ト"], d: ["ダ", null, null, "デ", "ド"],
+  n: ["ナ", "ニ", "ヌ", "ネ", "ノ"], h: ["ハ", "ヒ", "フ", "ヘ", "ホ"], b: ["バ", "ビ", "ブ", "ベ", "ボ"], p: ["パ", "ピ", "プ", "ペ", "ポ"], m: ["マ", "ミ", "ム", "メ", "モ"], r: ["ラ", "リ", "ル", "レ", "ロ"], y: ["ヤ", null, "ユ", null, "ヨ"], w: ["ワ", null, null, null, null],
+  // 拗音
+  ky: ["キャ", null, "キュ", "キェ", "キョ"], gy: ["ギャ", null, "ギュ", "ギェ", "ギョ"], sh: ["シャ", null, "シュ", "シェ", "ショ"], j: ["ジャ", null, "ジュ", "ジェ", "ジョ"], ch: ["チャ", null, "チュ", "チェ", "チョ"],
+  ny: ["ニャ", null, "ニュ", "ニェ", "ニョ"], hy: ["ヒャ", null, "ヒュ", "ヒェ", "ヒョ"], by: ["ビャ", null, "ビュ", null, "ビョ"], my: ["ミャ", null, "ミュ", null, "ミョ"], ry: ["リャ", null, "リュ", "リェ", "リョ"],
+  // 外来音（ツァ・ファ・ヴ・ティ・ディ・ウィ…）
+  ts: ["ツァ", "ツィ", null, "ツェ", "ツォ"], f: ["ファ", "フィ", null, "フェ", "フォ"], v: ["ヴァ", "ヴィ", "ヴ", "ヴェ", "ヴォ"], T: [null, "ティ", "トゥ", null, null], D: [null, "ディ", "ドゥ", null, null], W: [null, "ウィ", null, "ウェ", "ウォ"],
+});
 const VOWELS = ["a", "i", "u", "e", "o"], CONS = ["k", "g", "s", "z", "t", "d", "n", "h", "b", "p", "m", "r", "w", "y"];
-const ok = (c, v) => { const k = KANA[c]; if (!k) return false; const ch = k[VOWELS.indexOf(v)]; return !!ch && ch !== "・" && ch !== "·"; };
+/** v7.12: 拗音・外来音の子音（言語ごとに 0〜2 個が加わる） */
+const EXT_POOL = ["ky", "sh", "ch", "j", "ts", "f", "v", "T", "D", "W", "ny", "hy", "my", "ry", "gy", "by"];
+const ok = (c, v) => !!KANA[c]?.[VOWELS.indexOf(v)];
 const kanaOf = (c, v) => KANA[c][VOWELS.indexOf(v)];
+/** 言語の拗音・外来音の子音。新しい言語は音素表に持つ（x）。古い保存の言語は、音素から決定的に決める（保存は書き換えない） */
+export const extraOf = (phon) => {
+  if (Array.isArray(phon.x)) return phon.x; const key = String(phon.arch) + phon.c.join("") + phon.v.join(""), h = hashSeed(key, "ext") % 10, n = h < 3 ? 0 : h < 7 ? 1 : 2, out = [];
+  for (let i = 0; i < n; i++) { const c = EXT_POOL[hashSeed(key, "ext" + i) % EXT_POOL.length]; if (!out.includes(c) && !phon.c.includes(c)) out.push(c); }
+  return out;
+};
+/** v7.12: 二重母音（カイ・オウなど）を使う率。5 割の言語は使わない */
+export const diphthongRate = (phon) => { if (typeof phon.dp === "number") return phon.dp; const h = hashSeed(String(phon.arch) + phon.c.join("") + phon.v.join(""), "dipht") % 100; return h < 50 ? 0 : 0.08 + (h % 7) * 0.02; };
+const GLIDE = { a: ["イ", "ウ"], e: ["イ"], o: ["ウ", "イ"], u: ["イ"] };
 const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 const shuffle = (rng, a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 
 /** 言語の音素の枠。音節表は子音×母音（使える仮名のみ）に、母音のみの音節を加えたもの */
 export function syllablesOf(phon) {
   const out = []; for (const v of phon.v) out.push({ c: "", v, kana: kanaOf("", v) });
-  for (const c of phon.c) for (const v of phon.v) if (ok(c, v)) out.push({ c, v, kana: kanaOf(c, v) });
+  for (const c of [...phon.c, ...extraOf(phon)]) for (const v of phon.v) if (ok(c, v)) out.push({ c, v, kana: kanaOf(c, v) });
   return out;
 }
-// 子音は、日本語として自然に読める基本の子音（k s t n m r h）を必ず入れ、濁音・半濁音・半母音は少数だけ足す（v6.15.0）
-const CORE = ["k", "s", "t", "n", "m", "r", "h"], EXTRA = ["g", "d", "z", "b", "y", "w", "p"];
+// v7.12: 子音は、基本の子音（k s t n m r h）を必ず入れる決まりをやめた。言語ごとに、型の好む子音から選ぶので、ナ行・ラ行がどの言語にもある、ということがなくなる
 // v7.5.1: 言語の「型」。言語ごとに、音の種類を絞り（子音 4〜6・母音 3〜4）、型に合う響きにする。型ごとに、好む子音・母音・語末・語頭が違うので、国や人の名前の響きが言語ごとに揃う。
 //   pool: 好む子音（ここから 4〜5 を選ぶ）／extra: 稀に足す子音／v: 母音の候補（先頭から 3〜4 つ）／harmony: 母音調和（1 語の母音を同じ仲間にそろえやすい）／coda 撥音／gem 促音／vi 語頭が母音の率
 const ARCH = Object.freeze({
-  liquid: { ja: "流れる音", pool: ["r", "n", "m", "k", "t", "s"], extra: ["h", "y"], v: ["a", "o", "u", "e"], harmony: [["a", "o"], ["u", "o"]], coda: 0.5, gem: 0.04, vi: 0.12 },
-  stop: { ja: "破裂音", pool: ["k", "t", "p", "g", "d"], extra: ["s", "r"], v: ["a", "e", "o", "u"], harmony: [["a", "e"], ["a", "o"]], coda: 0.2, gem: 0.4, vi: 0.03 },
-  soft: { ja: "柔らかい音", pool: ["n", "m", "y", "w", "h"], extra: ["r", "s"], v: ["u", "o", "a", "i"], harmony: [["u", "o"], ["u", "a"]], coda: 0.15, gem: 0, vi: 0.2 },
-  sibilant: { ja: "擦る音", pool: ["s", "z", "t", "k", "h"], extra: ["n", "m"], v: ["i", "e", "a", "u"], harmony: [["i", "e"], ["i", "a"]], coda: 0.3, gem: 0.2, vi: 0.06 },
-  open: { ja: "開いた音", pool: ["k", "h", "r", "n", "m"], extra: ["s", "t"], v: ["a", "i", "u", "e", "o"], harmony: [["a", "i", "e"], ["a", "u", "o"]], coda: 0.1, gem: 0.02, vi: 0.35 },
-  heavy: { ja: "重い音", pool: ["g", "d", "b", "k", "r", "t"], extra: ["z", "n"], v: ["o", "u", "a"], harmony: [["o", "u"]], coda: 0.6, gem: 0.3, vi: 0.04 },
-  bright: { ja: "明るい音", pool: ["h", "s", "m", "r", "n", "t"], extra: ["k", "y"], v: ["i", "e", "a"], harmony: [["i", "e"], ["e", "a"]], coda: 0.05, gem: 0, vi: 0.1 },
+  liquid: { ja: "流れる音", pool: ["r", "n", "m", "y", "w", "k", "s", "t"], extra: ["h", "g"], v: ["a", "o", "u", "e", "i"], harmony: [["a", "o"], ["u", "o"]], coda: 0.5, gem: 0.04, vi: 0.12 },
+  stop: { ja: "破裂音", pool: ["k", "t", "p", "g", "d", "b", "s"], extra: ["r", "n", "h"], v: ["a", "e", "o", "u", "i"], harmony: [["a", "e"], ["a", "o"]], coda: 0.2, gem: 0.4, vi: 0.03 },
+  soft: { ja: "柔らかい音", pool: ["n", "m", "y", "w", "h", "b", "r"], extra: ["s", "k"], v: ["u", "o", "a", "i", "e"], harmony: [["u", "o"], ["u", "a"]], coda: 0.15, gem: 0, vi: 0.2 },
+  sibilant: { ja: "擦る音", pool: ["s", "z", "t", "k", "h", "n", "m"], extra: ["r", "d"], v: ["i", "e", "a", "u", "o"], harmony: [["i", "e"], ["i", "a"]], coda: 0.3, gem: 0.2, vi: 0.06 },
+  open: { ja: "開いた音", pool: ["k", "h", "r", "n", "m", "y", "w", "s", "t"], extra: ["g", "b"], v: ["a", "i", "u", "e", "o"], harmony: [["a", "i", "e"], ["a", "u", "o"]], coda: 0.1, gem: 0.02, vi: 0.35 },
+  heavy: { ja: "重い音", pool: ["g", "d", "b", "k", "r", "t", "z", "m"], extra: ["n", "p"], v: ["o", "u", "a", "e"], harmony: [["o", "u"]], coda: 0.6, gem: 0.3, vi: 0.04 },
+  bright: { ja: "明るい音", pool: ["h", "s", "m", "r", "n", "t", "y", "k"], extra: ["w", "b"], v: ["i", "e", "a", "o", "u"], harmony: [["i", "e"], ["e", "a"]], coda: 0.05, gem: 0, vi: 0.1 },
 });
 const ARCH_IDS = Object.keys(ARCH);
 const rootPhon = (id) => {
   const r = rngOf(hashSeed(id, "phon")), arch = ARCH_IDS[hashSeed(id, "arch") % ARCH_IDS.length], A = ARCH[arch];
-  const c = [...shuffle(r, A.pool).slice(0, 4 + Math.floor(r() * 2)), ...shuffle(r, A.extra).slice(0, r() < 0.6 ? 1 : 0)].filter((x, i, a) => a.indexOf(x) === i);
-  while (c.length < 4) c.push(pick(r, CORE.filter((x) => !c.includes(x))));
-  const v = A.v.slice(0, 3 + (r() < 0.45 ? 1 : 0));
-  return { arch, c, v, coda: r() < A.coda, geminate: r() < A.gem, endV: shuffle(r, v).slice(0, 1 + Math.floor(r() * 2)), vowelInitial: Math.round(A.vi * (0.6 + 0.8 * r()) * 100) / 100, harmony: A.harmony.map((h) => h.filter((x) => v.includes(x))).filter((h) => h.length >= 2), changes: [] };
+  const c = [...shuffle(r, A.pool).slice(0, 5 + Math.floor(r() * 3)), ...shuffle(r, A.extra).slice(0, (r() < 0.5 ? 1 : 0) + (r() < 0.2 ? 1 : 0))].filter((x, i, a) => a.indexOf(x) === i);
+  while (c.length < 5) c.push(pick(r, CONS.filter((x) => !c.includes(x))));
+  const v = A.v.slice(0, 3 + (r() < 0.55 ? 1 : 0) + (r() < 0.2 ? 1 : 0)), xr = r(), x = shuffle(r, EXT_POOL).slice(0, xr < 0.2 ? 0 : xr < 0.6 ? 1 : 2), dp = r() < 0.5 ? 0 : Math.round((0.08 + 0.14 * r()) * 100) / 100;
+  return { arch, c, v, x, dp, coda: r() < A.coda, geminate: r() < A.gem, endV: shuffle(r, v).slice(0, 1 + Math.floor(r() * 2)), vowelInitial: Math.round(A.vi * (0.6 + 0.8 * r()) * 100) / 100, harmony: A.harmony.map((h) => h.filter((x) => v.includes(x))).filter((h) => h.length >= 2), changes: [] };
 };
 export const archJa = (phon) => ARCH[phon?.arch]?.ja ?? "";
 /** 子言語: 親を受け継ぎ、音変化を1〜2回 */
@@ -46,7 +65,7 @@ const childPhon = (id, parent) => {
   const r = rngOf(hashSeed(id, "change")), p = { ...parent, c: [...parent.c], v: [...parent.v], endV: [...parent.endV], changes: [...parent.changes] }, n = 1 + Math.floor(r() * 2);
   for (let i = 0; i < n; i++) {
     const k = Math.floor(r() * 4);
-    if (k === 0 && p.c.length > 4) { const from = pick(r, p.c), pool = CONS.filter((x) => !p.c.includes(x)); if (pool.length) { const to = pick(r, pool); p.c[p.c.indexOf(from)] = to; p.changes.push({ kind: "shift", from, to }); } }
+    if (k === 0 && p.c.length > 5) { const from = pick(r, p.c), pool = CONS.filter((x) => !p.c.includes(x)); if (pool.length) { const to = pick(r, pool); p.c[p.c.indexOf(from)] = to; p.changes.push({ kind: "shift", from, to }); } }
     else if (k === 1 && p.v.length > 3) { const from = pick(r, p.v), to = pick(r, p.v.filter((x) => x !== from)); p.v = p.v.filter((x) => x !== from); p.endV = p.endV.map((x) => (x === from ? to : x)); p.changes.push({ kind: "merge", from, to }); }
     else if (k === 2) { p.coda = !p.coda; p.changes.push({ kind: "coda", to: p.coda }); }
     else { const pool = VOWELS.filter((x) => !p.v.includes(x)); if (pool.length) { const to = pick(r, pool); p.v.push(to); p.changes.push({ kind: "vowel_gain", to }); } }
@@ -67,11 +86,12 @@ const LONG_BY_ARCH = { liquid: 0.3, stop: 0.12, soft: 0.38, sibilant: 0.22, open
 const longRate = (phon) => { const h = hashSeed(String(phon.arch) + phon.c.join("") + phon.v.join(""), "longv") % 100; return h < 40 ? 0 : (LONG_BY_ARCH[phon.arch] ?? 0.2) * (0.6 + (h % 7) / 10); };
 /** 音節列から語を作る。同じ音節の連続は避ける。語末に母音の傾向・撥音・促音 */
 function word(rng, phon, n, endBias = 0.6) {
-  const syl0 = syllablesOf(phon), parts = []; let prev = null;
+  const syl0 = syllablesOf(phon), parts = [], dp = diphthongRate(phon); let prev = null;
   const cls = phon.harmony?.length ? phon.harmony[Math.floor(rng() * phon.harmony.length)] : null, inCls = (x) => !cls || cls.includes(x.v); // 母音調和: 1 語の母音を、同じ仲間にそろえやすい（8 割）
   for (let i = 0; i < n; i++) {
-    const pool = (rng() < 0.8 ? syl0.filter(inCls) : syl0), syl = pool.length ? pool : syl0, w3 = syl.flatMap((x) => (phon.c.slice(0, 4).includes(x.c) ? [x, x, x] : [x])); // 型の中心の子音は 3 倍の重み
+    const pool = (rng() < 0.8 ? syl0.filter(inCls) : syl0), syl = pool.length ? pool : syl0, w3 = syl.flatMap((x) => (phon.c.slice(0, 4).includes(x.c) ? [x, x] : [x])); // 型の中心の子音は 2 倍の重み（v7.12: 3 倍から下げ、音の偏りを減らした）
     let s, tries = 0; do { s = (i === 0 && rng() >= phon.vowelInitial) ? pick(rng, w3.filter((x) => x.c)) : (rng() < (i === 0 ? phon.vowelInitial : 0.02) && !(prev && !prev.c) ? pick(rng, w3.filter((x) => !x.c)) : pick(rng, w3)); } while (prev && (s.kana === prev.kana || (s.c && s.c === prev.c)) && ++tries < 10); // 同じ仮名・同じ子音が続かない（音の並びの規則）
+    if (s.c && GLIDE[s.v] && dp > 0 && rng() < dp) s = { ...s, kana: s.kana + pick(rng, GLIDE[s.v]) }; // v7.12: 二重母音（カイ・オウなど）
     parts.push(s); prev = s;
   }
   if (rng() < endBias) { const last = parts[parts.length - 1], v = pick(rng, phon.endV), c = last.c; if (ok(c, v)) parts[parts.length - 1] = { c, v, kana: kanaOf(c, v) }; }
@@ -83,7 +103,7 @@ function word(rng, phon, n, endBias = 0.6) {
 export function naturalKana(w, min = 3, max = 6) {
   if (/[・＝]/.test(w)) { const parts = w.split(/[・＝]/); return parts.length <= 3 && parts.every((x) => x.length >= 1 && naturalKana(x, 2, max)) && w.replace(/[・＝ー]/g, "").length <= max * 2; } // v7.6: 区切りのある名は、部分ごとに確かめる
   if (/ーー|ー[ンッ]/.test(w) || (w.match(/ー/g) ?? []).length > 1) return false;
-  const len = w.replace(/ー/g, "").length; if (len < min || len > max) return false; // 長音は字数に数えない
+  const len = w.replace(/[ーァィゥェォャュョ]/g, "").length; if (len < min || len > max) return false; // 長音と小さい仮名（拗音・外来音）は字数に数えない
   if (/^[ッンー]|ッ$|ッッ|ンン|ンッ|ッン|(.)\1\1/.test(w) || /(..)\1/.test(w) || /([^ッンー])\1/.test(w)) return false; // v7.5: 同じ仮名が続く名（ガガ…）は読みにくいので避ける
   if ((w.match(/ン/g) ?? []).length > 1 || (w.match(/ッ/g) ?? []).length > 1) return false;
   const cnt = {}; for (const ch of w) { cnt[ch] = (cnt[ch] ?? 0) + 1; if (cnt[ch] > 2) return false; } // 同じ仮名は 2 回まで
@@ -148,13 +168,13 @@ export const nameGen = {
   /** 国号と語根。語根は言語の語から、称号は政体から（王国・帝国・朝・共和国…。称号のない国もある。称号がないときは言語固有の語尾が付く） */
   stateParts: (civ, cap, via, rng, polity = "tribal") => { const l = languageOfGroup(cap); if (!l) return null; const base = compound(civ, rng, l, stateBase(civ, rng, l, cap), "state"), sfx = landSuffix(civ, l); return { base, sfx, name: composeStateName(base, polity, via, civ.date.year, sfx), year: civ.date.year }; },
   state: (civ, cap, via, rng) => { const l = languageOfGroup(cap); return l ? nameFor(civ, rng, l, "state") + VIA[via].suffix : null; },
-  person: (civ, g, rng) => { const l = languageOfGroup(g); return l ? nameFor(civ, rng, l, "person") : null; },
+  /** v7.12: 人名は必ず「名・姓」（名が先頭）。時代は、その集団が知っている技術から決まる。姓のない 1 語の名は nameFor（通称は epithet） */
+  person: (civ, g, rng) => { let era = 1; try { era = eraOf({ techAdopted: g?.tech?.known ?? {} }); } catch { /* 既定 */ } return nameGen.personFull(civ, g, rng, era); },
   /** v7.6: 二つの名をつないだ名（ジャン＝ジャックの型）。given は「名＝名」になることがある */
   _given: (civ, rng, l) => { const a = nameFor(civ, rng, l, "person", { max: 4 }); if (sepStyle(civ, l).eq > rng() * 1.6) { const b = nameFor(civ, rng, l, "person", { max: 4 }); if (b !== a && naturalKana(a, 2, 4) && naturalKana(b, 2, 4)) return `${a}＝${b}`; } return a; },
-  /** v7.3.0: 名字＋名前（半角スペース区切り）。時代 0（部族）は名前だけ。時代 2 以降は、まれに中の名がつく。名字は同じ言語の音から */
-  personFull: (civ, g, rng, era = 1) => { const l = languageOfGroup(g); if (!l) return null; const given = era >= 1 ? nameGen._given(civ, rng, l) : nameFor(civ, rng, l, "person"); if (era <= 0) return given; let sur = nameFor(civ, rng, l, "person"), n = 0; while (sur === given && n++ < 4) sur = nameFor(civ, rng, l, "person"); const mid = era >= 2 && rng() < 0.2 ? nameFor(civ, rng, l, "person") : null, st = sepStyle(civ, l);
-    if (st.ord > rng()) return mid && mid !== given && mid !== sur ? `${given}・${mid}・${sur}` : `${given}・${sur}`; // 名・姓の順（欧州型）。呼び名は先頭の「名」
-    return mid && mid !== given && mid !== sur ? `${sur} ${mid} ${given}` : `${sur} ${given}`; },
+  /** v7.12: 名・姓（区切りは「・」。「＝」は二つの名をつなぐときだけ）。どの時代でも姓と名を持つ（部族の時代の姓は、氏族の名）。時代 2 以降は、まれに中の名がつく。呼び名は先頭の「名」 */
+  personFull: (civ, g, rng, era = 1) => { const l = languageOfGroup(g); if (!l) return null; const given = era >= 1 ? nameGen._given(civ, rng, l) : nameFor(civ, rng, l, "person"); let sur = nameFor(civ, rng, l, "person"), n = 0; while ((sur === given || given.includes(sur)) && n++ < 6) sur = nameFor(civ, rng, l, "person");
+    const mid = era >= 2 && rng() < 0.2 ? nameFor(civ, rng, l, "person") : null; return mid && mid !== given && mid !== sur ? `${given}・${mid}・${sur}` : `${given}・${sur}`; },
   /** v7.0.0: 集落（都市・町・村）の名。集団の言語の音から */
   place: (civ, g, rng) => { const l = languageOfGroup(g); return l ? compound(civ, rng, l, nameFor(civ, rng, l, "place", { max: 5 }), "place") : null; },
   /** 家名（〇〇家）。人名と同じ言語の音から */

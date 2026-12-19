@@ -97,7 +97,7 @@ export function setFinance(ctx, st, { key, value }) {
   const F = FINANCE[key], mi = ctx.civ.monthIndex; if (!st?.alive) return fail("その国家は存在しません"); if (!F) return fail("財政の項目が不正です");
   const v = Number(value); if (!Number.isFinite(v)) return fail("数値を入れてください"); const nv = r3(clamp(Math.round(v / F.step) * F.step, F.min, F.max)), cur = st.policy[key]; if (Math.abs(nv - cur) < 1e-9) return { ok: true, changed: false };
   const last = st.finLast?.[key]; if (last != null && mi - last < FINANCE_COOLDOWN) return fail(`${F.ja}は、あと ${FINANCE_COOLDOWN - (mi - last)} か月は変えられません`);
-  const cost = key === "tolerance" || key === "assimilation" || key === "autonomy" ? Math.round(Math.abs(nv - cur) * (10 + (st.pop ?? 0) * 0.0004)) : 0; if (cost > st.treasury) return fail(`費用 ${cost} が足りません`);
+  const cost = key === "tolerance" || key === "assimilation" || key === "autonomy" ? Math.round(Math.abs(nv - cur) * (10 + (st.pop ?? 0) * 0.0004)) : 0; if (cost > 0 && cost > st.treasury) return fail(`費用 ${cost} が足りません`); /* v7.11.1: 費用 0 の変更（税率・徴兵率）は、国庫が赤字でも通る。赤字の国こそ税率を動かす */
   st.treasury -= cost; st.policy[key] = nv; (st.finLast ??= {})[key] = mi; ctx._byState = null; return { ok: true, changed: true, before: cur, after: nv, cost };
 }
 export { playerRegimeOptions, changeScale };

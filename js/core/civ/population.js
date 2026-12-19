@@ -64,7 +64,7 @@ export function territoryOf(world, c) {
 const ensureCells = (world, g) => g.cells ?? (g.cells = territoryOf(world, g.cell));
 function occupancy(world, civ) { const occ = new Map(); for (const id in civ.groups) for (const c of ensureCells(world, civ.groups[id])) occ.set(c, (occ.get(c) ?? 0) + 1); return occ; }
 export function groupCapacity(world, g, occ) { // 領域のセルを、面積予算が尽きるまで密度×面積で積算（ほかの集団と重なるセルは按分）
-  let k = 0, left = cellBudgetKm2(world, g.cell, g.subsistence); const tm = densityMult(g);
+  let k = 0, left = cellBudgetKm2(world, g.cell, g.subsistence) * (g.span ?? 1); const tm = densityMult(g);
   for (const c of ensureCells(world, g)) { if (left <= 0) break; const a = Math.min(world.cell.areaKm2[c], left); k += cellDensity(world, c, g.subsistence, g.knowledge) * a / (occ.get(c) ?? 1); left -= a; }
   return k * tm; // v6.8.0: 技術による倍率を収容力に掛ける（旧版は計算するだけで掛けていなかった）
 }

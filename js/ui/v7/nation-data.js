@@ -2,6 +2,7 @@
 //   出来事の 2 つの一覧（国家運営／その他＝使節・日食・祭礼など）。読むだけ。比較表は docs/handoff/NATION_PAGE_GAP.md。
 import { h, n0, colorOf } from "../v6/common.js";
 import { S } from "../v6/store.js";
+import { totalPower } from "../../core/wcde/power.js";
 import { civ } from "./panels-common.js";
 import { H3, Mut } from "./ui.js";
 import { territoryOf } from "../../core/civ/population.js";
@@ -37,7 +38,7 @@ export function nationData(st) {
     kv("面積", F.area ? `${n0(F.area)} km²` : "—"), kv("人口密度", F.area ? `${(st.pop / F.area).toFixed(1)} 人/km²` : "—", "人口 ÷ 面積"),
     kv("最大都市", F.sets[0] ? `${F.sets[0].name}（${n0(F.sets[0].pop)} 人）` : "—"), kv("主要都市", F.sets.slice(0, 5).map((s) => s.name).join("・") || "—"),
     kv("公用語（最も多い言語）", F.lang ? civName(F.lang[0]) : "—"), kv("主な宗教", F.rel ? relName(F.rel[0]) : "—"),
-    kv("建国", yr(st.formedAt)), kv("国庫", n0(st.treasury)), kv("軍事力", n0(st.army)), kv("領域の区画数", n0(F.cells.size)),
+    kv("建国", yr(st.formedAt)), kv("国庫", n0(st.treasury)), kv("軍事力", n0((() => { try { return totalPower(c, st); } catch { return 0; } })()), "上部バー・戦争の見立てと同じ値（兵力×装備・練度・ドクトリン）"), kv("兵力", n0(st.army)), kv("領域の区画数", n0(F.cells.size)),
   ];
   const nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
     alEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "同盟"), h("b", {}, ...(F.allies.length || F.blocs.length ? [...F.blocs, ...F.allies.map((id) => F.nameOf(id))].join("・") : "—"))),

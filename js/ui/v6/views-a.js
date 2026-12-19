@@ -1,6 +1,7 @@
 // v6 UI: 地理・国家（一覧と 5 タブの詳細）。すべて Query で読み、Command で変える。
 import { openOrgChart } from "../v7/orgchart.js";
 import { orgFromIds } from "../../core/wcde/org.js";
+import { eraOf } from "../../core/wcde/era.js"; // v7.12: 組織図の要素の解禁
 import { axisOf, ECONOMY, STRUCTURE, IDEOLOGY } from "../../core/wcde/polity30.js";
 import {
   h,
@@ -282,7 +283,7 @@ export function stateDetail(st) {
 export function openStateOrg(st, mine) {
   const rg = regimeOf(st), offs = st.offices ?? [], can = st.alive && (mine || !controlled());
   const org0 = st.org && st.orgRegime === rg ? st.org : orgFromIds(rg, offs.length ? offs.map((o) => o.id) : defaultOffices(rg));
-  openOrgChart({ regime: rg, org: org0, title: `${st.name}の組織図`, live: { stateId: st.id }, onSave: can ? (o) => { S.notice = null; if (mine) act({ type: "state.setOrg", org: o }); else creator({ type: "state.setOrg", stateId: st.id, org: o }); S.hooks.panel(); } : () => {} });
+  openOrgChart({ regime: rg, org: org0, title: `${st.name}の組織図`, live: { stateId: st.id }, era: (() => { try { return eraOf(st); } catch { return 2; } })(), onSave: can ? (o) => { S.notice = null; if (mine) act({ type: "state.setOrg", org: o }); else creator({ type: "state.setOrg", stateId: st.id, org: o }); S.hooks.panel(); } : () => {} });
 }
 /* ---------- 官制・役職（v6.4.0）: 担当国（と創造主）は、いつでも組み替えられる ---------- */
 export function officesBox(st, mine, opts = {}) {

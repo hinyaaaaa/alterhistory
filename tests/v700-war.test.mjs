@@ -25,7 +25,7 @@ const occupy = (w, war, gids, side, byId) => { for (const gid of gids) { if (!wa
 
 console.log("=== 戦争目的 ===");
 await check("宣戦すると v7 の入れ物（目的・降伏・局面・記録）が付く。理由から既定の目的が決まる", () => {
-  const w = fresh(), { war, a, d } = mkWar(w); assert.equal(war.phase, "active"); assert.deepEqual(war.surrender, {}); assert.ok(Array.isArray(war.log)); assert.equal(war.goals.length, 1); assert.ok(war.goals[0].by === a.id && war.goals[0].target === d.id && ["territory", "throne"].includes(war.goals[0].kind), JSON.stringify(war.goals)); /* v7.5.0: 相手が世襲の国なら、既定の目的は「王位」になりうる（世界によって変わる） */
+  const w = fresh(), { war, a, d } = mkWar(w); assert.equal(war.phase, "active"); assert.deepEqual(war.surrender, {}); assert.ok(Array.isArray(war.log)); assert.equal(war.goals.length, 1); assert.ok(war.goals[0].by === a.id && war.goals[0].target === d.id && Object.keys(GOAL_KINDS).includes(war.goals[0].kind), JSON.stringify(war.goals)); /* v7.5.0: 相手が世襲の国なら、既定の目的は「王位」になりうる（世界によって変わる） */
   assert.deepEqual(defaultGoals("independence", "x", "y"), [{ by: "x", kind: "liberate", target: "x" }]); assert.deepEqual(defaultGoals("defense", "x", "y"), []);
 });
 await check("戦争目的の検証: 未知の種類・自国を対象・5 つ以上は不可。宣戦前に選んだ目的が保存される", () => {

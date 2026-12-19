@@ -12,6 +12,7 @@ import { confirmWar } from "./warconfirm.js";
 import { dieBtn } from "./wizard.js";
 import { REGIMES, regimeJa, regimeOf } from "../../core/wcde/regimes.js";
 import { effective } from "../../core/wcde/domains/effective.js";
+import { totalPower } from "../../core/wcde/power.js";
 import { UNIT_KINDS, formationsOf, SCHOOL_BY_ID } from "../../core/wcde/domains/military.js";
 import { SERVICES, SERVICE_KEYS, serviceOf, itemsOf } from "../../core/wcde/orbat.js";
 import { taxMult } from "../../core/civ/techfx.js";
@@ -338,7 +339,7 @@ export function tInfoV(st, mine) {
       metric("pop", "人口", n0(st.pop)),
       metric("coin", "国庫", n0(st.treasury), { color: "#d8b45a" }),
       metric("gear", "産業力", n0(effective(c, st, "industry"))),
-      metric("sword", "軍事力", n0(st.army), {
+      metric("sword", "軍事力", n0((() => { try { return totalPower(c, st); } catch { return 0; } })()), {
         color: "#d0605a",
         title: `軍事能力 ${(st.milBonus >= 0 ? "+" : "") + pct(st.milBonus ?? 0)}`,
       }),

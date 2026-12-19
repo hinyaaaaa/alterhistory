@@ -13,7 +13,7 @@ import { eraOf } from "./era.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 export const PRESS_KEYS = Object.freeze(["faith", "unrest", "fiscal", "hunger", "labor", "unity", "scale", "knowledge"]);
-export const PRESS_JA = Object.freeze({ faith: "信仰の対立", unrest: "民の不満", fiscal: "財政の逼迫", hunger: "飢え", labor: "労働の摩擦", unity: "国の一体性", scale: "統治の規模", knowledge: "知の遅れ" });
+export const PRESS_JA = Object.freeze({ faith: "信仰の対立", unrest: "民の不満", fiscal: "財政の逼迫", hunger: "飢え", labor: "労働の摩擦", unity: "一体化への求め", scale: "統治の見直しの求め", knowledge: "知の遅れ" });
 const r2 = (x) => Math.round(x * 100) / 100;
 
 /** 国の人口構成: 宗教・文化ごとの人数。dom は最大の宗教（無ければ null） */

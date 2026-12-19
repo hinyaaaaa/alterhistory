@@ -430,7 +430,7 @@ export function pSettings() {
     msg.textContent = "ZIP を作っています…";
     try {
       const evs = hasExternal(c) ? await collectRecords(c) : undefined,
-        r = await exportVaultZip(S.w.world, c, nm, { onProgress: prog, ...(evs ? { evs } : {}) });
+        r = await exportVaultZip(S.w.world, c, nm, { onProgress: prog, lean: false, eventNotes: true, decisionNotes: true, ...(evs ? { evs } : {}) });
       /* v6.20.0: 外部保存の履歴も出力に含める */ let n = 0;
       for (const part of r.parts) {
         dl(new Blob([part.bytes], { type: "application/zip" }), part.name);
