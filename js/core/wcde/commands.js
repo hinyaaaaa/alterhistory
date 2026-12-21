@@ -5,7 +5,7 @@ import { setPace } from "./pace.js";
 import { AUTHORITY as A, defineCommand, safeAdvance } from "./contract.js";
 import { foundAsPlayer, foundAsCreator, delegateToWorld, refreshCandidates, foundingOptions } from "./founding.js";
 import { setOrg, planUprising, startUprising, setOffices } from "./uprising.js";
-import { takeControl, releaseControl, creatorEditState, creatorRename } from "./control.js";
+import { takeControl, releaseControl, creatorEditState, creatorRename, creatorReligionSet } from "./control.js";
 import { reorganize, adoptDoctrine, setOrbat } from "./domains/military.js";
 import { applyDisplayEdit } from "./calendar.js";
 import { clockRun, ackNews, setSpeed, skipNews, timeOf } from "./clock.js";
@@ -97,7 +97,7 @@ export function registerCommands() {
   defineCommand("ops.nuclear", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId]; if (!st?.alive || !st.player) return { ok: false, error: "その国家は担当国ではありません" }; return nuclearStrike(w.sim.ctx, st, { target: c.target, group: c.group ?? null, scale: c.scale ?? "tactical" }); } });
   defineCommand("ops.nukeTargets", { authorities: [A.PLAYER], control: true, mutates: false, apply: (w, c) => ({ ok: true, list: nukeTargets(w.sim.ctx, w.civ.states[c.stateId], c.target, c.scale ?? "tactical") }) });
   defineCommand("pace.set", { authorities: [A.PLAYER, A.ADMIN], control: false, checkpoint: false, validate: (w, c) => (typeof c.mode === "string" && ["calm", "standard", "all"].includes(c.mode) ? null : { ok: false, error: "mode は calm / standard / all" }), apply: (w, c) => (setPace(w.civ, c.mode) ? { ok: true, effects: [], mode: c.mode } : { ok: false, error: "不明なモード" }) });
-  defineCommand("decision.resolve", { authorities: [A.PLAYER], control: true, checkpoint: true, validate: (w, c) => (typeof c.decisionId === "string" && typeof c.option === "string" ? null : { ok: false, error: "decisionId と option が必要です" }), apply: (w, c) => resolveDecision(w, { id: c.decisionId, option: c.option, extra: c.extra ?? null }) });
+  defineCommand("decision.resolve", { authorities: [A.PLAYER], control: true, checkpoint: true, validate: (w, c) => (typeof c.decisionId === "string" && typeof c.option === "string" ? null : { ok: false, error: "decisionId と option が必要です" }), apply: (w, c) => resolveDecision(w, { id: c.decisionId, option: c.option, extra: c.extra ?? null, auto: !!c.auto }) });
   // v6.12.0: 軍団（名前・兵力・指揮官を持つ部隊）の編成・人事・作戦命令。担当国家だけ。検証は corps.js（失敗したら何も変えない）
   const cs = (w, c) => { const st = w.civ.states[c.stateId]; if (!st?.alive) return null; ensureCorps(w.sim.ctx, st); return st; };
   const corpsCmd = (type, fn) => defineCommand(type, { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = cs(w, c); if (!st) return { ok: false, error: "その国家は存在しません" }; const r = fn(w.sim.ctx, st, c); if (r?.ok === false) return { ok: false, error: r.error ?? r.reason }; w.sim.ctx._byState = null; stepMilitaryPosts(w.sim.ctx, st); return { ok: true, result: r }; } });
@@ -165,6 +165,7 @@ corpsCmd("corps.order", (ctx, st, c) => setOrder(ctx, st, c));
   defineCommand("creator.setFlag", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorSetFlag(w.sim.ctx, c) });
   // v7.5.1: 担当国の間接的な工作（資金援助・報道・武器の供与・候補者の擁立・軍との接触）。直接命令の代わり
   defineCommand("ops.run", { authorities: [A.PLAYER], control: true, apply: (w, c) => { const st = w.civ.states[c.stateId]; const r = runOp(w.sim.ctx, st, { targetId: c.targetId ?? c.stateId, kind: c.kind, side: c.side }); return r.ok ? { ok: true, result: r } : { ok: false, error: r.error }; } });
+  defineCommand("creator.religion.set", { authorities: [A.CREATOR], phases: ["running"], apply: (w, c) => creatorReligionSet(w, c) }); // v7.12: 宗教の教義・戒律・教団の編集（固定つき）
   defineCommand("creator.rename", { authorities: [A.CREATOR], phases: ["founding", "running"], apply: (w, c) => creatorRename(w, c) });
   // 創造主の介入（計算値への一時的な補正。AI・プレイヤーは呼べない）
   defineCommand("creator.intervene", { authorities: [A.CREATOR], validate: (w, c) => { const p = planIntervention(w, c); return p.ok ? null : p; }, apply: (w, c) => createIntervention(w, c) });

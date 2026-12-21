@@ -45,7 +45,7 @@ function actionPhrase(r, io) {
 }
 const BURIAL = { royal_tomb: "王陵に葬られた", capital_grave: "に墓が営まれた", home_tomb: "故郷の墓所に葬られた", temple: "の神殿に葬られた", simple: "質素な墓に葬られた", cemetery: "の墓地に葬られた", common: "罪人として共同の墓に葬られた", unmarked: "墓標も立てられなかった", battlefield: "戦場の土に葬られた" };
 const ORIGIN = { home: "国内の家の出", noble: "貴族の家の出", merchant: "商家の出", clergy: "聖職者の家の出" };
-const spouseOrigin = (s, io) => (s.origin === "foreign" ? (s.originStateId && io.stateName?.(s.originStateId) ? `${io.stateName(s.originStateId)}の出身` : "他国の出身") : ORIGIN[s.origin] ?? "");
+const spouseOrigin = (s, io) => (s.origin === "foreign" ? (s.originStateId && io.stateName?.(s.originStateId) ? (s.daughterOf && io.figs?.(s.daughterOf)?.name ? `${io.stateName(s.originStateId)}の${io.figs(s.daughterOf).name}の娘` : `${io.stateName(s.originStateId)}の出身`) : "他国の出身") : ORIGIN[s.origin] ?? "");
 
 export function biographyOf(f, io) {
   const st = io.state, house = io.house, name = f.name, alive = f.diedAt == null, P = f.persona ?? null, E = P?.end ?? null;
@@ -203,6 +203,10 @@ export function biographyOf(f, io) {
   if (fam.length) sections.push({ title: "家族", paras: fam });
 
   // ---- 評価
+  // ---- 略年譜（Wikipedia の人物記事にある年表。重要な出来事を、年の順に 1 行ずつ。本文と重なっても、一覧として引ける）
+  { const rows = body.filter((r) => r.date?.year != null).sort((a, b) => IMPORTANT(b) - IMPORTANT(a)).slice(0, 14).sort((a, b) => (a.date.year - b.date.year) || ((a.date.month ?? 0) - (b.date.month ?? 0)));
+    const lines = []; if (born != null) lines.push([`${io.year(born)}年　生まれる。`]); for (const r of rows) lines.push([`${r.date.year}年${r.date.month ? `${r.date.month}月` : ""}　${strip(r.title)}。`]); if (f.diedAt != null) lines.push([`${io.year(f.diedAt)}年　没する。`]);
+    if (lines.length >= 5) sections.push({ title: "略年譜", paras: lines, list: true }); }
   const ev = [];
   if (tenure != null && rank != null && io.leaders.length > 1) ev.push([`在位の長さは、この国の歴代${io.leaders.length}人の為政者のうち${rank === 1 ? "最も長い" : `${rank}番目に長い`}。`]);
   if (enacted.length) ev.push([`在位中の国家行動では、${jn(enacted.slice(0, 5).map((x) => `「${x.d.ja}」`), "、")}${enacted.length > 5 ? `ほか${enacted.length - 5}件` : ""}を成し遂げた。`]);

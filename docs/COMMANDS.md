@@ -58,6 +58,7 @@
 | `creator.intervene` | creator_intervention | interventions | running |
 | `creator.killFigure` | creator_intervention | interventions | running |
 | `creator.makePeace` | creator_intervention | interventions | running |
+| `creator.religion.set` | creator_intervention | interventions | running |
 | `creator.rename` | creator_intervention | interventions | founding, running |
 | `creator.setFlag` | creator_intervention | interventions | running |
 | `creator.setLaw` | creator_intervention | interventions | running |

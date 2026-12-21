@@ -12,7 +12,7 @@ import { REGIMES, regimeOf, officeJa, canonRegime } from "./regimes.js";
 import { switchRegime, changeScale, playerRegimeOptions } from "./regime-evolution.js";
 import { normalizeFlag } from "../names/flag.js";
 import { LEADER_TRAITS } from "./founding.js";
-import { careerFromOrigin } from "./traits.js";
+import { pickLeaderTraits, careerFromOrigin } from "./traits.js";
 import { addShock, recentShocks } from "./shocks.js";
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r3 = (x) => Math.round(x * 1000) / 1000, fail = (error) => ({ ok: false, error });
 export const ORIGINS_HEREDITARY = Object.freeze(["王の子（嫡出）", "王の子（庶子）", "王の弟", "王の甥", "将軍", "宰相", "養子", "聖職者"]);
@@ -71,7 +71,7 @@ export function leaderCandidates(ctx, st, n = null, salt = "") {
   const heir = st.heirFigureId ? civ.figures?.[st.heirFigureId] : null; if (heir && heir.diedAt == null) out.push({ name: heir.name, look: Math.floor(rnd() * 12), age: Math.max(14, Math.round((mi - heir.bornAt) / 12)), traits: [pick(keys)], origin: "継承者", heir: true });
   n ??= out.length ? 1 + (rnd() < 0.3 ? 1 : 0) : her ? 2 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 5);
   const lang = languageOfGroup(g);
-  while (out.length < n) { const tr = []; while (tr.length < 2) { const k = pick(keys); if (!tr.includes(k)) tr.push(k); } const nm = pname(ctx.nameGen, civ, g, rnd) ?? (lang && civ.languages[lang] ? nameFor(civ, rnd, lang, "person") : null) ?? "名もなき人", origin = pick(origins), ar = ORIGIN_AGE.find(([re]) => re.test(origin)) ?? [/./, 26, 56]; out.push({ name: nm, look: Math.floor(rnd() * 12), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin }); }
+  const atWar = (st.warIds ?? []).some((w) => civ.wars?.[w]?.status === "active"); while (out.length < n) { const origin0 = pick(origins), tr = pickLeaderTraits(rnd, { era, origin: origin0, heredity: her, war: atWar, unrest: 1 - (st.stability ?? 0.5) }, 2); const nm = pname(ctx.nameGen, civ, g, rnd) ?? (lang && civ.languages[lang] ? nameFor(civ, rnd, lang, "person") : null) ?? "名もなき人", origin = origin0, ar = ORIGIN_AGE.find(([re]) => re.test(origin)) ?? [/./, 26, 56]; out.push({ name: nm, look: Math.floor(rnd() * 12), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin }); }
   return out;
 }
 /** 指導者の交代。mode: abdicate（退位を促す＝同じ家系）／depose（強制＝新しい王朝）／assassinated（暗殺。出来事側が呼ぶ） */

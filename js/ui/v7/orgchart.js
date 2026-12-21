@@ -13,7 +13,7 @@ import { S as APP, act, controlled } from "../v6/store.js";
 import { civ } from "./panels-common.js";
 import { traitJa, sgn, seatCandidates } from "./post-seats.js";
 
-const SHORT = { head: "元", gov: "政", leg: "立", jud: "司", mil: "軍", rel: "神" }, W = 168, H = 50, COL = { command: "#8fb7d8", appoint: "#d8b45a", oversee: "#e07a7a", fund: "#6fc28a", advise: "#b49be0" }, DASH = { command: "", appoint: "7 4", oversee: "2 3 7 3", fund: "10 3", advise: "2 4" };
+const SHORT = { head: "元", gov: "政", leg: "立", jud: "司", mil: "軍", rel: "神" }, W = 168, H = 50, COL = { command: "#8fb7d8", appoint: "var(--br)", oversee: "#e07a7a", fund: "#6fc28a", advise: "#b49be0" }, DASH = { command: "", appoint: "7 4", oversee: "2 3 7 3", fund: "10 3", advise: "2 4" };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 /** 組織図を開く。regime: 政体 id／org: 現在の組織図／onSave(org): 保存（検証済み）／title: 見出し */
@@ -39,12 +39,12 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
     for (const n of O.nodes) {
       const info = officeInfo(n.id), hit = q && (nameOf(n).includes(q) || byId.get(n.id)?.ja.includes(q)), sel = S.sel === n.id, from = S.from === n.id;
       const g = sv("g", { transform: `translate(${n.x} ${n.y})`, class: "ogc-n" + (sel ? " sel" : "") + (hit ? " hit" : ""), "data-node": n.id, onpointerdown: (e) => { e.stopPropagation(); if (S.tool === "move") { const [wx, wy] = toWorld(e); S.drag = { id: n.id, dx: wx - n.x, dy: wy - n.y, moved: false }; try { svg.setPointerCapture?.(e.pointerId); } catch { /* 合成イベントなど */ } S.sel = n.id; S.seat = null; panel(); } else { S.sel = n.id; if (!S.from) S.from = n.id; else { const a = S.from, b = n.id; S.from = null; if (a !== b) { const ex = O.links.find((l) => l.a === a && l.b === b && l.k === S.tool); if (ex) O.links = O.links.filter((l) => l !== ex); else O.links.push({ a, b, k: S.tool }); } } draw(); panel(); } } },
-        sv("rect", { width: W, height: H, rx: 9, fill: "var(--panel, #1b222b)", stroke: from ? "#fff" : sel ? "#d8b45a" : hit ? "#6fc28a" : "rgba(255,255,255,.22)", "stroke-width": sel || from || hit ? 2.2 : 1 }),
+        sv("rect", { width: W, height: H, rx: 9, fill: "var(--panel, #1b222b)", stroke: from ? "#fff" : sel ? "var(--br)" : hit ? "#6fc28a" : "rgba(255,255,255,.22)", "stroke-width": sel || from || hit ? 2.2 : 1 }),
         sv("text", { x: 10, y: 21, fill: "currentColor", "font-size": 13, "font-weight": 700 }, nameOf(n).length > 11 ? nameOf(n).slice(0, 10) + "…" : nameOf(n)),
         sv("title", {}, `${nameOf(n)}：${n.els.map((e) => ELEMENT_BY_ID[e]?.ja).filter(Boolean).join("、") || "要素なし"}`),
         sv("text", { x: 10, y: 39, fill: "currentColor", "font-size": 11, opacity: 0.85 }, (live && seatOf(n.id) ? (seatOf(n.id).holder.name ?? "空席") : `要素 ${n.els.length}${n.els.length ? "　" + (ELEMENT_BY_ID[n.els[0]]?.ja ?? "") : ""}`).slice(0, 20)),
         sv("text", { x: W - 8, y: H - 7, "text-anchor": "end", "font-size": 10, opacity: 0.7 }, `維持 ${info?.tier ?? 1}`), // v7.5.1: 役職の維持の重さ（段）
-        ...n.status.map((s, i) => sv("g", { transform: `translate(${W - 6 - (i + 1) * 20} -9)` }, sv("circle", { cx: 9, cy: 9, r: 9, fill: "#d8b45a" }), sv("text", { x: 9, y: 13, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "#222" }, SHORT[s]))));
+        ...n.status.map((s, i) => sv("g", { transform: `translate(${W - 6 - (i + 1) * 20} -9)` }, sv("circle", { cx: 9, cy: 9, r: 9, fill: "var(--br)" }), sv("text", { x: 9, y: 13, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "#222" }, SHORT[s]))));
       gn.append(g);
     }
     { const units = Math.round(O.nodes.reduce((a, n) => a + (officeInfo(n.id)?.tier ?? 1) + 0.06 * n.els.filter((e) => isUnlocked(ELEMENT_BY_ID[e], era, hered)).length, 0) * 10) / 10; up.textContent = `維持費 ${units} 段（人口が多いほど重い）`; up.title = "役職の維持の重さの合計。国庫から 3 か月ごとに引かれる"; }

@@ -1,5 +1,6 @@
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
 import { openPerson } from "../v7/person-view.js";
+import { assistBox } from "../v7/assist.js";
 import { h, lb, stat, btn, holdBtn, table, pct, n0, r2, colorOf, polityJa, vlist, sv } from "./common.js";
 import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
 import { lineageTree, nestedLineage, miniLineage } from "./trees.js";
@@ -10,6 +11,8 @@ export { pWar, pDiplo, pStats };
 import { notify } from "./notify.js";
 import { link, listRow, sectioned, clearHl, creatorBox, uprisingBox } from "./views-a.js";
 import { openWizard } from "./wizard.js";
+import { doctrineSections, doctrineEditor } from "./religion-view.js";
+import { SEVERITY_KEYS, SEVERITY_JA } from "../../core/wcde/aftermath.js";
 const back = (label, on) =>
   h(
     "div",
@@ -183,11 +186,14 @@ function entityDetail(kind, x, use) {
       ["発祥の区画", x.cell != null ? `区画 ${x.cell}` : "—"],
       ["名前の固定", x.nameFixed ? "固定（創造主の編集）" : "自動"],
     );
+  const doc = kind === "religion" ? doctrineSections(c, x) : null, ed = kind === "religion" ? doctrineEditor(x, (path, value) => creator({ type: "creator.religion.set", id: x.id, path, value })) : null; // v7.12: 教義・神々・教団・聖地
   return h(
     "div",
     { class: "dt rs" },
     h("b", {}, x.name),
     table(["項目", "内容"], rows),
+    ...(doc ?? (kind === "religion" ? [h("div", { class: "n" }, "教義は、時間が進むと自動で決まります。")] : [])),
+    ...(ed && !controlled() ? [ed] : []),
     h(
       "div",
       { class: "rowb" },
@@ -348,6 +354,10 @@ export function catastropheBox() {
   const mor = h("input", { id: "cat-mort", type: "number", value: 30, min: 1, max: 100, step: 1, style: "width:70px" }),
     sl = h("input", { type: "range", min: 1, max: 100, value: 30, style: "flex:1" }),
     rec = h("input", { id: "cat-rec", type: "number", value: 100, min: 1, style: "width:80px" });
+  // v7.12: 災厄の「壊れ方」（制度・記憶・都市・土地）と、生まれる宗教の数。指定しなければ、損失から自動で決まる
+  const sevAuto = h("input", { id: "cat-sev-auto", type: "checkbox", checked: "" }), sev = Object.fromEntries(SEVERITY_KEYS.map((k) => [k, h("input", { id: `cat-sev-${k}`, type: "number", min: 0, max: 100, step: 5, value: 50, disabled: "", style: "width:60px", "aria-label": `壊れ方 ${SEVERITY_JA[k]} %` })]));
+  sevAuto.onchange = () => { for (const k of SEVERITY_KEYS) sev[k].disabled = sevAuto.checked; };
+  const relCount = h("select", { id: "cat-rel", "aria-label": "災厄から生まれる宗教の数" }, h("option", { value: "" }, "自動（損失で決まる）"), ...[1, 2, 3].map((k) => h("option", { value: String(k) }, `${k} つ（エンゲル教を含む）`)));
   const warn = h("small", { id: "cat-warn", class: "g" }, ""),
     sync = (from) => {
       const v = Math.max(1, Math.min(100, Number(from.value) || 1));
@@ -363,6 +373,8 @@ export function catastropheBox() {
       reason: why.value,
       mortality: Number(mor.value) / 100,
       recoveryYears: Number(rec.value),
+      severity: sevAuto.checked ? undefined : Object.fromEntries(SEVERITY_KEYS.map((k) => [k, Math.max(0, Math.min(100, Number(sev[k].value) || 0)) / 100])),
+      religionCount: relCount.value ? Number(relCount.value) : undefined,
     });
     if (r.ok && S.w.civ.wcde.phase === "founding") S.hooks.founding?.();
   };
@@ -375,6 +387,10 @@ export function catastropheBox() {
     why,
     h("div", { class: "rowb" }, h("small", {}, "人口の損失 %"), mor, sl),
     h("div", { class: "rowb" }, h("small", {}, "復活までの年数"), rec),
+    h("div", { class: "rowb" }, h("small", {}, "壊れ方を自動にする"), sevAuto),
+    h("div", { class: "rowb" }, ...SEVERITY_KEYS.flatMap((k) => [h("small", {}, `${SEVERITY_JA[k]} %`), sev[k]])),
+    h("div", { class: "rowb" }, h("small", {}, "生まれる宗教"), relCount),
+    h("div", { class: "n" }, "災厄のあとは、エンゲル教が必ず生まれ、損失に応じて最大 2 つの新しい教えが加わります。"),
     warn,
     h("div", { class: "rowb" }, holdBtn("災厄を起こす", go, "p", { id: "cat-go" })),
     ...log.map((r) =>
@@ -397,7 +413,7 @@ export function catastropheBox() {
   );
 }
 /* ---------- 世界設定・出力・バージョン ---------- */
-export function pSettings() {
+function pSettingsBase() {
   const c = civ(),
     cf = c.wcde.config,
     T = timeOf(c),
@@ -551,4 +567,11 @@ export function fileLoader(done) {
     inp,
     btn("保存ファイルを読み込む", () => inp.click(), "", { id: "load" }),
   );
+}
+
+/** 設定（v7.12: 担当国の補助の欄を末尾に足す） */
+export function pSettings() {
+  const box = pSettingsBase();
+  box.append(assistBox());
+  return box;
 }

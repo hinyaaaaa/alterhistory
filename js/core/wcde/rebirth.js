@@ -9,6 +9,7 @@ import { createWcdeCiv, runPrehistory } from "./prehistory.js";
 import { finalizeLanguages } from "./domains/language.js";
 import { defineReligions } from "./domains/religion.js";
 import { refreshCandidates } from "./founding.js";
+import { ruinClues } from "./aftermath.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const U = (civ, ...p) => (hashSeed(civ.historySeed, "rebirth", ...p) % 1000003) / 1000003;
@@ -49,8 +50,8 @@ export function recordRuins(w) {
 export function stepRuins(ctx) {
   const { civ, world } = ctx, R = civ.wcde.ruins; if (!R?.length) return; const mi = civ.monthIndex;
   for (const r of R) { if (r.found) continue; let best = null, bd = 260; for (const g of Object.values(civ.groups)) { if (!g.stateId || g.pop < 300) continue; const d = distKm(world, g.cell, r.cell); if (d < bd) { bd = d; best = g; } }
-    if (!best || U(civ, r.id, mi, "f") > 0.18) continue; const st = civ.states[best.stateId]; if (!st?.alive) continue; r.found = { at: mi, by: st.id };
-    makeEvent(civ, ctx.ids, { kind: "ruin_discovered", title: `${st.name}の領内で、旧世界の${r.name ? `「${r.name}」` : "名もなき都市"}の遺跡が見つかった${r.state ? `（${r.state}の栄えた地）` : ""}`, participants: [{ entityId: st.id, role: "state" }], location: { cell: r.cell }, facts: { ruin: r.id }, provenance: "simulation" }); }
+    if (!best || U(civ, r.id, mi, "f") > 0.18) continue; const st = civ.states[best.stateId]; if (!st?.alive) continue; r.found = { at: mi, by: st.id }; const clues = ruinClues(ctx, r, st); // v7.12: 遺跡は、失った技術の手がかり（最大 2 つ/集団）になる
+    makeEvent(civ, ctx.ids, { kind: "ruin_discovered", title: `${st.name}の領内で、旧世界の${r.name ? `「${r.name}」` : "名もなき都市"}の遺跡が見つかった${r.state ? `（${r.state}の栄えた地）` : ""}`, participants: [{ entityId: st.id, role: "state" }], location: { cell: r.cell }, facts: { ruin: r.id, clues }, provenance: "simulation", ...(clues ? { why: `近くの集団が、遺物から失った技の手がかり（${clues} 件）を得た` } : {}) }); }
 }
 
 /** 世界を完全に滅ぼし、先史時代からやり直す。civ は同じオブジェクトのまま中身を入れ替える（外の参照が切れない）。建国の段階（founding）に戻る */

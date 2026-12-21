@@ -3,6 +3,7 @@
 import { h, btn, pct, n0, bar, face, FACTION_JA, FACTION_COL } from "./common.js";
 import { S, act } from "./store.js";
 import { notify } from "./notify.js";
+import { tryAssist } from "../v7/assist.js";
 import { pendingOf } from "../../core/wcde/decision-state.js";
 import { newsOf } from "../../core/wcde/clock.js";
 import { DECISION_JA } from "../../core/wcde/decisions.js";
@@ -150,6 +151,7 @@ export function renderDecision() {
   }
   const d = q[0],
     battle = d.kind === "battle";
+  if (!battle && tryAssist(civ, d)) { S.hooks.render?.(); return; } // v7.12: 同じ選択が続いた決断は、補助が前回と同じ選択をする
   if (d.kind === "conference" && S.screen?.key === "peace" && S.screen.warId === d.payload?.warId) { m.hidden = true; m.replaceChildren(); return; } // v7.6: 会議の机を開いている間は、決断の窓を隠す
   m.hidden = false;
   m.classList.toggle("battle", battle);

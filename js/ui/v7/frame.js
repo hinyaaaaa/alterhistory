@@ -69,9 +69,11 @@ export function openDialog({ title, build, footer = [], wide = false }) {
 export const closeDialog = () => $("#dg")?.classList.remove("on");
 export const dialogOpen = () => !!$("#dg")?.classList.contains("on");
 
-/* ---------- 通知（下端の右に最大 3 枚）。sev: "k" 重大（縁が赤く光り、確認するまで残る）／"n" 通常／"ok" お知らせ ---------- */
+/* ---------- 通知（下端の右に最大 3 枚）。sev: "k" 重大（縁が赤く光る。10 秒で消える）／"n" 通常／"ok" お知らせ ---------- */
 const MAX_TOASTS = 3;
-export function toast({ sev = "n", head = "通知", title, body = "", ms = 6000, onConfirm = null, confirm = "確認" }) {
+/** 通知の寿命。種類によらず 10 秒で消える（確認の札を押せば先に消える）。 */
+export const TOAST_LIFE_MS = 10000;
+export function toast({ sev = "n", head = "通知", title, body = "", onConfirm = null, confirm = "確認" }) {
   const box = $("#toasts");
   if (!box) return null;
   const t = h("div", { class: "v-ts " + (sev === "k" ? "k" : sev === "ok" ? "ok" : ""), role: sev === "k" ? "alert" : "status" }, h("div", {}, h("small", {}, head), h("b", {}, title), body ? h("p", {}, body) : null), h("button", { class: "v-btn g s", onclick: () => off() }, confirm));
@@ -82,6 +84,6 @@ export function toast({ sev = "n", head = "通知", title, body = "", ms = 6000,
   };
   box.append(t);
   while (box.children.length > MAX_TOASTS) box.firstElementChild.remove();
-  if (sev !== "k" && ms) t.__t = setTimeout(() => t.remove(), ms);
+  t.__t = setTimeout(() => t.remove(), TOAST_LIFE_MS);
   return t;
 }

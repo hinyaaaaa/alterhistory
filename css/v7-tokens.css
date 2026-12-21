@@ -27,8 +27,11 @@
   /* 書体 */
   --mi: "Zen Old Mincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
   --go: "Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif;
+  --font-ui: var(--go);
   --nm: "Barlow Condensed", "Zen Kaku Gothic New", "Noto Sans CJK JP", sans-serif;
   /* 寸法（基準 1280×853） */
+  --lh-body: 1.75; /* 読む文章の行間 */
+  --lh-ui: 1.4; /* ボタン・表・短い行の行間 */
   --top-h: 60px;
   --rail-w: 64px;
   --lp-w: 380px;

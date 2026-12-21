@@ -683,7 +683,7 @@ function peaceTab() {
                 href: "#",
                 onclick: (e) => {
                   e.preventDefault();
-                  S.hub = "war";
+                  S.hub = "wars";
                   S.war = w.id;
                   S.hooks.render();
                 },

@@ -50,6 +50,7 @@ export const composeStateName = (base0, polity, via, year = null, sfx = "", opt 
 }; // v7.5 A: 語根がすでに称号で終わっていても（「大日本帝国」）、称号を二重にしない
 /** 政体が変わったときの国号の改称。変わらなければ null */
 export function retitle(st, polity, year = null) {
+  if (st.nameFamily && st.nameFamily !== "monarchy" && st.nameFamily !== "republic") return null; // v7.12: 災厄後のカタログの国名のうち、政体の称号でないもの（連合・同盟・戦線・評議会・企業系・号なしなど）は、政体が変わっても改称しない
   if (!st.nameBase && !FORMS.some((f) => String(st.name).endsWith(f))) return null; // 創造主が付けた名前など、称号のない名前は改めない
   const base = bareBase(baseOfState(st)); if (!st.nameBase && [...base].length < 2) return null; // v7.5 A: 「中国」のように語根が 1 文字になる名前は、自動で改称しない
   const next = composeStateName(base, polity, st.via, year, st.nameSfx ?? "", { dep: st.dependency?.kind ?? null, small: (st.pop ?? 0) > 0 && st.pop < 20000 });

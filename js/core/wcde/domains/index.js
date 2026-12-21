@@ -4,6 +4,11 @@ import { makeEvent } from "../../civ/events.js";
 import { stepEcosystem, ecoMult, checkEco } from "./ecosystem.js";
 import { stepLanguage, nameGen, nameLangOf } from "./language.js";
 import { stepReligion } from "./religion.js";
+import { stepReligionFx } from "../religion-fx.js";
+import { stepLetters } from "../letters.js";
+import { stepAftermath } from "../aftermath.js";
+import { stepContact } from "../contact.js";
+import { stepMaterial } from "../material.js";
 import { stepEconomy } from "./economy.js";
 import { stepPolitics } from "./politics.js";
 import { stepMilitary } from "./military.js";
@@ -41,12 +46,17 @@ export function wcdeExtension(ticker, ctx) {
   ctx.character = ctx.civ.options.wcde ? { affinity: (a, b) => affinity(ctx, a, b) } : null; ctx.covert = ctx.civ.options.wcde ? { cost: (st) => opCost(st, "press"), run: (st, t) => aiRunOp(ctx, st, t) } : null; // v7.5.1: 国の相性・AI の工作
   ctx.warOps = ctx.civ.options.wcde ? { init: initWar, step: stepWar, finalize, finalName: finalWarName, monthly, canReach, seaTargets, settle } : null; // v6.1.0 M6: 作戦・会戦の戦争モデル（WCDE の世界だけ）
   ctx.taxFactor = (st) => (ctx.civ.options.wcde ? effective(ctx.civ, st, "taxRevenue") * (1 + stateFx(st).tax) : 1); // 財政への介入（税収の倍率）
-  if (ctx.civ.options.wcde) { const sm0 = ctx.stateMult; ctx.stateMult = (g) => { const st = g.stateId ? ctx.civ.states[g.stateId] : null; return (sm0 ? sm0(g) : 1) * (st && ctx.civ.wcde?.adjust?.[st.id]?.popCapacity ? effective(ctx.civ, st, "popCapacity") : 1); }; } // 人口への介入（収容力の倍率）
+  if (ctx.civ.options.wcde) { const sm0 = ctx.stateMult; ctx.stateMult = (g) => { const st = g.stateId ? ctx.civ.states[g.stateId] : null; return (sm0 ? sm0(g) : 1) * (st && ctx.civ.wcde?.adjust?.[st.id]?.popCapacity ? effective(ctx.civ, st, "popCapacity") : 1) * (1 + (st?.relFx?.pop ?? 0)); }; } // v7.12: 宗教の戒律（禁欲・多妻の容認など）の人口の係数（±3% まで） // 人口への介入（収容力の倍率）
   ctx.ecoMult = (g) => (ctx.civ.options.wcde ? ecoMult(ctx.world, ctx.civ, g) : 1); // 収容力への生態系の倍率
   ticker.register("ecosystem", stepEcosystem, "stepEcosystem", { every: 12, offset: 5 });
   ticker.register("interventions", stepInterventions, "stepInterventions"); // 仕様 §5.2 手順2: 介入補正の減衰（当月の有効値を確定）
   ticker.register("culture", stepLanguage, "stepLanguage");
   ticker.register("culture", stepReligion, "stepReligion");
+  ticker.register("culture", stepReligionFx, "stepReligionFx", { every: 12, offset: 4 }); // v7.12: 宗教の効果と聖地・巡礼路（年 1 回）
+  ticker.register("culture", stepAftermath, "stepAftermath", { every: 12, offset: 6 }); // v7.12: 災厄後の段階・生まれる宗教（エンゲル教を含む）・遺跡の朽ち
+  ticker.register("tech", stepLetters, "stepLetters", { every: 12, offset: 3 }); // v7.12: 文字・聖典・学問の機関（年 1 回）
+  ticker.register("disaster", stepContact, "stepContact", { every: 12, offset: 8 }); // v7.12: 交易路・疫病・探検と植民（年 1 回）
+  ticker.register("people", stepMaterial, "stepMaterial", { every: 12, offset: 10 }); // v7.12: 建築・芸術・世界遺産・食文化（年 1 回）
   ticker.register("economy", stepEconomy, "stepEconomy", { every: 3 });
   ticker.register("politics", stepPolitics, "stepPolitics", { every: 3 });
   ticker.register("politics", stepRegimeEvolution, "stepRegimeEvolution");

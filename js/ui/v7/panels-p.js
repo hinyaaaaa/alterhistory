@@ -18,7 +18,7 @@ import { pMilitary } from "../v6/military.js";
 import { pWar } from "../v6/war.js";
 import { pDiplo } from "../v6/diplo.js";
 import { allianceBlocs, blocName } from "../v6/alliance.js";
-import { pStats } from "../v6/stats.js";
+import { pStatsV7 } from "./stats-view.js";
 import { pEntity } from "../v6/views-b.js";
 import { openNationFull, openTech, openDoctrine, openInfoEdit, openActions } from "./screens.js";
 import { actionsSummary } from "./actions-view.js";
@@ -33,13 +33,14 @@ export function alertsOf(st) {
     const w = c.wars[wid];
     if (!w || w.status !== "active") continue;
     const foe = [...w.sides.a, ...w.sides.d].filter((x) => x !== st.id)[0];
-    out.push({ c: "var(--dn)", t: `${w.name ?? stateName(foe) + "との戦争"}が続いている`, s: "戦争", go: () => { S.hub = "war"; S.war = w.id; S.hooks.render(); } });
+    out.push({ c: "var(--dn)", t: `${w.name ?? stateName(foe) + "との戦争"}が続いている`, s: "戦争", go: () => { S.hub = "wars"; S.war = w.id; S.hooks.render(); } });
   }
   if (st.stability < 0.35) out.push({ c: "var(--dn)", t: `安定度が低い（${Math.round(st.stability * 100)}）`, s: "内政", go: () => { S.hub = "domestic"; S.hooks.render(); } });
   if (st.treasury < 0) out.push({ c: "var(--dn)", t: "国庫が赤字", s: "内政", go: () => { S.hub = "domestic"; S.hooks.render(); } });
   const leg = st.politics ? effective(c, st, "legitimacy") : 1;
   if (leg < 0.35) out.push({ c: "var(--wa)", t: `正統性が低い（${Math.round(leg * 100)}）`, s: "内政", go: () => { S.hub = "domestic"; S.hooks.render(); } });
   if (st.arc && st.arc.kind !== "election") out.push({ c: "var(--wa)", t: `政局が動いている（${{ revolution: "革命", coup: "軍の掌握", reform: "制度改革" }[st.arc.kind] ?? "政変"}の${st.arc.stage === "crisis" ? "山場" : "前兆"}）`, s: "内政", go: () => { S.hub = "domestic"; S.hooks.render(); } });
+  for (const pre of Object.values(st.evPre ?? {}).sort((a, b) => a.at - b.at).slice(0, 2)) out.push({ c: "var(--wa)", t: pre.text, s: `前触れ・あと ${Math.max(1, pre.at - c.monthIndex)} か月ほど`, go: () => { S.hub = "status"; S.hooks.render(); } });
   const pend = pendingOf(c).length;
   if (pend) out.push({ c: "var(--wa)", t: `決断が${pend}件、待っている`, s: "決断", go: () => S.hooks.render() });
   return out;
@@ -61,10 +62,10 @@ export function pStatus() {
   const dd = (k) => (pv ? cur[k] - pv[k] : null), ser = (k) => a.map((x) => x[k]);
   const money = cur.tax + cur.trade;
   // v7.9: 安定度・国庫の現在値は上部バーにあるので、ここでは「前月との差と推移」だけを出す（数字の三重表示をやめた）。月が進むまで差が無いものは出さない
-  box.append(chg("税収（月額）", n0(money), Delta(pv ? money - (pv.tax + pv.trade) : null, { digits: 0 }), pv ? `前月 ${n0(pv.tax + pv.trade)}` : "", a.map((x) => x.tax + x.trade), [["税", "+" + n0(cur.tax)], ["交易", "+" + n0(cur.trade)]], "#7fc29a"));
+  box.append(chg("税収（月額）", n0(money), Delta(pv ? money - (pv.tax + pv.trade) : null, { digits: 0 }), pv ? `前月 ${n0(pv.tax + pv.trade)}` : "", a.map((x) => x.tax + x.trade), [["税", "+" + n0(cur.tax)], ["交易", "+" + n0(cur.trade)]], "var(--ok)"));
   if (pv) box.append(
-    chg("安定度の推移", null, Delta(dd("stability") * 100, { digits: 0 }), `前月 ${Math.round(pv.stability * 100)}`, ser("stability"), [], "#e0806f"),
-    chg("国庫の推移", null, Delta(dd("treasury"), { digits: 0 }), `前月 ${n0(pv.treasury)}`, ser("treasury"), [], "#9db4c0"),
+    chg("安定度の推移", null, Delta(dd("stability") * 100, { digits: 0 }), `前月 ${Math.round(pv.stability * 100)}`, ser("stability"), [], "var(--dn)"),
+    chg("国庫の推移", null, Delta(dd("treasury"), { digits: 0 }), `前月 ${n0(pv.treasury)}`, ser("treasury"), [], "var(--ac)"),
   );
   { // v7.3.0: 起きた出来事も、ここに出す（通知だけにしない）。直近 3 か月の、この国に関わる記録
     const mi = c.monthIndex, evs = [], KINDS = new Set(["event_precursor"]);
@@ -78,10 +79,9 @@ export function pStatus() {
     const tot = totalSupport(P), rows = Object.entries(P.factions ?? {}).sort((x, y) => y[1].influence - x[1].influence), inf = rows.reduce((q, [, v]) => q + v.influence, 0) || 1;
     box.append(
       H3("支持層"),
-      h("div", { class: "v-card v-sup" }, Ring(tot, "総合支持"), h("div", { style: "flex:1;min-width:0" }, ...rows.slice(0, 6).map(([k, v]) => h("div", { class: "v-sr", title: `影響 ${pct(v.influence)}・支持 ${pct(v.support)}` }, h("span", {}, `${FACTION_JA[k] ?? k} ${Math.round((v.influence / inf) * 100)}%`), Gauge(v.support, FACTION_COL[k] ?? "#9db4c0"), h("em", {}, Math.round(v.support * 100)))))),
+      h("div", { class: "v-card v-sup" }, Ring(tot, "総合支持"), h("div", { style: "flex:1;min-width:0" }, ...rows.slice(0, 6).map(([k, v]) => h("div", { class: "v-sr", title: `影響 ${pct(v.influence)}・支持 ${pct(v.support)}` }, h("span", {}, `${FACTION_JA[k] ?? k} ${Math.round((v.influence / inf) * 100)}%`), Gauge(v.support, FACTION_COL[k] ?? "var(--ac)"), h("em", {}, Math.round(v.support * 100)))))),
     );
   }
-  box.append(H3("国の情報"), h("div", { class: "v-acts", style: "margin-top:0" }, Btn("国名・政体・指導者・国旗", () => openInfoEdit(st.id), "g", { size: "s" }), Btn("国の詳細", () => openNationFull(st.id), "g", { size: "s" })));
   return box;
 }
 
@@ -90,28 +90,52 @@ export function pDomestic() {
   const st = me(), c = civ(), box = h("div", {}, H2("02", "内政"));
   if (!st) return box;
   const sample_ = sample(c, st).at(-1), money = sample_.tax + sample_.trade;
+  // 1. 元首と国（旧・状況の「国の情報」）。王家などは、その国にあるものだけを出す
+  const L = st.leader, fig = st.leaderFigureId ? c.figures?.[st.leaderFigureId] : null, house = fig?.houseId ? c.houses?.[fig.houseId] : null;
+  const nm = personLink(h("b", { style: "font:700 18px var(--mi)" }, L?.name ?? "（元首なし）"), st.leaderFigureId);
+  box.append(H3("元首と国"), h("div", { class: "v-card" }, nm, h("div", { class: "v-mut", style: "margin-top:4px" }, [polityJa(st.polity), L?.title, house ? `${house.name}の家系` : null].filter(Boolean).join("・")), h("div", { class: "v-acts" }, Btn("国の詳細", () => openNationFull(st.id), "g", { size: "s" }), Btn("国名・政体・元首・国旗", () => openInfoEdit(st.id), "g", { size: "s" }))));
+  // 2. 国家行動（法・決断・交渉・行政命令・国家計画。全画面の行動・政変へつなぐ入口）
+  box.append(actionsSummary(st, true, openActions)); // v7.9: 国家行動（法・決断・交渉・行政命令・国家計画）。財政の次＝国の規則を決める場所
+  // 3. 財政
   box.append(H3("財政", "割合を滑り棒で決める"));
   for (const key of ["tax", "mobilization", "tolerance", "assimilation", "autonomy"]) {
     const F = FINANCE[key];
     box.append(Slider({ label: F.ja, min: F.min, max: F.max, step: F.step, value: st.policy[key], fmt: (v) => Math.round(v * 100) + "%", id: "fin-" + key, onchange: (v) => { act({ type: "state.setFinance", stateId: st.id, key, value: v }); S.hooks.panel(); } }));
   }
   box.append(h("div", { class: "v-card", style: "display:flex;justify-content:space-between;align-items:baseline" }, h("span", { class: "v-mut" }, "月の収入（税＋交易）"), h("b", { class: "v-num", style: "font-size:22px;color:var(--ok)" }, "+" + n0(money))));
-  box.append(actionsSummary(st, true, openActions)); // v7.9: 国家行動（法・決断・交渉・行政命令・国家計画）。財政の次＝国の規則を決める場所
-  { // v7.3.0: 軍の状態（装備・練度・軍事能力・要塞）は、軍の画面ではなく内政に置く（国の体力の一部）
-    const e = (k) => effective(c, st, k), rows = [["装備", e("equipLevel"), "#d8b45a"], ["練度", e("readiness"), "#9fbf8a"], ["軍事能力", Math.min(1, Math.max(0, 0.5 + (st.milBonus ?? 0))), "#d0605a"], ["要塞", Math.min(1, st.defense ?? 0), "#8fb3b0"]];
-    box.append(H3("軍の状態", "技術・財政・ドクトリンで決まる"), h("div", { class: "v-card v-milst" }, ...rows.map(([k, v, col]) => h("div", { class: "v-sr" }, h("span", {}, k), Gauge(Math.max(0, Math.min(1, v)), col), h("b", {}, Math.round(v * 100))))));
-  }
-  box.append(H3("技術と軍事ドクトリン"), h("div", { class: "v-acts", style: "margin-top:0" }, Btn("技術ツリー", () => openTech(st.id), "g", { size: "s", id: "open-tech" }), Btn("軍事ドクトリン", () => openDoctrine(st.id), "g", { size: "s", id: "open-doctrine" })));
+  // 4. 役職・組織図
   box.append(H3("役職"), legacy(h("div", {}, officesBox(st, true, { bare: true }))));
   return box;
 }
+// 軍の状態（装備・練度・軍事能力・要塞）は、軍隊のページへ移した
+export const milStateBox = (st, c) => {
+  const box = h("div", {});
+  {
+    const e = (k) => effective(c, st, k), rows = [["装備", e("equipLevel"), "var(--br)"], ["練度", e("readiness"), "var(--ok)"], ["軍事能力", Math.min(1, Math.max(0, 0.5 + (st.milBonus ?? 0))), "var(--dn)"], ["要塞", Math.min(1, st.defense ?? 0), "var(--ac)"]];
+    box.append(H3("軍の状態", "技術・財政・ドクトリンで決まる"), h("div", { class: "v-card v-milst" }, ...rows.map(([k, v, col]) => h("div", { class: "v-sr" }, h("span", {}, k), Gauge(Math.max(0, Math.min(1, v)), col), h("b", {}, Math.round(v * 100))))));
+  }
+  return box;
+};
 
 /* ---------- 軍と戦争 ---------- */
 export function pWarP() {
-  const box = h("div", {}, H2("03", "軍と戦争"));
-  // v7.5.0: 戦争と軍団は別の面に分ける（長い 1 枚の縦並びをやめる）。戦争の面は進行中を先に、終結した戦争は畳む
-  const tab = S.warTab ?? "war", n = Object.values(civ().wars ?? {}).filter((x) => x.status === "active").length;
-  box.append(Tabs([["war", `戦争${n ? `（進行中 ${n}）` : ""}`], ["army", "軍団・兵科"]], tab, (k) => { S.warTab = k; S.hooks.panel(); }), tab === "war" ? legacy(pWar()) : legacy(pMilitary()));
+  // 軍隊: 軍団の編成・指揮官・兵力・練度・兵科。戦争そのものは「戦争履歴」へ分けた（v7.12）
+  const box = h("div", {}, H2("03", "軍隊")), st = me();
+  if (st) box.append(milStateBox(st, civ()));
+  box.append(legacy(pMilitary()));
+  return box;
+}
+/** 戦争履歴: 進行中の戦争を先頭に、終結した戦争。宣戦・講和・参戦要請は外交の行動として別にある */
+export function pWarsHist(no = "07") {
+  const box = h("div", {}, H2(no, "戦争履歴"));
+  box.append(legacy(pWar()));
+  return box;
+}
+/** 技術・ドクトリン: 全画面で開く。パネル側は入口のボタンだけ */
+export function pTechP() {
+  const st = me(), box = h("div", {}, H2("05", "技術・軍事ドクトリン"));
+  if (!st) return box;
+  box.append(Mut("技術ツリーと軍事ドクトリンは、全画面で見ます。"), Btn("全画面で開く", () => { S.screen = { key: "techdoc", id: st.id }; S.hooks.panel(); }, "pri", { wide: true }));
   return box;
 }
 
@@ -131,45 +155,69 @@ export function relationList(baseId, cap = 60) {
   for (const { s, r } of shown) box.append(Row({ color: colorOf(s.id), title: s.name, sub: `${s.leader?.name ?? "—"}・人口 ${n0(Math.round(s.pop / 10000))}万`, tag: r.k === "-" ? null : { t: r.ja && r.ja !== REL_NAME[r.k] ? `${REL_NAME[r.k]}・${r.ja}` : REL_NAME[r.k], c: REL_TAG[r.k] }, onclick: () => S.hooks.select(s.id) }));
   return box;
 }
+/** v7.12: 外交の一覧。フィルタの札で切り替える形をやめ、関係ごとの区画（戦争中／同盟・従属／友好／敵対／ほか）に分けて、全体を一度に見渡せるようにした。
+ *  上に件数の帯。各区画は 6 国まで出し、残りは「ほか N 国」で開く。行を押すと国のカード（そこから外交・宣戦）。 */
+function relationGroups(baseId) {
+  const c = civ(), base = c.states[baseId], rows = aliveStates().filter((s) => s !== base).map((s) => ({ s, r: relOf(c, base, s) }));
+  const GROUPS = [["war", "戦争中", (x) => x.r.ja === "戦争中", "var(--dn)"], ["a", "同盟・従属", (x) => x.r.k === "a" || x.r.k === "v", "var(--ok)"], ["f", "友好", (x) => x.r.k === "f", "var(--bl)"], ["h", "敵対", (x) => x.r.k === "h", "var(--wa)"], ["n", "ほかの国", () => true, "var(--mu)"]];
+  const left = new Set(rows), box = h("div", { class: "v-rg" }), strip = h("div", { class: "v-rstrip" }); box.append(strip);
+  const open = (S.relOpen ??= {});
+  for (const [k, ja, test, col] of GROUPS) {
+    const list = [...left].filter(test).sort((x, y) => y.s.pop - x.s.pop); for (const x of list) left.delete(x);
+    strip.append(h("div", { class: "v-rs", style: `--c:${col}` }, h("b", {}, String(list.length)), h("small", {}, ja)));
+    if (!list.length) continue;
+    const more = list.length > 6 && !open[k], show = more ? list.slice(0, 6) : list;
+    box.append(h("div", { class: "v-rh", style: `--c:${col}` }, ja, h("small", {}, ` ${list.length}`)));
+    for (const { s, r } of show) box.append(Row({ color: colorOf(s.id), title: s.name, sub: `${s.leader?.name ?? "—"}・人口 ${n0(Math.round(s.pop / 10000))}万`, tag: r.k === "-" ? null : { t: r.ja && r.ja !== REL_NAME[r.k] ? `${REL_NAME[r.k]}・${r.ja}` : REL_NAME[r.k], c: REL_TAG[r.k] }, onclick: () => S.hooks.select(s.id) }));
+    if (more) box.append(h("button", { class: "v-more", onclick: () => { open[k] = true; S.hooks.panel(); } }, `ほか ${list.length - 6} 国を見る`));
+  }
+  return box;
+}
 export function pDiploP() {
   const st = me(), c = civ(), box = h("div", {}, H2("04", "外交"));
   if (!st) return box;
-  { // v7.9.x M3: 外交の危機。宣戦の前の段階（抗議・最後通牒・動員）。画面は js/ui/v79/m2m3.js
-    const live = Object.values(c.wcde?.crises ?? {}).filter((k) => ["tension", "protest", "ultimatum", "mobilizing"].includes(k.stage) && (k.a === st.id || k.b === st.id || k.blocs?.a?.includes(st.id) || k.blocs?.b?.includes(st.id)));
-    box.append(H3("外交の危機", live.length ? `${live.length} 件` : "いまはありません"), Btn("危機の画面を開く", () => { S.screen = { key: "crisis", id: st.id }; S.hooks.panel(); }, live.length ? "pri" : ""));
-  }
-  // v7.7: 相手の国を選んでいるときは、その国への行動（和解・制裁・宣戦・条約）を先頭に出す（以前は全体の表の下で、約 2 画面分スクロールが要った）
+  // 外交の危機（宣戦の前の段階: 抗議・最後通牒・動員）。起きているときだけ出す
+  const live = Object.values(c.wcde?.crises ?? {}).filter((k) => ["tension", "protest", "ultimatum", "mobilizing"].includes(k.stage) && (k.a === st.id || k.b === st.id || k.blocs?.a?.includes(st.id) || k.blocs?.b?.includes(st.id)));
+  if (live.length) box.append(H3("外交の危機", `${live.length} 件`), Btn("危機の画面を開く", () => { S.screen = { key: "crisis", id: st.id }; S.hooks.panel(); }, "pri"));
+  // 相手の国を選んでいるときは、その国への行動（和解・制裁・宣戦・条約）を先頭に出す
   const target = !!S.dip; if (target) box.append(H3("条約・使節・制裁", "選んだ国への行動"), legacy(pDiplo()));
-  box.append(H3("各国との関係", "押すと国のカード。そこから外交・宣戦"), relationList(st.id));
-  const blocs = allianceBlocs(c);
+  box.append(H3("各国との関係", "押すと国のカード。そこから外交・宣戦"), relationGroups(st.id));
+  // 陣営は、自国が入っているものを先頭に（ほかは外交俯瞰・世界の統計側で見る）
+  const blocs = allianceBlocs(c).sort((x, y) => (y.members.includes(st.id) - x.members.includes(st.id)) || y.members.length - x.members.length).slice(0, 3);
   if (blocs.length) {
     box.append(H3("陣営"));
-    for (const b of blocs.slice(0, 6)) {
+    for (const b of blocs) {
       const warring = b.members.some((id) => c.states[id].warIds?.some((w) => c.wars[w]?.status === "active"));
-      box.append(h("div", { class: "v-card", style: "margin-bottom:8px" }, h("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, h("b", { style: "font:700 14px var(--mi)" }, blocName(c, b)), warring ? h("span", { class: "v-tag v-t-h" }, "交戦中") : null, h("small", { class: "v-mut", style: "margin-left:auto" }, `${b.members.length}か国`)), ...b.members.slice(0, 8).map((id) => h("div", { class: "v-bm", onclick: () => S.hooks.select(id) }, h("i", { class: "v-dt", style: `--c:${colorOf(id)}` }), stateName(id), id === b.leader ? h("small", { class: "v-t-a" }, "盟主") : null))));
+      box.append(h("div", { class: "v-card", style: "margin-bottom:8px" }, h("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, h("b", { style: "font:700 14px var(--mi)" }, blocName(c, b)), b.members.includes(st.id) ? h("span", { class: "v-tag" }, "自国の陣営") : null, warring ? h("span", { class: "v-tag v-t-h" }, "交戦中") : null, h("small", { class: "v-mut", style: "margin-left:auto" }, `${b.members.length}か国`)), ...b.members.slice(0, 8).map((id) => Row({ color: colorOf(id), title: c.states[id].name, onclick: () => S.hooks.select(id) }))));
     }
   }
-  // v7.9: 「相手国の為政者」の別リストは、関係の一覧の行（為政者名つき）と二重だったので廃止。人物ページへは国のカードの為政者名から行く
   if (!target) box.append(H3("条約・使節・制裁"), legacy(pDiplo()));
   return box;
 }
 
 /* ---------- 世界 ---------- */
 export function pWorldP() {
-  const box = h("div", {}, H2("05", "世界")), tab = S.worldTab ?? "stats";
+  const box = h("div", {}, H2("06", "統計")), tab = S.worldTab ?? "stats";
   box.append(Tabs([["stats", "統計"], ["culture", "文化"], ["language", "言語"], ["religion", "宗教"]], tab, (k) => { S.worldTab = k; S.hooks.panel(); }));
-  box.append(legacy(tab === "stats" ? pStats() : pEntity(tab)));
+  box.append((tab === "stats" ? pStatsV7() : legacy(pEntity(tab))));
   return box;
 }
 
 /* ---------- 年表 ---------- */
 export function pChron() {
-  const mine = !!me(), box = h("div", {}, H2("06", "年表")), f = (S.chronF ??= { r: 1, m: 1, d: 1, s: 1, i: 1, w: 1 }), n = (S.chronN ??= 40);
-  const sc = (S.chronS ??= { own: 1, ally: 1, world: 1 }), all = !!S.chronAll;
-  const chip = (on, label, fn) => h("span", { class: "v-chip" + (on ? " on" : ""), onclick: () => { fn(); S.hooks.panel(); } }, label);
-  box.append(h("div", {}, ...(mine ? [chip(sc.own, "自国", () => (sc.own = sc.own ? 0 : 1)), chip(sc.ally, "同盟国", () => (sc.ally = sc.ally ? 0 : 1))] : []), chip(sc.world, "世界", () => (sc.world = sc.world ? 0 : 1)), ...(mine ? [] : [chip(all, "すべての国", () => (S.chronAll = !all))])));
-  box.append(h("div", {}, ...Object.entries(CAT).map(([k, [ja]]) => chip(f[k], ja, () => (f[k] = f[k] ? 0 : 1)))));
-  const list = chronicle(n, { cats: f, scopes: sc, all: !mine && all });
+  // v7.12: 絞り込みは「ひとつだけ選ぶ」形に改めた（以前は全部が点灯していて、見たい種類だけを残すには残りを全部消す必要があった）。
+  //   範囲: 担当国は 自国／自国と同盟国／世界／すべて、創造主は 世界全体／すべての国。種類: すべて／政体／戦争／外交／…（出来事の分類ごと）。
+  const mine = !!me(), box = h("div", {}, H2("08", "年表")), n = (S.chronN ??= 40);
+  const sc = (S.chronScope ??= mine ? "circle" : "all"), catK = S.chronCat ?? null;
+  const seg = (items, cur, fn) => h("div", { class: "v-seg" }, ...items.map(([k, ja]) => h("button", { class: k === cur ? "on" : "", onclick: () => { fn(k); S.chronN = 40; S.hooks.panel(); } }, ja)));
+  const scopeItems = mine ? [["own", "自国"], ["circle", "自国と同盟国"], ["world", "世界"], ["all", "すべて"]] : [["world", "世界の出来事"], ["all", "すべての国"]];
+  const validScope = scopeItems.some(([k]) => k === sc) ? sc : scopeItems[0][0];
+  box.append(H3("範囲"), seg(scopeItems, validScope, (k) => (S.chronScope = k)));
+  box.append(H3("種類"), seg([[null, "すべて"], ...Object.entries(CAT).map(([k, [ja]]) => [k, ja])].map(([k, ja]) => [k ?? "_all", ja]), catK ?? "_all", (k) => (S.chronCat = k === "_all" ? null : k)));
+  const f = Object.fromEntries(Object.keys(CAT).map((k) => [k, catK == null || catK === k ? 1 : 0]));
+  const scopes = { own: validScope === "own" || validScope === "circle" || validScope === "all" ? 1 : 0, ally: validScope === "circle" || validScope === "all" ? 1 : 0, world: validScope === "world" || validScope === "all" || !mine ? 1 : 0 };
+  const all = validScope === "all";
+  const list = chronicle(n, { cats: f, scopes, all: all && !mine ? true : all });
   if (!list.length) box.append(Mut("条件に合う出来事はありません。"));
   for (const { ev, cat, scope } of list) {
     const col = CAT[cat][1], who = (ev.participants ?? []).map((p) => p.entityId).filter((id) => civ().states[id]);

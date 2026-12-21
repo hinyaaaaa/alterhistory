@@ -95,8 +95,40 @@
 - 処理: `stepReligion`
 - 所有（正本）: `religions`
 - 読む: culture, language／書き換える（所有しない）: なし
-- 残す結果（emits）: religion_founded, religion_schism
+- 残す結果（emits）: religion_founded, religion_schism, religion_syncretism
 - 不変条件: 創始者は分かっているときだけ（未知は null）
+
+### 宗教の効果・聖地（`religion_fx`）
+- 担当: wcde/religion-fx／位置: `culture`／頻度: yearly（every 12）
+- 処理: `stepReligionFx`
+- 所有（正本）: `states.*.relFx`
+- 読む: religion, population／書き換える（所有しない）: なし
+- 残す結果（emits）: なし
+- 不変条件: 効果は上限つき（RELFX_CAP）。国の信者の割合で重みづける
+
+### 文字・書物・学問（`letters`）
+- 担当: wcde/letters／位置: `tech`／頻度: yearly（every 12）
+- 処理: `stepLetters`
+- 所有（正本）: `wcde.letters`, `states.*.litFx`
+- 読む: language, religion, tech, population／書き換える（所有しない）: なし
+- 残す結果（emits）: script_invented, script_adopted, scripture_compiled, institution_founded
+- 不変条件: 文字は記録の技術をもつ町以上の集団の言語にだけ興る / 学問の補正は最大 +6%（LIT_CAP）
+
+### 交易路・疫病・探検と植民（`contact`）
+- 担当: wcde/contact／位置: `disaster`／頻度: yearly（every 12）
+- 処理: `stepContact`
+- 所有（正本）: `wcde.contact`, `states.*.cntFx`
+- 読む: population, tech, religion／書き換える（所有しない）: `groups.*.pop`, `states.*.pop`, `states.*.army`
+- 残す結果（emits）: plague_began, plague_spread, plague_ended, voyage, colony_founded
+- 不変条件: 集団の人口は 1 年に 25% を超えて疫病で減らない / 植民団は独立した小さな集団（国には属さない）として生まれる
+
+### 建築・芸術・食文化（`material`）
+- 担当: wcde/material／位置: `people`／頻度: yearly（every 12）
+- 処理: `stepMaterial`
+- 所有（正本）: `wcde.material`, `states.*.matFx`
+- 読む: population, religion, tech／書き換える（所有しない）: なし
+- 残す結果（emits）: monument_built, monument_fell, heritage_recognized
+- 不変条件: 世界遺産は世界で最大 40 件（WONDER_MAX）
 
 ### 技術（`tech`）
 - 担当: civ/tech／位置: `tech`／頻度: monthly（every 1）

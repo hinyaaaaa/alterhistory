@@ -4,6 +4,7 @@
 //   mode: "player"（担当して建国）／"creator"（創造主が国家を作る）／"rebel"（反乱で国家をつくる。首都は反乱の中心地）／"reform"（革命・クーデターが成功したときの新体制）
 import { originsFor, ORIGIN_AGE } from "../../core/wcde/identity.js";
 import { eraOf } from "../../core/wcde/era.js";
+import { pickLeaderTraits } from "../../core/wcde/traits.js";
 import { pname } from "../../core/wcde/domains/naming.js";
 import { POLITY_GROUPS } from "../../core/wcde/polity30.js";
 import { h, btn, face, n0, sv } from "./common.js";
@@ -183,12 +184,9 @@ export function openWizard(opts) {
     let era = 0; try { era = eraOf({ techAdopted: g?.tech?.known ?? {} }); } catch { /* 既定は部族 */ }
     const origins = originsFor(her, era, REGIMES[D.regime]?.rulerTitle ?? ""), n = 3 + Math.floor(rnd() * 5);
     D.cands = Array.from({ length: n }, () => {
-      const tr = [];
-      while (tr.length < 2) {
-        const k = pickOf(TRAIT_KEYS);
-        if (!tr.includes(k)) tr.push(k);
-      }
       const origin = pickOf(origins), ar = ORIGIN_AGE.find(([re]) => re.test(origin)) ?? [/./, 26, 56];
+      // v7.12: 特性は時代・出自・政体から重みづけて選ぶ（建国時は平時として扱う）
+      const tr = pickLeaderTraits(rnd, { era, origin, heredity: her, war: false, unrest: 0 }, 2);
       return { name: pname(nameGen, civ, g, rnd) ?? "名もなき人", look: Math.floor(rnd() * LOOKS), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin };
     });
   };

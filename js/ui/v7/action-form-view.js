@@ -57,7 +57,7 @@ function religionIn(st, p, f) {
     f.existingOnly ? null : chip("＋ 新しい宗教を興す", v.mode === "new", () => { if (v.mode !== "new") { p[f.k] = newReligionDefault(ctxOf(), st); re(); } })));
   if (!rows.length && f.existingOnly) kids.push(Mut("この国には、宗教がありません。"));
   if (v.mode === "new") {
-    const n = (key, label, ph, max) => h("label", { class: "v-fl" }, h("span", {}, label), h("input", { type: "text", class: "v-in", value: v[key] ?? "", maxlength: max, placeholder: ph, oninput: (e) => { v[key] = e.target.value; } }));
+    const n = (key, label, ph, max) => h("label", { class: "v-fl" }, h("span", {}, label), h("input", { type: "text", class: "v-in", value: v[key] ?? "", maxlength: max, "aria-label": label, placeholder: ph, oninput: (e) => { v[key] = e.target.value; } }));
     kids.push(h("div", { class: "v-card v-newrel" }, n("name", "宗教の名前", "〇〇教", 16), n("deity", "信じる神・聖なるものの名", "", 14),
       h("label", { class: "v-fl" }, h("span", {}, "系統"), h("select", { class: "v-in", onchange: (e) => { v.kind = e.target.value; } }, ...RELIGION_KINDS.map((k) => h("option", { value: k, selected: v.kind === k }, k)))),
       h("label", { class: "v-fl" }, h("span", {}, "教えの中心"), h("select", { class: "v-in", onchange: (e) => { v.core = e.target.value; } }, ...CORE.map(([k, ja]) => h("option", { value: k, selected: v.core === k }, ja)))),

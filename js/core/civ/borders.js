@@ -36,7 +36,7 @@ export function tidyBorders(ctx) {
   }
   let n = 0; for (const t of todo) {
     for (const g of t.comp) g.stateId = t.to.id;
-    if (n++ < TIDY.perYear) makeEvent(civ, ids, { kind: "border_tidied", title: `${t.from.name}の飛び地（${t.comp.length}集団）は、${t.to.name}に組み込まれた`, participants: [{ entityId: t.from.id, role: "state" }, { entityId: t.to.id, role: "absorber" }, ...t.comp.slice(0, 3).map((g) => ({ entityId: g.id, role: "territory" }))], location: { cell: t.comp[0].cell }, facts: { from: t.from.id, to: t.to.id, groups: t.comp.length }, why: `本国と地続きでなく、${t.to.name}の領域に取り巻かれていた（接する集団 ${t.touch}）` });
+    if (n++ < TIDY.perYear) makeEvent(civ, ids, { kind: "border_tidied", title: `${t.from.name}の飛び地は、${t.to.name}に組み込まれた`, participants: [{ entityId: t.from.id, role: "state" }, { entityId: t.to.id, role: "absorber" }, ...t.comp.slice(0, 3).map((g) => ({ entityId: g.id, role: "territory" }))], location: { cell: t.comp[0].cell }, facts: { from: t.from.id, to: t.to.id, groups: t.comp.length }, why: `本国と地続きでなく、${t.to.name}の領域に取り巻かれていた（接する集団 ${t.touch}）` });
   }
   if (todo.length) { invalidateMonthCaches(ctx); ctx._byState = null; }
   return todo.length;

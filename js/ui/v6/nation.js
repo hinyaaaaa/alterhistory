@@ -1037,7 +1037,7 @@ export function tDiplomacyV(st, mine) {
               class: "fchip",
               onclick: () => {
                 S.war = w.id;
-                S.hub = "war";
+                S.hub = "wars";
                 S.hooks.render();
               },
             },

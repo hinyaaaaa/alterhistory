@@ -35,16 +35,20 @@ function minorityTension(ctx, st, dom) {
   return n ? s / n : 0;
 }
 
+/* v7.12: 以前は、信仰・一体化・統治の規模・財政が、ふつうの国でも 1 に張り付いていた（画面ではずっと 100）。
+ *   どの項目も、なめらかな曲線（1−e^−x）か、時代と収入に対する比で出す。典型的な国で 0.2〜0.7 に散り、本当に悪いときだけ 1 に近づく。 */
+const soft = (x) => 1 - Math.exp(-Math.max(0, x));
 export function pressureOf(ctx, st) {
   const { civ } = ctx, mi = civ.monthIndex, comp = compositionOf(ctx, st), era = eraOf(st), F = st.politics?.factions ?? {};
   const mt = minorityTension(ctx, st, comp.dom), pop = Math.max(1, st.pop ?? 0);
   let fam = 0, gc = 0; for (const g of byState(ctx).get(st.id) ?? []) { gc++; if (g.famineAt != null && g.famineAt >= mi - 24) fam++; }
   const lowLabor = 1 - ((F.commoners?.support ?? 0.55) * 0.5 + (F.artisans?.support ?? F.commoners?.support ?? 0.55) * 0.5);
   const techN = Object.keys(st.techAdopted ?? {}).length, want = [2, 6, 12, 20, 30, 40][Math.min(5, era)] ?? 20;
+  const income = pop * (st.policy?.tax ?? 0.1) * 0.0012 + 1, reserve = (st.treasury ?? 0) / (income * 3); // 収入 3 か月分の蓄えを、ひとまずの目安にする
   return {
-    faith: r2(clamp(comp.minority * 2.2 * (0.35 + mt))), unrest: r2(clamp(comp.tension * 0.9 + (1 - (st.stability ?? 0.5)) * 0.5)),
-    fiscal: r2(clamp(1 - (st.treasury ?? 0) / (pop * 0.02 + 50))), hunger: r2(gc ? clamp((fam / gc) * 3) : 0),
-    labor: r2(era >= 3 ? clamp(lowLabor * 1.6 * (0.4 + 0.2 * (era - 3))) : 0), unity: r2(clamp(comp.cultureMinority * 2)),
-    scale: r2(clamp(Math.log10(pop / 20000) / 2)), knowledge: r2(clamp((want - techN) / want)),
+    faith: r2(soft(comp.minority * (0.4 + mt) * 1.6)), unrest: r2(clamp(comp.tension * 0.9 + (1 - (st.stability ?? 0.5)) * 0.5)),
+    fiscal: r2(reserve < 0 ? 1 : clamp(1 - reserve * 0.8)), hunger: r2(gc ? clamp((fam / gc) * 3) : 0),
+    labor: r2(era >= 3 ? clamp(lowLabor * 1.6 * (0.4 + 0.2 * (era - 3))) : 0), unity: r2(soft(comp.cultureMinority * 1.4)),
+    scale: r2(clamp(Math.log10(pop / (30000 * Math.pow(4, Math.min(era, 5)))) / 1.6)), knowledge: r2(clamp((want - techN) / want)),
   };
 }

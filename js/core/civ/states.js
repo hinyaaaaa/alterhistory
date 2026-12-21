@@ -1,6 +1,7 @@
 // V5-M2: 国家の形成（6つの経路）・拡大・安定度・分離・崩壊。国家は集団（civ.groups）の集まり。
 // 経路: city_state（都市国家）/ agri_union（農耕集落の統合）/ nomad_confederation（遊牧連合）/ religious_polity（宗教共同体）/ defense_league（防衛連合）/ secession（分離）。
 // プレイヤー集団は自動で国家に組み込まれない（形成は提案→命令。NPC 集団だけが自動で形成・吸収される）。
+import { joinedTitle } from "../wcde/phrasing.js";
 import { makeEvent } from "./events.js";
 import { makeNameJa } from "./culture.js";
 import { regnalOf, leaderRng, epithetGen } from "../wcde/domains/naming.js";
@@ -19,6 +20,7 @@ import { REGIMES as REG15, regimeOf as regimeOf15, bestRegimeFor } from "../wcde
 import { stateStability as officeStability } from "../wcde/statefx.js"; // v6.12.0: 役職と国策の効果
 import { enqueue } from "./compaction-queue.js";
 import { ensureCapital } from "./settlements.js";
+import { postCollapseNameParts } from "./state-titles.js";
 const OFFICE_RULER = (st) => REG15[regimeOf15(st)].ruler;
 
 export const POLITY = Object.freeze({ tribal: "部族", chiefdom: "首長制", kingdom: "王国", empire: "帝国", republic: "共和制", theocracy: "神権制" });
@@ -26,26 +28,11 @@ export const VIA = Object.freeze({ city_state: { ja: "都市国家", suffix: "�
 const KM = 6371, CLUSTER_BUDGET = 8, CHECK_EVERY = 12;
 export const distKm = (w, a, b) => { const c = w.cell; const x = Math.sin(c.lat[a]) * Math.sin(c.lat[b]) + Math.cos(c.lat[a]) * Math.cos(c.lat[b]) * Math.cos(c.lon[a] - c.lon[b]); return Math.acos(Math.max(-1, Math.min(1, x))) * KM; };
 
-/** v7.6: 世界崩壊のあとに生まれる国の名前（「灰の〇〇」は廃止）。フィクションと史実の調べから、三つの由来から選ぶ。決定的。
- *   継承型: 近い遺跡の名が、その土地の音で崩れた形（旧世界の国・都市の名の訛り。Fallout の「新カリフォルニア共和国」、史実のフランクの型）に、新しい称号を付ける。
- *   立地・職能型: 谷・堰・砦・工房・港・泉などの具体物（ナウシカの「風の谷」「工房都市ペジテ」の型）。抽象的な形容は使わない。
- *   結社型: 旧世界の制度の誤解を含んだ復興の結社（「〇〇再興会議」「〇〇同盟」）。
- *   崩壊から日が浅いほど継承型・結社型・避難市が多く、時が経つほど立地型になる。 */
-const ROW = { カ: "ガ", キ: "ギ", ク: "グ", ケ: "ゲ", コ: "ゴ", サ: "ザ", シ: "ジ", ス: "ズ", セ: "ゼ", ソ: "ゾ", タ: "ダ", テ: "デ", ト: "ド", ハ: "バ", ヒ: "ビ", フ: "ブ", ヘ: "ベ", ホ: "ボ", ガ: "カ", ギ: "キ", グ: "ク", ゲ: "ケ", ゴ: "コ", ザ: "サ", ジ: "シ", ダ: "タ", デ: "テ", ド: "ト", バ: "ハ", ビ: "ヒ", ブ: "フ", ベ: "ヘ", ボ: "ホ", ラ: "ナ", ル: "ヌ", レ: "ネ", ロ: "ノ", ナ: "ラ", ヌ: "ル", ネ: "レ", ノ: "ロ", マ: "ミ", ミ: "マ", ム: "モ", モ: "ム", ヤ: "ア", ユ: "ウ", ヨ: "オ" };
-function worn(name, h) { // 旧世界の名の訛り: 一つの音が濁る・変わる、または語中の一音が落ちる（残りが 3 字以上のとき）
-  const cs = [...name]; const k = 1 + (h % Math.max(1, cs.length - 1)); if (ROW[cs[k]]) cs[k] = ROW[cs[k]]; else if (cs.length >= 5 && h % 3 === 0) cs.splice(k, 1); return cs.join("");
-}
-export function postCollapseName(civ, world, cap, base, via, id) {
-  const rs = (civ.wcde?.ruins ?? []).filter((r) => r.name), h = hashSeed(civ.historySeed, "pcname", id);
-  let ruin = null, bd = 900; for (const r of rs) { const d = distKm(world, cap.cell, r.cell); if (d < bd) { bd = d; ruin = r.name; } }
-  const B = base || ruin; if (!B) return null; const D = civ.wcde?.darkAge, age = Math.max(0, (civ.monthIndex - (D?.until ?? 0)) / 12), r1 = (h % 100) / 100, early = age < 50;
-  const C = ruin ? worn(ruin, h >>> 3) : null, city = via === "city_state";
-  const inherit = C ? (city ? [`${C}市`, `${C}共同市`, ...(early ? [`${C}避難市`] : []), `新${C}`] : [`${C}共和国`, `${C}連邦`, `${C}国`, `${C}再興国`]) : null;
-  const site = city ? [`${B}工房市`, `${B}湊市`, `${B}砦市`, `${B}泉市`] : [`${B}谷国`, `${B}の堰国`, `${B}砦国`, `${B}泉国`, `${B}丘陵国`];
-  const society = city ? [`${B}共同市`, `${B}再建市`] : [`${B}再興会議`, `${B}同盟`, `${B}共同体`, `${B}盟約国`];
-  const kind = early ? (r1 < 0.55 ? "inherit" : r1 < 0.8 ? "society" : "site") : (r1 < 0.2 ? "inherit" : r1 < 0.75 ? "site" : "society");
-  const pool = (kind === "inherit" ? inherit : kind === "society" ? society : site) ?? site, nm = pool[(h >>> 7) % pool.length];
-  return Object.values(civ.states).some((x) => x.alive && x.name === nm) ? null : nm;
+/** v7.12: 世界崩壊のあとに生まれる国の名前。固定の地名を持たず、世界データ（集落名・遺跡・滅んだ国・州の地方名・文化・宗教・資源・災厄の名）だけから作る。
+ *   号は時代で分けない（state-titles.js の国名カタログ）。災厄後は継承・再建・臨時・自由市・運動・機構系の重みが上がるだけ。号なしの固有名（Night City 型）も正式な方式。
+ *   詳細は postCollapseNameParts（name・base・title・origin・family・short を返す）。ここは名前だけを返す従来の形。 */
+export function postCollapseName(civ, world, cap, base, via, id, st = null, nG = 1) {
+  const p = postCollapseNameParts(civ, world, cap, base, via, id, { st, dist: distKm, nG }); return p ? p.name : null;
 }
 
 export function formState(ctx, { via, groupIds, predecessor = null, player = false, cause = null, threat = null, name = null, polity = null, capitalGroupId = null, forced = false }) {
@@ -60,7 +47,7 @@ export function formState(ctx, { via, groupIds, predecessor = null, player = fal
     policy: { tax: 0.1, mobilization: 0, assimilation: 0, tolerance: 0.5, autonomy: 0 }, techAdopted: {}, strategy: null, campaign: null, defense: 0, boostUntil: -1, sanctions: {}, relations: {}, warIds: [], leader: { name: ctx.nameGen?.person(civ, cap, rng) ?? makeNameJa(rng), bornAt: civ.monthIndex - Math.round((300 + Math.floor(rng() * 200)) * lifeScale(civ, { capitalGroupId: cap.id })), heir: false }, lastCrisis: -999,
     personality: { security: 0.6 + (h % 100) / 125, prosperity: 0.6 + ((h >> 7) % 100) / 125, expansion: 0.6 + ((h >> 14) % 100) / 125, stability: 0.6 + ((h >> 21) % 100) / 125, culture: 0.6 + ((h >> 4) % 100) / 125, tech: 0.6 + ((h >> 11) % 100) / 125, prestige: 0.6 + ((h >> 18) % 100) / 125 } };
   { const rg = regnalOf(st, st.leader.name, leaderRng(civ, st, "found"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } // 君主は、本名と即位名を分ける（文化ごとの名乗りの型）
-  { const D2 = civ.wcde?.darkAge; if (D2 && !name && civ.monthIndex < D2.until + 12 * 150) { const pn = postCollapseName(civ, world, cap, np?.base ?? null, via, id); if (pn) { st.name = pn; st.nameBase = null; st.nameSfx = ""; st.titleYear = null; } } } // v7.5.0: 世界崩壊のあとの国名
+  { const D2 = civ.wcde?.darkAge; if (D2 && !name && civ.monthIndex < D2.until + 12 * 150) { const pn = postCollapseNameParts(civ, world, cap, np?.base ?? null, via, id, { st, dist: distKm, nG: gs.length }); if (pn) { st.name = pn.name; st.nameBase = null; st.nameSfx = ""; st.titleYear = null; st.stateTitle = pn.title; st.nameOrigin = pn.origin; st.nameFamily = pn.family; st.shortName = pn.short; st.officialName = pn.official; if (pn.corp) st.corpName = pn.corp; if (pn.nick) st.nickName = pn.nick; } } } // v7.12: 世界崩壊のあとの国名（号なしも可。由来・号・短称を別に持つ）
   civ.states[id] = st; for (const g of gs) g.stateId = id; if (gs.some((g) => g.player)) st.player = true;
   ensureCapital(ctx, st, gs); // v7.0.0: 首都は必ず集落（capitalSettlementId と capitalGroupId を一致させる）
   const causes = []; if (cause) causes.push({ targetId: cause, relation: "caused_by", basis: "plausible" }); if (threat) causes.push({ targetId: threat, relation: "reaction_to", basis: "strong" });
@@ -189,7 +176,7 @@ export function stepStates(ctx) {
     const capFull = !g.player && civ.options?.wcde && aliveStates(civ).length >= stateCap(civ); // v6.8.0: 同時に存在できる国家の数の目安を超えたら、自然には国家が生まれない（周囲の国への加入は続く）
     if (!g.player) {
       const ns = [...neighborGroups(ctx, g)].map((o) => civ.groups[o]).filter((o) => o?.stateId && civ.states[o.stateId].alive), best = ns.reduce((a, o) => (!a || civ.states[o.stateId].pop > civ.states[a.stateId].pop ? o : a), null);
-      if (best && civ.states[best.stateId].pop >= g.pop * 2 && rng() < 0.4) { g.stateId = best.stateId; makeEvent(civ, ids, { kind: "group_joined_state", title: `${civ.states[best.stateId].name}に加わった`, participants: [{ entityId: g.id, role: "group" }, { entityId: best.stateId, role: "state" }], location: { cell: g.cell }, facts: { stateId: best.stateId, cell: g.cell }, why: "領域が接した国の人口が、自分の2倍以上あった" }); continue; }
+      if (best && civ.states[best.stateId].pop >= g.pop * 2 && rng() < 0.4) { g.stateId = best.stateId; makeEvent(civ, ids, { kind: "group_joined_state", title: joinedTitle({ place: civ.settlements?.[g.settlementId]?.name ?? g.name ?? "辺境の集落", state: civ.states[best.stateId].name, wrapped: false, year: civ.date.year, id: g.id }), participants: [{ entityId: g.id, role: "group" }, { entityId: best.stateId, role: "state" }], location: { cell: g.cell }, facts: { stateId: best.stateId, cell: g.cell }, why: "領域が接した国の人口が、自分の2倍以上あった" }); continue; }
     }
     if (capFull) continue;
     const f = evaluateFormation(ctx, g); if (!f) continue;

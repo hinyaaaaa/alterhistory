@@ -9,9 +9,10 @@ import { TECHS, TECH, COND, ADOPT_COVER } from "../../core/civ/tech.js";
 import { TREE, STAGES, LANES, FAMILIES } from "../../core/civ/techtree.js";
 import { techStatus, CAP_JA, FX_JA } from "../v6/views-a.js";
 import { formatDate } from "../../core/wcde/calendar.js";
+import { laneIcon } from "./lane-icons.js";
 
 const V = { fam: null, field: null, q: "" };
-const MARK = { adopted: "■", available: "◆", known: "◇", lost: "✕", locked: "○" };
+const MARK = { adopted: "", available: "", known: "", lost: "", locked: "" }; // 状態の印は文字をやめ、色の点（CSS の ::before）にした
 const LAB = { adopted: "採用済み", available: "採用できる", known: "一部が知る", lost: "失われた", locked: "未発見" };
 const shown = (t) => !t.hidden;
 const FIELD_OF = Object.fromEntries(LANES.map((l) => [l.id, l]));
@@ -40,7 +41,7 @@ export function techScreen(st, mine, rerender) {
   }
   if (V.field) { // 分野
     const f = FIELD_OF[V.field], list = byField(V.field);
-    root.append(h("div", { class: "tv-head" }, h("button", { class: "tv-back", onclick: () => go({ field: null }) }, "‹ 分野一覧"), h("b", {}, `${f.glyph} ${f.ja}`), h("small", {}, `${done(list)} / ${list.length}`)));
+    root.append(h("div", { class: "tv-head" }, h("button", { class: "tv-back", onclick: () => go({ field: null }) }, "‹ 分野一覧"), h("b", { class: "tv-hb" }, laneIcon(f.id, 20), f.ja), h("small", {}, `${done(list)} / ${list.length}`)));
     const sel = TECH[S.tech] ? NODE_OF(S.tech) : null, pre = new Set(sel?.prereq ?? []), dep = new Set(sel ? TREE.filter((t) => t.prereq.includes(sel.id)).map((t) => t.id) : []);
     root.append(treeCanvas(list, status, { sel: S.tech, pre, dep })); // v7.3.0: 本物のツリー（左が古い時代 → 右が新しい時代。前提から線で結ぶ）
     return finish(root, st, status);
@@ -53,7 +54,7 @@ export function techScreen(st, mine, rerender) {
     root.append(h("div", { class: "tv-fh" }, h("b", {}, fam.ja), h("small", {}, fam.note)));
     root.append(h("div", { class: "tv-grid" }, ...lanes.map((l) => {
       const list = byField(l.id), n = done(list), best = list.filter(adopted).sort((a, b) => b.col - a.col)[0];
-      return h("button", { class: "tv-card", "data-field": l.id, onclick: () => go({ field: l.id }) }, h("div", { class: "tv-ct" }, h("span", { class: "tv-g" }, l.glyph), h("b", {}, l.ja)), h("div", { class: "tv-bar" }, h("i", { style: `width:${Math.round((n / Math.max(1, list.length)) * 100)}%` })), h("small", {}, `${n} / ${list.length}${best ? "・最前線 " + best.ja : ""}`));
+      return h("button", { class: "tv-card", "data-field": l.id, onclick: () => go({ field: l.id }) }, h("div", { class: "tv-ct" }, h("span", { class: "tv-g" }, laneIcon(l.id, 22)), h("b", {}, l.ja)), h("div", { class: "tv-bar" }, h("i", { style: `width:${Math.round((n / Math.max(1, list.length)) * 100)}%` })), h("small", {}, `${n} / ${list.length}${best ? "・最前線 " + best.ja : ""}`));
     })));
   }
   return finish(root, st, status);
@@ -82,15 +83,14 @@ function finish(root, st, status) {
   const T = TECH[t.id], s = status(T), cov = Math.round(status.cov(t.id) * 100), w = c.techWorld[t.id];
   const link = (id) => { const x = NODE_OF(id); return x ? h("button", { class: `tv-chip ${status(TECH[id])}`, onclick: () => { S.tech = id; V.field = x.lane; V.q = ""; S.hooks.panel(); } }, `${MARK[status(TECH[id])]} ${x.ja}`) : null; };
   const deps = TREE.filter((x) => x.prereq.includes(t.id) && shown(x));
-  const unl = t.caps.map((x) => CAP_JA[x] ?? x), fx = Object.entries(t.fx).map(([k, v]) => `${FX_JA[k] ?? k} +${Math.round(v * 1000) / 10}%`);
+  const unl = t.caps.map((x) => CAP_JA[x] ?? x), fxs = Object.entries(t.fx);
   const cond = [t.pop ? `集団の規模 ${n0(t.pop)} 人以上` : null, t.s ? "定住" : null, T?.condKey ? (COND[T.condKey]?.ja ?? T.condKey) : null].filter(Boolean);
   root.append(h("div", { class: "tv-detail" },
     h("div", { class: "tv-dt" }, h("b", {}, t.ja), h("small", {}, `${FIELD_OF[t.lane]?.ja}・${STAGES[Math.min(12, t.stage)]}`), h("span", { class: `tv-st ${s}` }, `${MARK[s]} ${LAB[s]}`)),
     h("div", { class: "tv-row" }, h("small", {}, "国内の普及"), h("b", {}, `${cov}%`), h("small", {}, `（採用は ${Math.round(ADOPT_COVER * 100)}% 以上、または首都が知っているとき）`)),
     t.prereq.length ? h("div", { class: "tv-row" }, h("small", {}, "前提 ↑"), ...t.prereq.map(link)) : null,
     deps.length ? h("div", { class: "tv-row" }, h("small", {}, "後続 ↓"), ...deps.slice(0, 12).map((x) => link(x.id))) : null,
-    unl.length ? h("div", { class: "tv-row" }, h("small", {}, "解禁"), h("span", {}, unl.join("・"))) : null,
-    fx.length ? h("div", { class: "tv-row" }, h("small", {}, "効果"), h("span", {}, fx.join("・"))) : null,
+    (fxs.length || unl.length) ? h("div", { class: "tv-fxbox" }, h("div", { class: "tv-fxh" }, "この技術で変わること"), h("div", { class: "tv-fxl" }, ...fxs.map(([k, v]) => h("div", { class: "tv-fx " + (v < 0 ? "neg" : "pos") }, h("b", {}, `${v > 0 ? "+" : ""}${Math.round(v * 1000) / 10}%`), h("span", {}, FX_JA[k] ?? k))), ...unl.map((u) => h("div", { class: "tv-fx unl" }, h("b", {}, "解禁"), h("span", {}, u))))) : null,
     cond.length ? h("div", { class: "tv-row" }, h("small", {}, "成立の条件"), h("span", {}, cond.join("・"))) : null,
     t.desc ? h("div", { class: "tv-row" }, h("span", {}, t.desc)) : null,
     h("div", { class: "tv-row" }, h("small", {}, "世界"), h("span", {}, w ? `${w.first != null ? formatDate(c.wcde.config.calendar, w.first) + "に初出・" : ""}独立 ${w.independent ?? 0} 回・伝播 ${w.spread ?? 0} 件` : "まだ誰も発見していない")),

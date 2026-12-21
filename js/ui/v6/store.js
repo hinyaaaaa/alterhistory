@@ -32,6 +32,7 @@ const LABEL = {
   "creator.catastrophe": "災厄",
   "creator.editState": "国家の編集",
   "creator.rename": "名前の編集",
+  "creator.religion.set": "宗教の教義の編集",
   "creator.cancelIntervention": "介入の取り消し",
   "control.take": "国家の担当",
   "control.release": "担当の解除",
@@ -107,8 +108,11 @@ const LABEL = {
   "war.setTactics": "戦術の設定",
   "war.view": "戦争の表示",
 };
+/** 一覧にない命令は、前半（action / law など）から分野の名前を作る。「この操作」だけにはしない */
+const AREA = { action: "国家行動", act: "国家行動", law: "法の施行", policy: "政策の変更", war: "戦争の操作", diplomacy: "外交の操作", state: "国の操作", creator: "創造主の操作", ops: "作戦", tech: "技術の操作", post: "役職の操作", founding: "建国", peace: "講和", decision: "決断", doctrine: "ドクトリンの操作", surrender: "降伏の操作", uprising: "反乱の操作", pact: "条約の操作", treaty: "条約の操作", army: "軍の操作", orbat: "軍の編成" };
+const labelOf = (type) => LABEL[type] ?? AREA[String(type ?? "").split(".")[0]] ?? "操作";
 const tell = (c, r, quiet) => {
-  const n = LABEL[c.type] ?? "この操作"; // 内部の命令名は出さない
+  const n = labelOf(c.type); // 内部の命令名は出さない
   if (r.ok) return;
   // 断られた・受け入れられなかった等は「失敗」ではなく結果として知らせる（赤にしない）
   if (/受け入れられなかった|断られ|応じなかった|拒否された/.test(r.error ?? "")) notifyOutcome(n, r.error);

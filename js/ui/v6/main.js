@@ -190,8 +190,10 @@ function shell() {
   S.map.onPick = callout;
   requestAnimationFrame(() => {
     S.map.draw();
+    // v7.12: 担当国があれば、自国の領土全体がパネルの右側に収まるように寄せる（地図は歪ませない）
+    const mine = S.w.civ.wcde?.control?.stateId; if (mine) requestAnimationFrame(() => S.map.fitState(mine));
   });
-  window.addEventListener("resize", () => S.map?.draw());
+  window.addEventListener("resize", () => { S.map?.clamp(); S.map?.draw(); });
 }
 /** 全面画面を閉じる（開いている画面の onClose を呼び、地図の強調を戻す） */
 function closeAny() {
@@ -371,15 +373,36 @@ function inlineLinks(title, ids) {
   }
   return [...parts.filter((p) => p !== ""), ...(rest.length ? [" ", ...rest.flatMap((i) => [link(i), " "])] : [])];
 }
+/* 重大ニュースの札は、10 秒で自動的に確認済みになる。全画面や確認画面が開いている間は数えない（時間も止まっている） */
+let newsFor = null, newsLeft = 0, newsTimer = null;
+const NEWS_LIFE_S = 10;
+const ackNews = (id) => {
+  clearInterval(newsTimer); newsTimer = null; newsFor = null;
+  run({ type: "news.ack", id });
+  renderRight();
+  renderNews();
+  S.map.draw();
+};
+function armNewsAuto(id) {
+  if (newsFor === id) return;
+  clearInterval(newsTimer);
+  newsFor = id; newsLeft = NEWS_LIFE_S;
+  newsTimer = setInterval(() => {
+    if (document.querySelector("#fs.on, #dg.on, .wiz, .fullmodal, #decmodal:not([hidden])")) return;
+    if (--newsLeft <= 0) ackNews(id);
+  }, 1000);
+}
 function renderNews() {
   const m = $("#newsmodal"),
     q = newsOf(S.w.civ).queue;
   if (!q.length) {
+    clearInterval(newsTimer); newsTimer = null; newsFor = null;
     m.hidden = true;
     m.replaceChildren();
     return;
   }
   const n = q[0];
+  const fresh = newsFor !== n.id;
   m.hidden = false;
   m.replaceChildren(
     h(
@@ -388,23 +411,11 @@ function renderNews() {
       h("div", { class: "code", style: "justify-content:center" }, `重大ニュース（残り ${q.length} 件）`),
       h("div", { class: "n" }, `${n.date.year}年${n.date.month}月`),
       h("h2", {}, ...inlineLinks(n.title, n.entityIds)), // v7.3.0: 国名は、文章の中のリンクにする（別の行に並べない）
-      h(
-        "div",
-        { class: "rowb", style: "justify-content:center;margin-top:16px" },
-        btn(
-          "OK",
-          () => {
-            run({ type: "news.ack", id: n.id });
-            renderRight();
-            renderNews();
-            S.map.draw();
-          },
-          "p",
-          { id: "ack" },
-        ),
-      ),
+      h("div", { class: "rowb", style: "justify-content:center;margin-top:16px" }, btn("OK", () => ackNews(n.id), "p", { id: "ack" })),
+      h("div", { class: "newsbar" + (fresh ? " run" : " run") }, h("i", {})),
     ),
   );
+  armNewsAuto(n.id);
 }
 /** 全画面・確認画面・建国の画面が開いている間は進行を止め、閉じたら自動で再開する（速度の設定は変えない） */
 const overlayOpen = () => {
@@ -541,7 +552,8 @@ function keys(e) {
     run({ type: "clock.setSpeed", speed: v }); renderTop();
   } else if (e.key === "[" || e.key === "]") togglePanel();
   else if (e.key === "?" || e.key === "/") openGear("shortcut");
-  else if (e.key === "!") document.querySelector("#urgent .v-ur")?.click();
+  else if (e.key === "!") { S.hub = "status"; S.hooks.render(); }
+    else if (e.key === "g" || e.key === "G") { const id = S.w.civ.wcde?.control?.stateId ?? S.sel; if (id) S.map.fitState(id); }
   else if (e.key.toLowerCase() === "l") $("#bl").click();
   else if (e.key.toLowerCase() === "g") { const st = S.w.civ.states[S.w.civ.wcde.control?.stateId], cg = st && S.w.civ.groups[st.capitalGroupId]; if (cg) S.hooks.focusCell(cg.cell); }
   else if ("qwerty".includes(e.key.toLowerCase()) && e.key.length === 1) $("#rail").querySelectorAll(".v-rb")[("qwerty").indexOf(e.key.toLowerCase())]?.click();

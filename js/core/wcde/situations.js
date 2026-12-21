@@ -152,7 +152,7 @@ function advance(ctx, st, rec) {
   const { civ } = ctx, tpl = TPL_BY_ID[rec.tpl], s = tpl.stages[rec.stage];
   if (st.player && isLive(civ)) {
     const all = [...s.opts, s.none], options = all.map((o, i) => ({ id: String(i), ja: o.ja, hint: hintOfTokens(liveOf(rec, o)) || "何も起こらずに済むかもしれない" }));
-    const d = raise(ctx, { kind: "situation", heavy: rec.stage >= tpl.stages.length - 2 || !!s.heavy, key: `sit|${st.id}|${rec.id}|${rec.stage}`, stateId: st.id, title: `${st.name}:${tpl.title}`, body: fill(s.body, rec, st), options, payload: { sid: rec.id, stage: rec.stage } });
+    const d = raise(ctx, { kind: "situation", heavy: rec.stage >= tpl.stages.length - 2 || !!s.heavy, key: `sit|${st.id}|${rec.id}|${rec.stage}`, stateId: st.id, title: `${st.name}:${tpl.title}`, body: fill(s.body, rec, st), options, payload: { sid: rec.id, stage: rec.stage, tpl: rec.tpl } });
     if (d) { rec.wait = d.id; return; }
   }
   resolveOption(ctx, st, rec, autoPick(ctx, st, rec));

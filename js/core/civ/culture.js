@@ -70,6 +70,8 @@ export function splitFactor(civ, kind) {
   }
   return Math.max(0, 1 - c[kind] / SPLIT_CAP[kind]);
 }
+/** v7.12: 文字を持つ言語・聖典の言語は、分かれにくい（文字 ×0.85・聖典語 ×0.7）。値は civ.wcde.letters（letters.js）が持つ */
+const litFactor = (civ, lang) => { const L = civ.wcde?.letters, A = civ.wcde?.aftermath, scatter = A && civ.monthIndex >= A.driftFrom && civ.monthIndex < A.driftUntil ? 2 : 1; /* v7.12: 災厄後の「散逸」の時代は、言語が 2 倍速く分かれる */ return (L ? (L.lit?.[lang] ? 0.7 : 1) * (L.scriptOf?.[lang] ? 0.85 : 1) : 1) * scatter; };
 const CULTURE_SPLIT = 0.00007, LANG_WITH_CULTURE = 0.5, LANG_DRIFT = 0.00002;
 const isolated = (ctx, g, lang) => { for (const o of neighborGroups(ctx, g, 6)) { const og = ctx.civ.groups[o]; if (og && dominant(og).languageId === lang) return false; } return true; };
 /** 月次（culture フェーズ）: 言語・文化の分化、宗教の発生と伝播、文化の接触と混合 */
@@ -88,12 +90,16 @@ export function stepCulture(ctx) {
       if (rng() < LANG_WITH_CULTURE) { const ol = d.languageId, nl = createLanguage(civ, ids, rng, { parent: ol, cultureId: nc }); d.languageId = nl; makeEvent(civ, ids, { kind: "language_diverged", title: `${civ.languages[ol].name}から新しい言語が分かれた`, participants: [{ entityId: g.id, role: "speakers" }, { entityId: nl, role: "language" }, { entityId: ol, role: "parent_language" }], location: { cell: g.cell }, causes: [{ targetId: ce.eventId, relation: "part_of", basis: "direct" }], why: "文化が分かれるとき、言葉も分かれた" }); }
     }
     // 言語だけの分化（孤立が長いとき）
-    else if (age > 360 && rng() < LANG_DRIFT * dt * splitFactor(civ, "language") && isolated(ctx, g, d.languageId)) { const old = d.languageId, nl = createLanguage(civ, ids, rng, { parent: old, cultureId: d.cultureId }); d.languageId = nl; makeEvent(civ, ids, { kind: "language_diverged", title: `${civ.languages[old].name}から新しい言語が分かれた`, participants: [{ entityId: g.id, role: "speakers" }, { entityId: nl, role: "language" }, { entityId: old, role: "parent_language" }], location: { cell: g.cell }, why: `同じ言葉を話す近隣がなく、${Math.floor(age / 12)}年のあいだ孤立して言葉が変わった` }); }
+    else if (age > 360 && rng() < LANG_DRIFT * dt * splitFactor(civ, "language") * litFactor(civ, d.languageId) && isolated(ctx, g, d.languageId)) { const old = d.languageId, nl = createLanguage(civ, ids, rng, { parent: old, cultureId: d.cultureId }); d.languageId = nl; makeEvent(civ, ids, { kind: "language_diverged", title: `${civ.languages[old].name}から新しい言語が分かれた`, participants: [{ entityId: g.id, role: "speakers" }, { entityId: nl, role: "language" }, { entityId: old, role: "parent_language" }], location: { cell: g.cell }, why: `同じ言葉を話す近隣がなく、${Math.floor(age / 12)}年のあいだ孤立して言葉が変わった` }); }
     // 宗教の発生（町以上の集落で）。v7.5.0: 大系統は時代の順に 1 つずつ（まだ興っていない最初の系統が、その年代に達したときだけ）。多神教・一神教は都市から
     const st = g.settlementId ? civ.settlements[g.settlementId] : null;
     if (st && STAGE_OK.has(groupStage(civ, g)) && nextKind && (mi / 12) >= RELIGION_FROM[nextKind] && (RELIGION_KINDS.indexOf(nextKind) < 4 || groupStage(civ, g) === "city") && (!d.religionId || kindOrder(civ, d.religionId) < RELIGION_KINDS.indexOf(nextKind)) && rng() < 0.01 * dt) {
       const prev = d.religionId, r = createReligion(civ, ids, rng, { kind: nextKind }); d.religionId = r; kindsDone.add(nextKind); nextKind = RELIGION_KINDS.find((k) => !kindsDone.has(k));
       makeEvent(civ, ids, { kind: "religion_founded", title: `${civ.religions[r].name}（${civ.religions[r].kind}）が生まれた`, participants: [{ entityId: g.id, role: "origin" }, { entityId: r, role: "religion" }], location: { cell: g.cell }, why: prev ? `${civ.religions[prev].name}の信者のあいだで、新しい形の信仰が起こった` : "町以上の集落ができ、信仰が形を取った" });
+    } else if (!nextKind && st && groupStage(civ, g) === "city" && (mi / 12) >= 3000 && rng() < 0.0007 * dt * splitFactor(civ, "religion")) {
+      // v7.12: 大系統が出そろったあとも、都市では、既存の教えとは別の新しい教えが興ることがある（改革・預言・哲学）
+      const KS = ["太陽信仰", "大地母神", "多神教", "一神教", "多神教", "一神教"], kind = KS[Math.floor(rng() * KS.length)], prev = d.religionId, r = createReligion(civ, ids, rng, { kind }); civ.religions[r].reform = true; d.religionId = r;
+      makeEvent(civ, ids, { kind: "religion_founded", title: `${civ.religions[r].name}（${kind}）が生まれた`, participants: [{ entityId: g.id, role: "origin" }, { entityId: r, role: "religion" }], location: { cell: g.cell }, why: prev ? `${civ.religions[prev].name}の信者のなかから、別の教えを説く者が現れた` : "都市で、新しい教えが興った" });
     }
     // 接触・伝播・混合（近隣のうち1つを、ときどき調べる）
     if (rng() < 0.03 * dt) {
@@ -103,7 +109,8 @@ export function stepCulture(ctx) {
         if (!civ.contacts[key]) { civ.contacts[key] = mi; makeEvent(civ, ids, { kind: "culture_contact", title: `${civ.cultures[d.cultureId].name}と${civ.cultures[od.cultureId].name}が出会った`, participants: [{ entityId: d.cultureId, role: "culture_a" }, { entityId: od.cultureId, role: "culture_b" }, { entityId: g.id, role: "place_a" }, { entityId: o.id, role: "place_b" }], location: { cell: g.cell }, why: "二つの文化の集団の領域が、はじめて接した" }); }
         if (mi - (g.lastMixAt ?? -999) >= 240 && rng() < 0.06 && (g.lastMixAt = mi, addCohort(g, od, 0.06))) makeEvent(civ, ids, { kind: "cohort_formed", title: "異なる文化の人々が混ざり合い始めた", participants: [{ entityId: g.id, role: "group" }, { entityId: od.cultureId, role: "culture" }], location: { cell: g.cell }, why: "領域が接した別の文化の人々と、行き来や婚姻が続いた" });
       }
-      if (d.religionId && od.religionId !== d.religionId && (!od.religionId ? rng() < 0.2 : kindOrder(civ, od.religionId) < kindOrder(civ, d.religionId) && civ.religions[od.religionId]?.kind !== civ.religions[d.religionId]?.kind && rng() < 0.03)) { const had = od.religionId; od.religionId = d.religionId; makeEvent(civ, ids, { kind: "religion_spread", title: `${civ.religions[d.religionId].name}が広まった`, participants: [{ entityId: d.religionId, role: "religion" }, { entityId: o.id, role: "adopter" }, { entityId: g.id, role: "source" }], location: { cell: o.cell }, why: had ? "近隣から、より新しい形の信仰が伝わり、改宗が進んだ" : "近隣の集団の信仰が、宗教を持たない集団に伝わった" }); }
+      const spD = d.religionId ? civ.religions[d.religionId]?.doctrine : null, tgD = od.religionId ? civ.religions[od.religionId]?.doctrine : null, mf = spD ? 0.6 + spD.missionary : 1, rf = tgD ? 1 - 0.5 * tgD.exclusivity : 1; // v7.12: 布教性が高いほど広まりやすく、排他性が高い宗教は改宗しにくい（伝播は最大 ×1.6）
+      if (d.religionId && od.religionId !== d.religionId && (!od.religionId ? rng() < 0.2 * mf : kindOrder(civ, od.religionId) < kindOrder(civ, d.religionId) && civ.religions[od.religionId]?.kind !== civ.religions[d.religionId]?.kind && rng() < 0.03 * mf * rf)) { const had = od.religionId; od.religionId = d.religionId; makeEvent(civ, ids, { kind: "religion_spread", title: `${civ.religions[d.religionId].name}が広まった`, participants: [{ entityId: d.religionId, role: "religion" }, { entityId: o.id, role: "adopter" }, { entityId: g.id, role: "source" }], location: { cell: o.cell }, why: had ? "近隣から、より新しい形の信仰が伝わり、改宗が進んだ" : "近隣の集団の信仰が、宗教を持たない集団に伝わった" }); }
     }
   }
 }

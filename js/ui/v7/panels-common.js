@@ -39,7 +39,7 @@ export function relOf(c, A, B) {
   return { k: "-", ja: "" };
 }
 export const REL_NAME = { a: "同盟", f: "友好", n: "不可侵", h: "敵対", v: "従属", "-": "関係なし" };
-export const REL_COL = { a: "#b8a06a", f: "#7fc29a", n: "#8a9ca5", h: "#e0806f", v: "#c49ad6", "-": "#556" };
+export const REL_COL = { a: "#b8a06a", f: "var(--ok)", n: "#8a9ca5", h: "var(--dn)", v: "#c49ad6", "-": "#556" };
 export const REL_TAG = { a: "v-t-a", f: "v-t-f", n: "v-t-n", h: "v-t-h", v: "v-t-v" };
 
 /** v7.6: 年表。政体の変化・戦争・外交・国の興亡・内政・世界の出来事を、自国／同盟国／世界の範囲で絞って出す。細かい記録（都市の成長など）は出さない */

@@ -41,7 +41,7 @@
 .v-row:before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 3px; background: var(--c); }
 .v-row:hover { border-color: var(--lh); background: rgba(157, 180, 192, 0.08); transform: translateX(2px); }
 .v-row.on { border-color: var(--br); background: rgba(184, 160, 106, 0.12); }
-.v-row b { font-weight: 500; font-size: 13.5px; }
+.v-row b { font-weight: 500; font-size: 14px; }
 .v-row small { color: var(--mu); margin-left: auto; font-size: 11px; white-space: nowrap; }
 .v-row .u { font-size: 11px; color: var(--mu); display: block; line-height: 1.3; }
 .v-row.static { cursor: default; }
@@ -104,7 +104,7 @@
 .v-chip:hover { color: var(--tx); }
 .v-chip.on { background: var(--br); border-color: var(--br); color: var(--on-br); font-weight: 700; }
 .v-rk { margin-bottom: 8px; }
-.v-rk > div { display: flex; justify-content: space-between; font-size: 12.5px; }
+.v-rk > div { display: flex; justify-content: space-between; font-size: 13px; }
 .v-rk em { font: 500 14px var(--nm); font-style: normal; color: var(--ac); }
 .v-rk i { display: block; height: 5px; margin-top: 3px; background: var(--fill2); }
 .v-rk i b { display: block; height: 100%; background: var(--c); }
@@ -130,7 +130,7 @@
 .v-ev .bd { padding: 2px 0; }
 .v-ev b { font: 700 14px var(--mi); letter-spacing: 0.02em; }
 .v-ev p { font-size: 12px; color: var(--mu); margin: 2px 0 0; }
-.v-ev p.why { color: var(--ac); font-size: 11.5px; }
+.v-ev p.why { color: var(--ac); font-size: 12px; }
 /* 確認カード・ダイアログ・全面画面の中身 */
 .v-opt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .v-opt > .v-card { cursor: pointer; transition: 0.18s; }
@@ -155,15 +155,15 @@
 .wboard .wsum { display: flex; align-items: baseline; gap: 10px; }
 .wboard .wsum b { font: 700 20px/1.2 var(--font-ui, inherit); }
 .wboard .wg .wgt { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
-.wboard .wgb { height: 8px; background: var(--line, #2a2f3a); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+.wboard .wgb { height: 8px; background: var(--line, var(--p2)); border-radius: 4px; overflow: hidden; margin-top: 3px; }
 .wboard .wgb i { display: block; height: 100%; background: var(--ok, #4caf7a); }
 .wboard .wgb i.mid { background: var(--wa, #d9a441); }
 .wboard .wgb i.bad { background: var(--dn, #d9534f); }
 .wboard .wseg { display: flex; gap: 6px; }
 .wboard .wseg.wrap { flex-wrap: wrap; }
-.wboard .wseg button { flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line, #2a2f3a); background: transparent; color: inherit; border-radius: 8px; cursor: pointer; }
+.wboard .wseg button { flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line, var(--p2)); background: transparent; color: inherit; border-radius: 8px; cursor: pointer; }
 .wboard .wseg.wrap button { flex: 0 0 auto; }
-.wboard .wseg button.on { background: var(--ac, #3b82f6); border-color: var(--ac, #3b82f6); color: #fff; }
+.wboard .wseg button.on { background: var(--ac, var(--bl)); border-color: var(--ac, var(--bl)); color: #fff; }
 .wboard .wfr { display: grid; gap: 4px; }
 .wboard .wfc { display: flex; justify-content: space-between; font-size: 12px; opacity: .85; }
 .wboard .wact { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
@@ -177,31 +177,31 @@
 .tv-prog b { font: 700 22px/1 var(--font-ui, inherit); }
 .tv-prog small, .tv-note, .tv-fh small, .tv-head small { opacity: .65; font-size: 12px; }
 .tv-fam { display: flex; gap: 6px; flex-wrap: wrap; }
-.tv-fam button, .tv-back { min-height: 34px; padding: 4px 12px; border: 1px solid var(--line, #2a2f3a); background: transparent; color: inherit; border-radius: 999px; cursor: pointer; }
-.tv-fam button.on { background: var(--ac, #3b82f6); border-color: var(--ac, #3b82f6); color: #fff; }
+.tv-fam button, .tv-back { min-height: 34px; padding: 4px 12px; border: 1px solid var(--line, var(--p2)); background: transparent; color: inherit; border-radius: 999px; cursor: pointer; }
+.tv-fam button.on { background: var(--ac, var(--bl)); border-color: var(--ac, var(--bl)); color: #fff; }
 .tv-fh { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
 .tv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.tv-card { text-align: left; padding: 10px; border: 1px solid var(--line, #2a2f3a); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; display: grid; gap: 6px; }
-.tv-card:hover { border-color: var(--ac, #3b82f6); }
+.tv-card { text-align: left; padding: 10px; border: 1px solid var(--line, var(--p2)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; display: grid; gap: 6px; }
+.tv-card:hover { border-color: var(--ac, var(--bl)); }
 .tv-ct { display: flex; align-items: center; gap: 8px; }
 .tv-g { opacity: .7; }
-.tv-bar { height: 5px; background: var(--line, #2a2f3a); border-radius: 3px; overflow: hidden; }
-.tv-bar i { display: block; height: 100%; background: var(--ac, #3b82f6); }
-.tv-card small { font-size: 11px; opacity: .7; line-height: 1.4; }
+.tv-bar { height: 5px; background: var(--line, var(--p2)); border-radius: 3px; overflow: hidden; }
+.tv-bar i { display: block; height: 100%; background: var(--ac, var(--bl)); }
+.tv-card small { font-size: 11px; opacity: .7; line-height: var(--lh-ui); }
 .tv-head { display: flex; align-items: center; gap: 10px; }
 .tv-era { display: grid; gap: 6px; }
-.tv-eh { font-size: 11px; letter-spacing: 0.02em; opacity: .55; border-bottom: 1px solid var(--line, #2a2f3a); padding-bottom: 2px; }
+.tv-eh { font-size: 11px; letter-spacing: 0.02em; opacity: .55; border-bottom: 1px solid var(--line, var(--p2)); padding-bottom: 2px; }
 .tv-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tv-chip { padding: 6px 10px; min-height: 34px; border: 1px solid var(--line, #2a2f3a); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
+.tv-chip { padding: 6px 10px; min-height: 34px; border: 1px solid var(--line, var(--p2)); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font-size: 13px; }
 .tv-chip.adopted { background: color-mix(in srgb, var(--ok, #4caf7a) 22%, transparent); border-color: var(--ok, #4caf7a); }
-.tv-chip.available { border-color: var(--ac, #3b82f6); }
+.tv-chip.available { border-color: var(--ac, var(--bl)); }
 .tv-chip.known { border-style: dashed; }
 .tv-chip.locked { opacity: .55; }
 .tv-chip.lost { opacity: .6; border-color: var(--dn, #d9534f); }
-.tv-chip.sel { outline: 2px solid var(--ac, #3b82f6); }
+.tv-chip.sel { outline: 2px solid var(--ac, var(--bl)); }
 .tv-chip.pre { box-shadow: 0 -3px 0 var(--wa, #d9a441) inset; }
-.tv-chip.dep { box-shadow: 0 3px 0 var(--ac, #3b82f6) inset; }
-.tv-detail { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line, #2a2f3a); border-radius: 10px; position: sticky; bottom: 0; background: var(--bg, #12151c); }
+.tv-chip.dep { box-shadow: 0 3px 0 var(--ac, var(--bl)) inset; }
+.tv-detail { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line, var(--p2)); border-radius: 10px; position: sticky; bottom: 0; background: var(--bg, #12151c); }
 .tv-dt { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .tv-dt b { font-size: 16px; }
 .tv-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
@@ -211,14 +211,14 @@
 .wgh small { opacity: .65; font-size: 12px; }
 
 /* v7.5.0: 建国画面の補足文 */
-.wnote { font-size: 12px; opacity: .75; margin: 0 0 10px; line-height: 1.6; }
+.wnote { font-size: 12px; opacity: .75; margin: 0 0 10px; line-height: var(--lh-body); }
 
 /* v7.5.0: 組織図の全画面キャンバス */
 .ogc { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; background: rgba(10,14,19,.72); backdrop-filter: blur(6px); color: var(--fg, #e8ecf1); }
 .ogc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .ogc-bar small { opacity: .6; margin-right: auto; }
 .ogc-tool { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
-.ogc-tool.on { background: #d8b45a; color: #222; border-color: #d8b45a; }
+.ogc-tool.on { background: var(--br); color: #222; border-color: var(--br); }
 .ogc-tool.ok { background: #3d7a52; border-color: #3d7a52; color: #fff; }
 .ogc-in { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); color: inherit; min-width: 120px; }
 .ogc-err { color: #ff8a80; font-size: 12px; padding: 0 12px; min-height: 0; }
@@ -235,12 +235,12 @@
 .ogc-row.used { opacity: .35; cursor: default; }
 .ogc-stat { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
 .ogc-stat small { opacity: .5; }
-.ogc-stat small.on { opacity: 1; color: #d8b45a; }
+.ogc-stat small.on { opacity: 1; color: var(--br); }
 .ogc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .ogc-chip { padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: inherit; font-size: 11px; cursor: pointer; }
-.ogc-chip.on { background: #d8b45a; color: #222; border-color: #d8b45a; }
+.ogc-chip.on { background: var(--br); color: #222; border-color: var(--br); }
 .ogc-del { margin-top: 8px; padding: 6px; border-radius: 8px; border: 1px solid rgba(255,120,120,.5); background: transparent; color: #ff9a90; cursor: pointer; }
-.ogc-hint { opacity: .65; line-height: 1.6; }
+.ogc-hint { opacity: .65; line-height: var(--lh-body); }
 @media (max-width: 760px) { .ogc-body { grid-template-columns: 1fr; grid-template-rows: 1fr 140px; } .ogc-left { display: none; } .ogc-side { border-left: 0; border-top: 1px solid rgba(255,255,255,.1); } }
 .wpv { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,.2); display: flex; flex-direction: column; gap: 2px; }
 
@@ -248,7 +248,7 @@
 .b, .v-btn, .chip, .tag, .v-tag, .wcard b, .abtn span { white-space: nowrap; }
 .acts .act { display: flex; flex-direction: column; align-items: stretch; padding: 0; }
 .acts .act .abtn { flex-direction: column; text-align: center; white-space: normal; width: 100%; box-sizing: border-box; padding: 10px 8px; }
-.act .abtn span { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.35; }
+.act .abtn span { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; line-height: var(--lh-ui); }
 .corpsrow .bar2 { flex-wrap: wrap; }
 .corpsrow .bar2 .chip { flex: none; }
 .wcard { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
@@ -261,7 +261,7 @@
 /* v7.7: 人物の記事（Wikipedia 調）。本文は左、項目表は右。幅が足りないときは項目表が上に回る */
 .v-article { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; margin: 8px 0 20px; }
 .v-art-main { min-width: 0; }
-.v-art { font-size: 15px; line-height: 1.95; margin: 0 0 10px; text-align: justify; }
+.v-art { font-size: 15px; line-height: var(--lh-body); margin: 0 0 10px; text-align: justify; }
 .v-art-box { order: 2; border: 1px solid var(--line); background: rgba(10, 14, 20, .55); padding: 10px 12px; font-size: 13px; }
 .v-art-cap { font-weight: 700; font-size: 15px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
 .v-art-row { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; padding: 4px 0; border-bottom: 1px dashed rgba(255, 255, 255, .08); }
@@ -280,7 +280,7 @@
 .decopt .decfx .dn { color: var(--dn); }
 .decopt .decfx .risk { color: var(--mu); }
 .decopt.quiet { background: transparent; border-style: dashed; }
-.decbody { line-height: 1.85; margin: 8px 0; }
+.decbody { line-height: var(--lh-body); margin: 8px 0; }
 
 /* v7.7.1: 組織図に統合した任命 */
 .ogc-holder{display:flex;flex-direction:column;gap:2px;padding:6px 0}
@@ -288,7 +288,7 @@
 .ogc-crow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .ogc-crow span{display:flex;flex-direction:column;min-width:0}
 .ogc-seats{display:flex;flex-direction:column;gap:4px;margin-top:12px}
-.wlist{margin:8px 0;line-height:1.7;opacity:.85}
+.wlist{margin:8px 0;line-height: var(--lh-body);opacity:.85}
 
 /* v7.7.1: 組織図は地図が透ける全画面。左の列は、置ける役職と軍の席を半分ずつ */
 .ogc-left .ogc-cand{flex:1 1 50%;min-height:120px}
@@ -322,10 +322,10 @@
 .v-acard .v-ah { display: flex; gap: 8px; align-items: baseline; }
 .v-acard .v-ah b { font: 700 14px var(--mi); }
 .v-acard .v-tag { margin-left: 0; }
-.v-ad { margin: 0; font-size: 13px; line-height: 1.7; color: var(--tx); line-clamp: 3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v-ad { margin: 0; font-size: 13px; line-height: var(--lh-body); color: var(--tx); line-clamp: 3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* v7.9: 戦争画面の押しボタンは 1 列に並べ、押せない理由の説明は下の 1 行に（以前は「参戦を求める」だけが次の行に落ちた） */
 .wardetail .wact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.wardetail .wact > :not(button) { flex-basis: 100%; order: 9; margin: 0; font-size: 12.5px; }
+.wardetail .wact > :not(button) { flex-basis: 100%; order: 9; margin: 0; font-size: 13px; }
 /* 講和の机（v7.9.1）: 側面に縦に並べる。一覧が潰れないようにする */
 .v-peace-desk { display: flex; flex-direction: column; gap: 12px; }
 .v-peace-desk > * { flex: none; }
@@ -348,17 +348,17 @@
 .v-aform .v-newrel { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 12px 16px; margin-top: 6px; }
 .v-aform .v-newrel .v-mut { grid-column: 1 / -1; }
 .v-aform .v-fsum { padding: 12px 16px; }
-.v-fsum-l { font-size: 13px; line-height: 1.7; }
+.v-fsum-l { font-size: 13px; line-height: var(--lh-body); }
 .v-adetail { display: block; margin-top: 4px; }
 .v-adetails { margin: 8px 0 12px; }
 .v-adetails .v-adet { padding: 8px 14px; margin: 6px 0; }
 .v-aform .v-row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* v7.12: 統治の要素（組織図の左の一覧） */
-.ogc-cand .ogc-gh { opacity: .6; font-size: 11px; margin: 8px 2px 2px; letter-spacing: .05em; }
+.ogc-cand .ogc-gh { opacity: .6; font-size: 11px; margin: 8px 2px 2px; letter-spacing: .02em; }
 .ogc-row[data-el].used { opacity: .7; cursor: pointer; }
 .ogc-row[data-el][title]:not([title=""]) { opacity: .4; }
-.ogc-row.pick { border-color: #d8b45a; background: rgba(216, 180, 90, .14); opacity: 1; }
+.ogc-row.pick { border-color: var(--br); background: rgba(216, 180, 90, .14); opacity: 1; }
 
 /* v7.11.1: 組織図の読みやすさ。左右の欄は地図が透けて文字が読みにくかったので不透明にし、使用中の行も読める濃さにする */
 .ogc { background: rgba(10,14,19,.9); }
@@ -369,3 +369,63 @@
 .ogc-tool { font-size: 13px; }
 .ogc-stat small { opacity: .7; }
 .ogc-hint { opacity: .8; }
+
+/* 重大ニュースの札: 10 秒で自動的に閉じる（残り時間の細い線） */
+.modalbox .newsbar { height: 2px; margin-top: 14px; background: var(--ln); overflow: hidden; }
+.modalbox .newsbar > i { display: block; height: 100%; width: 100%; background: var(--br); transform-origin: left; animation: newsbar-run 10s linear forwards; }
+@keyframes newsbar-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* 畳める欄（国の詳細の「その他の出来事」など） */
+.v-fold > summary { cursor: pointer; color: var(--mu); font: 600 13px var(--go); padding: 8px 0; }
+.v-fold[open] > summary { color: var(--tx); }
+
+/* 絞り込み（ひとつだけ選ぶ）: 年表の範囲と種類 */
+.v-seg { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 12px; }
+.v-seg button { padding: 4px 12px; border: 1px solid var(--ln); background: transparent; color: var(--mu); font: 600 13px var(--go); cursor: pointer; }
+.v-seg button.on { color: var(--tx); border-color: var(--br); background: var(--p2); }
+
+/* 技術画面: 分野の図柄・状態の点・効果の見せ方（v7.12） */
+.lane-ic { vertical-align: -4px; margin-right: 6px; flex: none; }
+.tv-g .lane-ic { margin-right: 0; color: var(--br); }
+.tv-hb { display: inline-flex; align-items: center; }
+.tv-chip::before, .tv-st::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--mu); opacity: .5; }
+.tv-chip.adopted::before, .tv-st.adopted::before { background: var(--ok); opacity: 1; }
+.tv-chip.available::before, .tv-st.available::before { background: var(--br); opacity: 1; }
+.tv-chip.known::before, .tv-st.known::before { background: var(--bl); opacity: 1; }
+.tv-chip.lost::before, .tv-st.lost::before { background: var(--dn); opacity: 1; }
+.tv-fxbox { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--ln); background: var(--p2); }
+.tv-fxh { font: 700 13px var(--go); color: var(--mu); margin-bottom: 8px; letter-spacing: .02em; }
+.tv-fxl { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv-fx { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid var(--ln); }
+.tv-fx b { font: 700 20px var(--nm); }
+.tv-fx span { font: 500 14px var(--go); }
+.tv-fx.pos { border-color: var(--ok); } .tv-fx.pos b { color: var(--ok); }
+.tv-fx.neg { border-color: var(--dn); } .tv-fx.neg b { color: var(--dn); }
+.tv-fx.unl { border-color: var(--br); } .tv-fx.unl b { color: var(--br); font: 700 13px var(--go); }
+
+/* 外交の一覧: 関係ごとの区画（v7.12） */
+.v-rstrip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 2px 0 12px; }
+.v-rs { border-top: 2px solid var(--c); background: var(--p2); padding: 6px 8px; text-align: center; }
+.v-rs b { display: block; font: 700 20px var(--nm); color: var(--c); line-height: var(--lh-ui); }
+.v-rs small { font: 600 11px var(--go); color: var(--mu); }
+.v-rh { margin: 14px 0 4px; padding-left: 8px; border-left: 3px solid var(--c); font: 700 14px var(--go); color: var(--tx); }
+.v-rh small { color: var(--mu); font-weight: 500; }
+.v-more { display: block; width: 100%; margin: 4px 0 2px; padding: 7px; background: transparent; border: 1px dashed var(--ln); color: var(--mu); font: 600 13px var(--go); cursor: pointer; }
+.v-more:hover { color: var(--tx); border-color: var(--br); }
+
+/* 統計（v7.12）: 自国の推移・国の比べ方 */
+.v-trends { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+.v-trend { background: var(--p2); border: 1px solid var(--ln); padding: 8px 10px; display: grid; gap: 2px; }
+.v-trend small { color: var(--mu); font: 600 12px var(--go); }
+.v-trend b { font: 700 22px var(--nm); line-height: var(--lh-ui); }
+.v-trend em { font: 600 12px var(--nm); font-style: normal; color: var(--mu); }
+.v-trend em.up { color: var(--ok); } .v-trend em.dn { color: var(--dn); }
+.v-gap { text-align: center; color: var(--mu); line-height: 1; padding: 2px 0; }
+
+/* 人物記事: 読みやすさ（行間・段落の間隔・略年譜）v7.12 */
+.v-art-main p { line-height: var(--lh-body); margin: 0 0 1em; }
+.v-art-list { list-style: none; margin: 0 0 1em; padding: 0; border-left: 2px solid var(--ln); }
+.v-art-list li { padding: 3px 0 3px 12px; line-height: var(--lh-ui); font: 500 14px var(--go); }
+
+/* 国の記事（v7.12）: 読む文章の行間と幅 */
+.v-art-p { line-height: var(--lh-body); margin: 0 0 1em; max-width: 46em; font: 500 15px/var(--lh-body) var(--go); }

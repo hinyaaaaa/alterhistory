@@ -310,7 +310,7 @@
   cursor: pointer;
 }
 .hbars .hb.pick:hover {
-  background: #20242b;
+  background: var(--p2);
 }
 .hbars .hb.mine .nm {
   color: var(--yellow);
@@ -354,7 +354,7 @@
   margin-bottom: 8px;
 }
 .scard .sct b {
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.02em;
 }
 .scard .sct small {
@@ -398,12 +398,12 @@
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
   cursor: pointer;
   font-size: 15px;
 }
 .drow:hover {
-  background: #20242b;
+  background: var(--p2);
 }
 .drow.static {
   cursor: default;
@@ -521,7 +521,7 @@
   border-left: 3px solid transparent;
 }
 .nested .nrow:hover {
-  background: #20242b;
+  background: var(--p2);
   border-left-color: var(--red);
 }
 .nested .nrow.sel {
@@ -565,7 +565,7 @@
 }
 .wardetail .whead h2 {
   margin: 0;
-  font-size: 27px;
+  font-size: 28px;
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -587,10 +587,10 @@
   gap: 4px;
 }
 .wside.a {
-  border-top: 3px solid #6fa8c9;
+  border-top: 3px solid var(--bl);
 }
 .wside.d {
-  border-top: 3px solid #d0605a;
+  border-top: 3px solid var(--dn);
 }
 .wside .wm {
   display: flex;
@@ -615,10 +615,10 @@
   background: #242831;
 }
 .tug .a {
-  background: #6fa8c9;
+  background: var(--bl);
 }
 .tug .d {
-  background: #d0605a;
+  background: var(--dn);
 }
 .tug b {
   position: absolute;
@@ -644,10 +644,10 @@
   margin: 6px 0;
 }
 .pwr .a {
-  background: #6fa8c9;
+  background: var(--bl);
 }
 .pwr .d {
-  background: #d0605a;
+  background: var(--dn);
 }
 .front {
   display: flex;
@@ -705,10 +705,10 @@
   padding: 4px 10px;
 }
 .wcrow.good {
-  border-color: #9fbf8a;
+  border-color: var(--ok);
 }
 .wcrow.bad {
-  border-color: #d0605a;
+  border-color: var(--dn);
 }
 .wcrow small {
   color: var(--dim);

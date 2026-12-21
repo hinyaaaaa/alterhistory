@@ -21,6 +21,7 @@ import {
   textureTile,
   clamp,
 } from "./terrain.js";
+const LABEL_LIGHT = "#fff4cf"; // 地図上の地名の文字色
 const TAU = Math.PI * 2;
 
 /** レイヤー: [id, 表示名, 区分]。配列の順が重なり順（下から上）。 */
@@ -208,12 +209,30 @@ export class MapView {
       { passive: false },
     );
   }
+  /** v7.12: 左パネル（地図の上に重なる）の、地図の画素での幅。パネルが畳まれていれば 0 */
+  panelPx() {
+    const lp = document.querySelector("#lp"); if (!lp || document.body.classList.contains("min")) return 0;
+    const r = lp.getBoundingClientRect(), c = this.cv.getBoundingClientRect(), sx = this.cv.width / (c.width || this.cv.width);
+    return Math.max(0, (r.right - c.left) * sx);
+  }
   clamp() {
     const v = this.view,
       W = this.cv.width,
-      H = this.cv.height;
-    v.x = Math.min(0, Math.max(W - W * v.k, v.x));
+      H = this.cv.height,
+      pl = this.panelPx(); // パネルの幅だけ、西の端を右へ寄せてよい（地図は引き伸ばさない。見える範囲が変わるだけ）
+    v.x = Math.min(pl, Math.max(Math.min(pl, W - W * v.k), v.x));
     v.y = Math.min(0, Math.max(H - H * v.k, v.y));
+  }
+  /** v7.12: 国の領土全体が、パネルの右側の見える範囲に収まるように寄せる（歪ませない。縮尺と位置だけを変える） */
+  fitState(id, { maxK = 6, margin = 0.82 } = {}) {
+    const own = this.owner(); if (!own || !this.geo) return false;
+    const g = this.geo, W = this.cv.width, H = this.cv.height; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0, ref = null;
+    for (const [c, o] of own) { if (o.stateId !== id) continue; const [x, y] = this.proj(g.cen[2 * c], g.cen[2 * c + 1], W, H); if (ref == null) ref = x; let dx = x - ref; dx -= W * Math.round(dx / W); const xx = ref + dx; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; n++; }
+    if (!n) return false;
+    const pl = this.panelPx(), availW = Math.max(240, W - pl), bw = Math.max(60, x1 - x0), bh = Math.max(60, y1 - y0);
+    const k = Math.max(1, Math.min(maxK, margin * Math.min(availW / bw, H / bh)));
+    this.view.k = k; this.view.x = pl + availW / 2 - ((x0 + x1) / 2) * k; this.view.y = H / 2 - ((y0 + y1) / 2) * k;
+    this.clamp(); this.draw(); return true;
   }
   interact() {
     if (!this.fastDraw()) {
@@ -299,6 +318,17 @@ export class MapView {
         seaS[c] = s / n;
       }
     }
+    /* v7.12: 海の色（水深）。標高データの粗い帯がそのまま出て不自然だったので、陸からの距離を主にした、なめらかな陸棚→大陸斜面→深海にした。
+     *   水深 = 0.65 × 距離から決めた深さ + 0.35 × 元の標高の深さ。そのあと数回ならして、輪郭の段を消す。 */
+    {
+      const dist = new Int16Array(N).fill(-1), q = [];
+      for (let c = 0; c < N; c++) if (!isSea[c]) { dist[c] = 0; q.push(c); }
+      for (let h = 0; h < q.length; h++) { const c = q[h]; for (let k = off[c]; k < off[c + 1]; k++) { const nn = nb[k]; if (dist[nn] < 0) { dist[nn] = dist[c] + 1; q.push(nn); } } }
+      let dep = new Float32Array(N);
+      for (let c = 0; c < N; c++) { if (!isSea[c]) continue; const t = Math.min(1, Math.max(0, (dist[c] < 0 ? 30 : dist[c]) / 22)), e = t * t * (3 - 2 * t); dep[c] = 0.65 * (30 + 5200 * e) + 0.35 * Math.min(6500, Math.max(0, -seaS[c])); }
+      for (let i = 0; i < 5; i++) { const pv = dep; dep = new Float32Array(N); for (let c = 0; c < N; c++) { if (!isSea[c]) continue; let sum = pv[c] * 2, n = 2; for (let k = off[c]; k < off[c + 1]; k++) if (isSea[nb[k]]) { sum += pv[nb[k]]; n++; } dep[c] = sum / n; } }
+      for (let c = 0; c < N; c++) if (isSea[c]) seaS[c] = -dep[c];
+    }
     this.T = { isSea, elS: smooth(false), seaS, shade: hillshade(this.geo, el, isSea), col: {} };
     return this.T;
   }
@@ -379,12 +409,47 @@ export class MapView {
         const cells = g.cells?.length ? g.cells : [g.cell];
         for (const c of cells) o.set(c, g);
       }
+    if (pv == null) this.tidyOwner(o);
     this._own = o;
     this._ownAt = key;
     this._idc = {};
     this._labelsAt = -1;
     this.assign(o);
     return o;
+  }
+  /** v7.12: 国境の見た目を整える（地図の表示だけ。世界の領土は変えない）。
+   *   ① 国の内側に取り残された小さな空き地を、取り巻く国に塗る  ② 他国に取り巻かれた小さな飛び地を、取り巻く国に塗る
+   *   ③ 周りの大半が別の 1 国の、ぽつんと突き出た 1 区画（ギザギザ）を、その国に塗る */
+  tidyOwner(o) {
+    const T = this.terr(), m = this.geo.mesh, off = m.neighborOffsets, nb = m.neighborIds, N = this.geo.N, sidOf = (c) => o.get(c)?.stateId ?? null;
+    const nbs = (c) => { const r = []; for (let k = off[c]; k < off[c + 1]; k++) r.push(nb[k]); return r; };
+    // ① 空き地: 陸で持ち主のいない区画のつながりが小さく、縁にいるのが 1 国だけで、海に接していないもの
+    const seen = new Uint8Array(N);
+    for (let c0 = 0; c0 < N; c0++) {
+      if (T.isSea[c0] || o.has(c0) || seen[c0]) continue;
+      const comp = [], q = [c0], edge = new Map(); let touchesSea = false; seen[c0] = 1;
+      while (q.length && comp.length <= 60) { const c = q.pop(); comp.push(c); for (const n of nbs(c)) { if (T.isSea[n]) { touchesSea = true; continue; } const g = o.get(n); if (g) { const sid = g.stateId ?? "-"; const e = edge.get(sid); edge.set(sid, e ? { g: e.g, n: e.n + 1 } : { g, n: 1 }); } else if (!seen[n]) { seen[n] = 1; q.push(n); } } }
+      if (comp.length > 60 || q.length || touchesSea || edge.size !== 1) continue;
+      const only = [...edge.values()][0]; if (only.g.stateId) for (const c of comp) o.set(c, only.g);
+    }
+    // ② 飛び地: 同じ国の区画のつながりが小さく（8 区画以下）、周りが全部ほかの国（空き・海に接しない）
+    const seen2 = new Uint8Array(N);
+    for (const [c0, g0] of [...o]) {
+      const sid = g0.stateId; if (!sid || seen2[c0]) continue;
+      const comp = [], q = [c0], around = new Map(); let open = false; seen2[c0] = 1;
+      while (q.length && comp.length <= 9) { const c = q.pop(); comp.push(c); for (const n of nbs(c)) { const g = o.get(n); if (T.isSea[n] || !g || !g.stateId) { open = true; continue; } if (g.stateId === sid) { if (!seen2[n]) { seen2[n] = 1; q.push(n); } } else { const e = around.get(g.stateId); around.set(g.stateId, e ? { g: e.g, n: e.n + 1 } : { g, n: 1 }); } } }
+      if (comp.length > 8 || q.length || open || !around.size) continue;
+      if (comp.some((c) => (o.get(c)?.id && this.w.civ.states[sid]?.capitalGroupId === o.get(c).id) || this.w.civ.states[sid]?.player)) continue;
+      const best = [...around.values()].sort((a, b) => b.n - a.n)[0]; for (const c of comp) o.set(c, best.g);
+    }
+    // ③ 突き出た 1 区画: 持ち主のいる隣のうち 4 区画以上が同じ別の国で、自分の国の隣は 1 区画以下
+    const flips = [];
+    for (const [c, g] of o) {
+      const sid = g.stateId; if (!sid) continue; let own = 0; const cnt = new Map();
+      for (const n of nbs(c)) { const gn = o.get(n); if (!gn?.stateId) continue; if (gn.stateId === sid) own++; else { const e = cnt.get(gn.stateId); cnt.set(gn.stateId, e ? { g: e.g, n: e.n + 1 } : { g: gn, n: 1 }); } }
+      if (own > 1) continue; const top = [...cnt.values()].sort((a, b) => b.n - a.n)[0]; if (top && top.n >= 4) flips.push([c, top.g]);
+    }
+    for (const [c, g] of flips) o.set(c, g);
   }
   /** id（国家・文化・言語・宗教）の色を、隣り合うものが似ないように割り当てる（決めた色は変えない） */
   assign(own) {
@@ -774,7 +839,7 @@ export class MapView {
           r = (1.6 + Math.min(2.4, Math.max(0, Math.log10(s.pop / 800) * 1.25)) + (big ? 0.6 : 0)) / sk;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
-        ctx.fillStyle = "#fff4cf";
+        ctx.fillStyle = LABEL_LIGHT;
         ctx.fill();
         ctx.strokeStyle = "#2a2018";
         ctx.stroke();
@@ -792,27 +857,51 @@ export class MapView {
         if (!st.alive) continue; const g = civ.groups[st.capitalGroupId], c = g ? (civ.settlements[g.settlementId]?.cell ?? g.cell) : null; if (c == null) continue;
         const [x, y] = geo.proj(...sitePos(geo, c)), mine = st.id === me || st.player, r = (mine ? 6.2 : 4.6) / sk, col = colorOf(st.id);
         ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, TAU); ctx.lineWidth = 2.2 / sk; ctx.strokeStyle = "rgba(20,16,10,.9)"; ctx.stroke(); ctx.lineWidth = 1.2 / sk; ctx.strokeStyle = mine ? "#e8c76a" : col; ctx.stroke();
-        ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = mine ? "#ffe9a0" : "#fff4cf"; ctx.fill(); ctx.lineWidth = 1 / sk; ctx.strokeStyle = "#2a2018"; ctx.stroke();
+        ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = mine ? "#ffe9a0" : LABEL_LIGHT; ctx.fill(); ctx.lineWidth = 1 / sk; ctx.strokeStyle = "#2a2018"; ctx.stroke();
       }
     }
-    if (L.has("cities") && k >= 1.5) { // v7.3.0: 近づくと、大きな都市から順に名前が現れる（重なりは大きい方を残す）
-      const list = Object.values(civ.settlements).filter((s) => s.name && s.pop >= 800).sort((a, b) => b.pop - a.pop), taken = new Map(), fs = 12 / k;
-      ctx.font = `600 ${fs}px "Noto Sans JP", "Yu Gothic", sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle"; let shown = 0;
-      for (const s of list) {
-        if (shown > 90) break; const kmin = Math.min(6, Math.max(1.6, 6 - Math.log10(s.pop / 800) * 2.2)); if (k < kmin - 0.15) continue;
-        const [x, y] = geo.proj(...sitePos(geo, s.cell)), sx = x * k + v.x, sy = y * k + v.y; if (sx < -80 || sy < -20 || sx > this.cv.width + 80 || sy > this.cv.height + 20) continue;
-        const key = `${Math.floor(sx / 64)},${Math.floor(sy / 16)}`; if (taken.has(key)) continue; taken.set(key, 1); taken.set(`${Math.floor(sx / 64) + 1},${Math.floor(sy / 16)}`, 1); shown++;
-        ctx.globalAlpha = Math.min(1, Math.max(0, (k - kmin) / 0.9 + 0.35)); const tx = x + (s.stage === "city" ? 6 : 4) / k * 1.2;
-        ctx.lineWidth = 3 / k; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(20,16,10,.85)"; ctx.strokeText(s.name, tx, y); ctx.fillStyle = "#fff4cf"; ctx.fillText(s.name, tx, y);
+    /* v7.12: 地名は Google マップ式に置く。重要なものから順に、実際の文字の幅で重なりを調べ、置けなければ出さない
+     *   （以前は格子の升に 1 つずつで、地名が等間隔に並んで見えた）。順序は 地方名（広い所ほど先）→ 首都 → 大きな集落 → 小さな集落。
+     *   地方名は、同じ地方の見えている土地の重心に、字間を広げて置く。集落の名は点の右、置けなければ左・上・下へ。 */
+    if (k >= 1.5 && (L.has("cities") || L.has("regions"))) {
+      const vw = this.cv.width, vh = this.cv.height, rects = [], sx0 = (x) => x * k + v.x, sy0 = (y) => y * k + v.y;
+      const vis = (x, y, m = 40) => sx0(x) > -m && sx0(x) < vw + m && sy0(y) > -m && sy0(y) < vh + m;
+      const freeR = (r) => !rects.some((q) => !(r.x2 < q.x1 || r.x1 > q.x2 || r.y2 < q.y1 || r.y1 > q.y2));
+      const textW = (t, px, sp = 0) => [...t].length * px * (1 + sp);
+      // 国名の札（drawLabels が後で描く）と重ならないよう、国名の置き場所を先に取っておく
+      for (const it of this._lay?.items ?? []) { const sx = (it.e.x0 + it.e.ax) * k + v.x, sy = it.e.ay * k + v.y, w = Math.max(...it.lines.map((t) => [...t].length)) * it.px, hh = it.lines.length * it.px * 1.15; rects.push({ x1: sx - w / 2, x2: sx + w / 2, y1: sy - hh / 2, y2: sy + hh / 2 }); }
+      ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+      if (L.has("regions") && k >= 2.0) {
+        const wd = this.w.world, nCell = wd.cell.landWater.length, cache = (this._pn ??= new Map()), grp = new Map(), sp0 = Math.sqrt((this.cv.width * this.cv.height) / nCell);
+        for (let c = 0; c < nCell; c++) { if (wd.cell.landWater[c] !== 1) continue; const [x, y] = geo.proj(cen[2 * c], cen[2 * c + 1]); if (!vis(x, y, 0)) continue; let nm = cache.get(c); if (nm === undefined) { nm = provinceNameOf({ civ, world: wd }, c); cache.set(c, nm); } if (!nm) continue; let e = grp.get(nm); if (!e) grp.set(nm, (e = { nm, n: 0, sx: 0, sy: 0 })); e.n++; e.sx += x; e.sy += y; }
+        const regs = [...grp.values()].filter((e) => e.n >= 5).sort((p, q) => q.n - p.n).slice(0, 36);
+        ctx.textAlign = "center"; ctx.globalAlpha = Math.min(0.85, (k - 2.0) / 0.8 + 0.25);
+        for (const e of regs) {
+          const x = e.sx / e.n, y = e.sy / e.n, px = Math.max(10, Math.min(19, 8 + (Math.sqrt(e.n) * sp0 * k) / 20)), sp = 0.28, w = textW(e.nm, px, sp), r = { x1: sx0(x) - w / 2 - 6, x2: sx0(x) + w / 2 + 6, y1: sy0(y) - px * 0.7, y2: sy0(y) + px * 0.7 };
+          if (!freeR(r)) continue; rects.push(r);
+          ctx.font = `italic 500 ${px / k}px "Zen Old Mincho", "Noto Serif JP", serif`; if ("letterSpacing" in ctx) ctx.letterSpacing = `${(px * sp) / k}px`;
+          ctx.lineWidth = 2.6 / k; ctx.strokeStyle = "rgba(14,18,20,.8)"; ctx.strokeText(e.nm, x, y); ctx.fillStyle = "#e9e2cc"; ctx.fillText(e.nm, x, y);
+          if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
-    }
-    if (L.has("regions") && k >= 2.4) { // v7.5 A: 地方名。近づくと、拡大率に応じた間隔で（重ならないように）現れる。名前は provinceNameOf（決定的）
-      const wd = this.w.world, nCell = wd.cell.landWater.length, bw = 150 / k, bh = 46 / k, best = new Map(), vis = (x, y) => x * k + v.x > -60 && x * k + v.x < this.cv.width + 60 && y * k + v.y > -20 && y * k + v.y < this.cv.height + 20;
-      for (let c = 0; c < nCell; c++) { if (wd.cell.landWater[c] !== 1) continue; const [x, y] = geo.proj(cen[2 * c], cen[2 * c + 1]); if (!vis(x, y)) continue; const key = `${Math.floor(x / bw)},${Math.floor(y / bh)}`, hv = cellRand(7, c, 77); const cur = best.get(key); if (!cur || hv < cur.hv) best.set(key, { c, x, y, hv }); }
-      const cache = (this._pn ??= new Map()); ctx.font = `italic 500 ${12.5 / k}px "Zen Old Mincho", "Noto Serif JP", serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.globalAlpha = Math.min(0.8, (k - 2.4) / 0.8 + 0.2); let shown = 0;
-      for (const { c, x, y } of best.values()) { if (shown++ > 60) break; let nm = cache.get(c); if (nm === undefined) { nm = provinceNameOf({ civ, world: wd }, c); cache.set(c, nm); } if (!nm) continue; ctx.lineWidth = 2.6 / k; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14,18,20,.8)"; ctx.strokeText(nm, x, y); ctx.fillStyle = "#cfe0e6"; ctx.fillText(nm, x, y); }
-      ctx.globalAlpha = 1;
+      if (L.has("cities")) {
+        const capIds = new Set(Object.values(civ.states).filter((st) => st.alive).map((st) => civ.groups[st.capitalGroupId]?.settlementId).filter(Boolean));
+        const list = Object.values(civ.settlements).filter((s) => s.name && s.pop >= 800).sort((p, q) => (capIds.has(q.id) - capIds.has(p.id)) || q.pop - p.pop);
+        ctx.textAlign = "left"; let shown = 0;
+        for (const s of list) {
+          if (shown >= 140) break; const cap = capIds.has(s.id), kmin = cap ? 1.8 : Math.min(6, Math.max(2.2, 6.2 - Math.log10(s.pop / 800) * 2.3)); if (k < kmin - 0.15) continue;
+          const [x, y] = geo.proj(...sitePos(geo, s.cell)); if (!vis(x, y)) continue;
+          const px = cap ? 14 : s.stage === "city" ? 12.5 : 11, w = textW(s.name, px), gap = (cap ? 9 : 6), X = sx0(x), Y = sy0(y);
+          const tries = [[X + gap, Y, "left"], [X - gap - w, Y, "left"], [X - w / 2, Y - px - 3, "left"], [X - w / 2, Y + px + 3, "left"]];
+          let put = null; for (const [rx, ry] of tries) { const r = { x1: rx - 2, x2: rx + w + 2, y1: ry - px * 0.65, y2: ry + px * 0.65 }; if (freeR(r)) { put = { r, rx, ry }; break; } }
+          if (!put) continue; rects.push(put.r); shown++;
+          ctx.globalAlpha = Math.min(1, Math.max(0, (k - kmin) / 0.9 + 0.4));
+          ctx.font = `${cap ? 700 : 600} ${px / k}px "Zen Kaku Gothic New", "Noto Sans JP", sans-serif`; ctx.lineWidth = 3 / k; ctx.strokeStyle = "rgba(20,16,10,.85)";
+          const wx = (put.rx - v.x) / k, wy = (put.ry - v.y) / k; ctx.strokeText(s.name, wx, wy); ctx.fillStyle = cap ? "#ffe9a0" : LABEL_LIGHT; ctx.fillText(s.name, wx, wy);
+        }
+        ctx.globalAlpha = 1;
+      }
     }
     if (L.has("armies")) { // v7.3.0: 軍の旗札（Azgaar 風）。担当国は軍団ごとに駐屯地へ、ほかの国は首都のそばに総兵力を出す
       const mk = (g, st, n, dy, mine) => { if (!g) return; const [x, y] = geo.proj(cen[2 * g.cell], cen[2 * g.cell + 1]), w = 15 / sk, hgt = 9 / sk, X = x - w / 2, Y = y + 7 / sk + dy / sk; ctx.fillStyle = colorOf(st.id) ?? "#888"; ctx.strokeStyle = mine ? "#f0c14d" : "rgba(10,10,14,.9)"; ctx.lineWidth = (mine ? 1.8 : 1.1) / sk; ctx.beginPath(); ctx.rect(X, Y, w, hgt); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#fff"; ctx.font = `700 ${7.2 / sk}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineWidth = 1.6 / sk; const t = n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(Math.round(n)); ctx.strokeText(t, x, Y + hgt / 2 + 0.3 / sk); ctx.fillText(t, x, Y + hgt / 2 + 0.3 / sk); };

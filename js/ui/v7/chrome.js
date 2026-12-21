@@ -24,34 +24,27 @@ const $ = (s) => document.querySelector(s);
 
 /** 入口。key は S.hub の値 */
 export const ENTRIES = {
-  p: [["status", "状況", "status"], ["domestic", "内政", "domestic"], ["war", "軍と戦争", "war"], ["diplo", "外交", "diplo"], ["world", "世界", "world"], ["chron", "年表", "chron"]],
-  c: [["world", "世界", "world"], ["nations", "国々", "nations"], ["war", "軍と戦争", "war"], ["diplo", "外交", "diplo"], ["chron", "年表", "chron"], ["intervene", "介入", "intervene"]],
+  // 担当国: 状況／内政／軍隊／外交／技術・ドクトリン（全画面）／統計／戦争履歴／年表
+  p: [["status", "状況", "status"], ["domestic", "内政", "domestic"], ["military", "軍隊", "war"], ["diplo", "外交", "diplo"], ["tech", "技術", "intervene"], ["stats", "統計", "world"], ["wars", "戦争履歴", "war"], ["chron", "年表", "chron"]],
+  // 創造主: コマンド／統計／国家一覧／年表／戦争履歴／外交俯瞰
+  c: [["command", "コマンド", "intervene"], ["stats", "統計", "world"], ["nations", "国家一覧", "nations"], ["chron", "年表", "chron"], ["wars", "戦争履歴", "war"], ["overview", "外交俯瞰", "diplo"]],
 };
+/** 旧い入口の名前（他の画面が S.hub に入れる）を、いまの入口に読み替える */
+const HUB_ALIAS = { war: (m) => (m === "p" && S.warTab === "army" ? "military" : "wars"), world: () => "stats", intervene: () => "command" };
 export const modeOf = () => (controlled() ? "p" : "c");
 export const entryOf = () => {
-  const list = ENTRIES[modeOf()];
-  return list.some(([k]) => k === S.hub) ? S.hub : list[0][0];
+  const m = modeOf(), list = ENTRIES[m];
+  let k = S.hub;
+  if (!list.some(([x]) => x === k) && HUB_ALIAS[k]) k = HUB_ALIAS[k](m);
+  return list.some(([x]) => x === k) ? k : list[0][0];
 };
 
 /* ---------- 上部バー ---------- */
 const metric = (label, value, unit, d) => h("div", { class: "v-m" }, h("span", {}, label), h("b", {}, value, unit ? h("small", {}, unit) : null, d));
-/* ---------- いま対応すること（右下）。国の存亡に関わることだけ。押すとその画面へ飛ぶ ---------- */
-export function urgentOf(st) {
-  const c = civ(), out = [], mi = c.monthIndex;
-  if (!st) return out;
-  for (const wid of st.warIds ?? []) { const w = c.wars[wid]; if (!w || w.status !== "active") continue; const foe = [...w.sides.a, ...w.sides.d].filter((x) => x !== st.id)[0]; out.push({ c: "var(--dn)", t: `${stateName(foe)}との戦争`, s: w.phase === "conference" ? "講和会議が開かれている・要求を出せる" : "戦況を見て、戦術・講和を決める", go: () => { if (w.phase === "conference") return import("./war-screens.js").then((m) => m.openPeace(w.id)); S.hub = "war"; S.war = w.id; S.hooks.render(); } }); }
-  if (st.arc && st.arc.kind !== "election") out.push({ c: "var(--dn)", t: `${{ revolution: "革命", coup: "軍の掌握", reform: "制度改革" }[st.arc.kind] ?? "政変"}の${st.arc.stage === "crisis" ? "山場" : "前兆"}`, s: "政体が揺らいでいる", go: () => { S.hub = "domestic"; S.hooks.render(); } });
-  for (const pre of Object.values(st.evPre ?? {}).sort((a, b) => a.at - b.at).slice(0, 2)) out.push({ c: "var(--wa)", t: pre.text, s: `前触れ・あと ${Math.max(1, pre.at - mi)} か月ほど`, go: () => { S.hub = "status"; S.hooks.render(); } });
-  if (st.stability < 0.25) out.push({ c: "var(--dn)", t: "国が崩れかけている", s: `安定度 ${Math.round(st.stability * 100)}`, go: () => { S.hub = "domestic"; S.hooks.render(); } });
-  if (st.treasury < 0 && (st.pop ?? 0) > 0) out.push({ c: "var(--wa)", t: "国庫が赤字", s: "放置すると軍と官僚が離れる", go: () => { S.hub = "domestic"; S.hooks.render(); } });
-  return out;
-}
+/** v7.12: 右下の常駐の札はやめた。対応が必要なことは、状況タブの最上段にある（通知は 10 秒で消えるので、残すべきものはそこに残る） */
 export function renderUrgent() {
   const box = $("#urgent"); if (!box) return;
-  const st = me(), list = st ? urgentOf(st) : [];
-  if (!list.length) { box.classList.remove("on"); box.replaceChildren(); document.documentElement.style.setProperty("--urgent-h", "0px"); return; }
-  box.replaceChildren(h("div", { class: "v-uh" }, h("b", {}, "いま対応すること"), h("span", {}, list.length > 3 ? `ほか ${list.length - 3} 件` : "")), ...list.slice(0, 3).map((x) => h("button", { class: "v-ur", onclick: x.go, style: `--c:${x.c}` }, h("i", {}), h("span", {}, h("b", {}, x.t), h("small", {}, x.s)))));
-  box.classList.add("on"); document.documentElement.style.setProperty("--urgent-h", `${box.offsetHeight + 12}px`);
+  box.classList.remove("on"); box.replaceChildren(); document.documentElement.style.setProperty("--urgent-h", "0px");
 }
 export function renderTop() {
   try { renderUrgent(); } catch { /* 表示の補助。失敗しても本体を止めない */ }
@@ -102,7 +95,7 @@ function dateParts(w) {
 export function toCreator() {
   if (!controlled()) return;
   run({ type: "control.release" });
-  S.hub = "world";
+  S.hub = "command";
   S.hooks.render();
 }
 /** 担当国のモードへ。担当国がなければ、担当する国を選ぶ */
@@ -121,7 +114,7 @@ export function renderRail() {
   const mode = modeOf(), cur = entryOf(), st = me(), n = st ? alertsOf(st).length : 0;
   $("#rail").replaceChildren(
     ...ENTRIES[mode].map(([k, ja, ic]) =>
-      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { /* v7.7: 開いている入口をもう一度押しても畳まない（誤操作の元だった）。その入口の先頭へ戻る。畳むのは「◀」か [ キー */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
+      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { /* v7.7: 開いている入口をもう一度押しても畳まない（誤操作の元だった）。その入口の先頭へ戻る。畳むのは「◀」か [ キー */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; if (k === "tech" && controlled()) S.screen = { key: "techdoc", id: controlled() }; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
     ),
   );
 }
@@ -171,7 +164,7 @@ export function renderSearch() {
     if (!t) return res.append(Mut("名前の一部を入れてください。"));
     const sts = Object.values(c.states).filter((s) => s.name.includes(t)).slice(0, 8), sets = Object.values(c.settlements).filter((s) => s.name && s.name.includes(t)).slice(0, 8);
     for (const s of sts) res.append(Row({ color: colorOf(s.id), title: s.name, small: s.alive ? "国" : "滅亡", onclick: () => { S.hooks.select(s.id); } }));
-    for (const s of sets) res.append(Row({ color: "#9db4c0", title: s.name, small: "都市", onclick: () => S.hooks.focusCell(s.cell) }));
+    for (const s of sets) res.append(Row({ color: "var(--ac)", title: s.name, small: "都市", onclick: () => S.hooks.focusCell(s.cell) }));
     if (!sts.length && !sets.length) res.append(Mut("見つかりませんでした。"));
   };
   box.replaceChildren(inp, res);
@@ -206,9 +199,9 @@ export function showCard(id) {
       !mine ? Btn("外交", () => openDiploWith(c, st.id), "g", { size: "s", id: "card-diplo" }) : null, // v7.8.0: 自国のカードの「国の情報を編集」は、状況ハブの「国名・政体・指導者・国旗」と二重だったので外した
       st.alive ? Btn("首都へ", () => jumpToCapital(c, st), "g", { size: "s", id: "card-cap" }) : null,
       !mine && cm && st.alive ? (atWarWith(c, cm, st)
-        ? Btn("戦況", () => { const w = Object.values(c.wars).find((x) => x.status === "active" && [...x.sides.a, ...x.sides.d].includes(st.id) && [...x.sides.a, ...x.sides.d].includes(cm.id)); S.hub = "war"; if (w) S.war = w.id; S.hooks.render(); }, "d", { size: "s", id: "card-war", title: "すでに交戦中。戦況を見る" })
+        ? Btn("戦況", () => { const w = Object.values(c.wars).find((x) => x.status === "active" && [...x.sides.a, ...x.sides.d].includes(st.id) && [...x.sides.a, ...x.sides.d].includes(cm.id)); S.hub = "wars"; if (w) S.war = w.id; S.hooks.render(); }, "d", { size: "s", id: "card-war", title: "すでに交戦中。戦況を見る" })
         : Btn("宣戦", () => confirmWar(cm.id, st.id, () => S.hooks.render()), "d", { size: "s", id: "card-war" })) : null, // v7.9: 交戦中の相手に「宣戦」を出さない（押すと「できません」になっていた）
-      !mine && st.alive && creatorMode ? Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "", { size: "s", id: "take" }) : null, // v7.3.0: 担当を移す（担当国モード）は廃止。創造主のときだけ「担当する」
+      !mine && st.alive && creatorMode ? Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); requestAnimationFrame(() => S.map?.fitState(st.id)); }, "", { size: "s", id: "take" }) : null, // v7.3.0: 担当を移す（担当国モード）は廃止。創造主のときだけ「担当する」
     ),
   );
   box.classList.add("on");

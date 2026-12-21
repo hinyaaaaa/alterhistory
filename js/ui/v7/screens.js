@@ -13,7 +13,7 @@ import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
 import { personSpec } from "./person-view.js";
 import { callSpec } from "./call-screens.js";
 import { pSettings } from "../v6/views-b.js";
-import { Btn, H3, Row, Mut } from "./ui.js";
+import { Btn, H3, Row, Mut, Tabs } from "./ui.js";
 import { APP_VERSION_LABEL } from "../../version.js";
 import { CHANGELOG } from "../../changelog-data.js";
 
@@ -47,6 +47,11 @@ function specOf(sc, st) {
     case "nation": return { key: "nation", title: st.name, build: () => legacy(h("div", { class: "v-nation" }, stateDetail(stateOf(sc.id)))), onClose: () => { close(); S.detail = false; } };
     case "info": return { key: "info", title: `${st.name} の情報`, build: () => legacy(h("div", {}, tInfoV(stateOf(sc.id), mine))), onClose: close };
     case "tech": return { key: "tech", title: "技術", build: () => techScreen(stateOf(sc.id), mine, () => S.hooks.panel()), onClose: () => { close(); S.detail = false; } };
+    case "techdoc": return { key: "techdoc", title: "技術・軍事ドクトリン", onClose: close, build: () => {
+      const t = S.techdocTab ?? "tech";
+      const body = t === "tech" ? techScreen(stateOf(sc.id), mine, () => S.hooks.panel()) : legacy(h("div", {}, tDoctrine(stateOf(sc.id), mine)));
+      return h("div", {}, Tabs([["tech", "技術ツリー"], ["doctrine", "軍事ドクトリン"]], t, (k) => { S.techdocTab = k; S.hooks.panel(); }), body);
+    } };
     case "actions": return { key: "actions", title: "国家行動", build: () => actionsScreen(stateOf(sc.id), mine), onClose: close };
     case "doctrine": return { key: "doctrine", title: "軍事ドクトリン", build: () => legacy(h("div", {}, tDoctrine(stateOf(sc.id), mine))), onClose: () => { close(); S.detail = false; } };
   }
@@ -68,7 +73,7 @@ export const openGear = (k) => {
 // v7.3.0: ショートカットは分野別に。main.js の keys() と同じ内容（ここだけ直すと食い違うので、両方を見ること）
 export const KEYS = [
   ["時間", [["Space", "一時停止／再開"], ["1〜4", "速さを変える（月・3か月・年・5年）"], ["+ / −", "速さを 1 段ずつ上げる／下げる"]]],
-  ["画面", [["Esc", "全面画面・確認・吹き出しを閉じる"], ["[ ]", "左パネルを畳む／開く"], ["Ctrl+K", "検索を開く"], ["L", "地図の表示（層）を開く"], ["?", "このショートカット一覧を開く"], ["!", "「いま対応すること」の先頭へ飛ぶ"]]],
+  ["画面", [["Esc", "全面画面・確認・吹き出しを閉じる"], ["[ ]", "左パネルを畳む／開く"], ["Ctrl+K", "検索を開く"], ["L", "地図の表示（層）を開く"], ["G", "自国（なければ選んだ国）の全体が見えるように地図を寄せる"], ["?", "このショートカット一覧を開く"], ["!", "状況（対応が必要なこと）へ飛ぶ"]]],
   ["左パネル", [["Q W E R T Y", "左のメニューを上から順に開く（担当国: 状況・内政・軍と戦争・外交・世界・年表）"]]],
   ["地図", [["G", "担当国の首都へ移る"], ["クリック", "国を押す → 詳細・外交・宣戦／都市を押す → 吹き出し"], ["ホイール", "拡大・縮小（近づくと小さな都市の名前が出る）"]]],
   ["保存", [["Ctrl+S", "保存ファイルを書き出す"], ["Ctrl+Shift+D", "開発者向けの診断を出す／隠す"]]],

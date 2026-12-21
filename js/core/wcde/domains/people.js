@@ -31,7 +31,9 @@ export function stepPeople(ctx) {
     if (cur && L.renamedByCreator) { if (cur.name !== L.name) { cur.history.push({ at: mi, kind: "renamed_by_creator", from: cur.name }); cur.name = L.name; } delete L.renamedByCreator; }
     if (cur && (cur.name !== L.name || cur.bornAt !== L.bornAt || L.deposed)) {
       const succeeded = heirFig && heirFig.diedAt == null && L.heirTaken !== false && !L.deposed && cur.diedAt == null;
-      cur.diedAt = mi; cur.history.push({ at: mi, kind: L.deposed ? "deposed" : "left_office" }); enqueue(ctx, "hist", cur.id, mi); enqueue(ctx, "fig", cur.id, mi);
+      // v7.12: 政変で退けられた人物は没していない。官職を離れた月だけ残し、没年は寿命の処理（stepMortality）が決める
+      if (L.deposed) { cur.leftOfficeAt = mi; cur.history.push({ at: mi, kind: "deposed" }); }
+      else { cur.diedAt = mi; cur.history.push({ at: mi, kind: "left_office" }); enqueue(ctx, "hist", cur.id, mi); enqueue(ctx, "fig", cur.id, mi); }
       if (heirFig && heirFig.diedAt == null && !L.deposed) { // 継承者が登位する: 指導者の名前・生年を継承者に合わせる（実際に生まれていた人物）
         { const rg = regnalOf(st, heirFig.birthName ?? heirFig.name, leaderRng(civ, st, "enthrone"), epithetGen(ctx, st, civ.groups[st.capitalGroupId])); heirFig.birthName = rg.birth; heirFig.name = rg.name; } L.name = heirFig.name; L.birthName = heirFig.birthName; L.bornAt = heirFig.bornAt; cur = heirFig; st.leaderFigureId = heirFig.id; cur.history.push({ at: mi, kind: "enthroned", stateId: st.id }); st.heirFigureId = null; L.heir = false;
         makeEvent(civ, ids, { kind: "succession_by_heir", title: `${st.name}で、${cur.name}が父祖${civ.figures[cur.parents?.[0]]?.name ?? ""}の跡を継いだ`, participants: [{ entityId: st.id, role: "state" }, { entityId: cur.id, role: "successor" }, ...(cur.parents ? [{ entityId: cur.parents[0], role: "predecessor" }] : [])], provenance: "simulation", why: "先の指導者が退き、定められていた継承者が立った" });
@@ -50,6 +52,8 @@ export function stepPeople(ctx) {
     }
     if (!cur) { const f = createFigure(ctx, st, { name: L.name, birthName: L.birthName, bornAt: L.bornAt, houseId: null }); f.houseId = newHouse(ctx, st, f); st.leaderFigureId = f.id; cur = f; }
     // 継承者の指名（v5 の heir フラグ）: 指導者に実際の子が生まれる。出生は継承者として指名された時点の事実
+    // v7.12: 世襲の国で継承者がいない（子がいない）まま年を重ねた元首には、20〜45 歳のうちに継承者が定まる（以前は 15 か国中 13 か国で空のままだった）
+    if (!L.heir && !st.heirFigureId && cur.diedAt == null && mi % 12 === 0 && ["chiefdom", "kingdom", "empire", "theocracy"].includes(st.polity)) { const ag = (mi - cur.bornAt) / 12; if (ag >= 20 && ag <= 45 && hashSeed(civ.historySeed, "heir", st.id, mi) % 100 < 22) L.heir = true; }
     if (L.heir && !st.heirFigureId && cur.diedAt == null) {
       const grp = civ.groups[st.capitalGroupId], lang = languageOfGroup(grp), r = ctx.rng, ageGap = Math.max(AGE_MIN, 20 * 12 + Math.floor(r() * 120)), born = Math.min(mi - 12, cur.bornAt + ageGap);
       const fresh = (lang && civ.languages[lang] ? nameFor(civ, r, lang, "person") : null) ?? `${baseOfLeader(L.name)}の子`, kin = leaderRng(civ, st, "heirname"), anc = kin() < 0.35 ? baseOfLeader(L.name) : fresh;
@@ -61,7 +65,26 @@ export function stepPeople(ctx) {
     if (cur && !cur.persona) cur.persona = makePersona(ctx, st, cur);
     { const hf = st.heirFigureId ? civ.figures[st.heirFigureId] : null; if (hf && !hf.persona) hf.persona = makePersona(ctx, st, hf); }
   }
+  if (mi % 12 === 0) stepMortality(ctx);
   if (mi % 12 === 0) ensurePersonas(ctx, { cap: 120 }); // 旧セーブの人物・没した人物の没後の事実を、年に 1 度ずつ補う
+}
+/* v7.12: 寿命。官職を離れた人物・継承者になれなかった人・党や状況の人物にも、没年がある。
+ *   没する年齢は人物 ID から決まる（乱数列を使わないので世界の再現性を崩さない）。官職にある指導者と、いまの継承者は、
+ *   これまでどおり世界の流れで退く。年に 1 度、寿命を過ぎた存命の人物の没年を、生年＋寿命の月に定める（旧セーブの「死なない人物」もここで直る）。 */
+const LIFESPAN_ROLES_SKIP = new Set(["official", "officer"]); // 官職の処理（posts.js）が没を決める
+export const lifespanMonths = (civ, id) => { const a = hashSeed(civ.historySeed, "life", id, 1) % 1000, b = hashSeed(civ.historySeed, "life", id, 2) % 1000; return Math.round((36 + ((a + b) / 2000) * 52) * 12); }; // 36〜88 歳（中央 62 歳）
+export function stepMortality(ctx, cap = 800) {
+  const { civ } = ctx, mi = civ.monthIndex, inUse = new Set();
+  for (const st of Object.values(civ.states)) if (st.alive) { if (st.leaderFigureId) inUse.add(st.leaderFigureId); if (st.heirFigureId) inUse.add(st.heirFigureId); }
+  let n = 0;
+  for (const f of Object.values(civ.figures ?? {})) {
+    if (f.diedAt != null || inUse.has(f.id) || LIFESPAN_ROLES_SKIP.has(f.role) || f.bornAt == null) continue;
+    const end = f.bornAt + lifespanMonths(civ, f.id); if (end > mi) continue;
+    f.diedAt = Math.max(end, f.leftOfficeAt ?? 0, f.history?.[0]?.at ?? 0); f.history.push({ at: f.diedAt, kind: "died", why: "老衰" });
+    enqueue(ctx, "hist", f.id, f.diedAt); enqueue(ctx, "fig", f.id, f.diedAt);
+    if (++n >= cap) break;
+  }
+  return n;
 }
 /** 過去の時点の人物（生没で判定）。history の過去復元と同じ考え方 */
 export const figuresAt = (civ, month) => Object.values(civ.figures ?? {}).filter((f) => f.history[0].at <= month && (f.diedAt == null || f.diedAt > month));

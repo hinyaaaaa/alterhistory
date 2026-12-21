@@ -10,6 +10,9 @@ import { SERVICES, SERVICE_KEYS, UNIT_TYPES, serviceOf, unitName, autoRoster } f
 import { navyShare, landShare } from "./power.js";
 import { corpsNameOf, stableEchelon } from "./army-names.js";
 import { makeEvent } from "../civ/events.js";
+import { eraOf } from "./era.js";
+/** 時代による、指揮官の戦死のしやすさ（古代・中世は将が戦場の先頭にいた。近代の司令官は後方にいる） */
+const fallScale = (st) => { let e = 1; try { e = eraOf(st); } catch { /* 既定 */ } return e <= 1 ? 1.5 : e === 2 ? 1.1 : e === 3 ? 0.7 : 0.3; };
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
 export const CORPS_MAX = 12, POOL_MAX = 12, SERVICE_CAP = Object.freeze({ land: 6, sea: 3, air: 3, space: 2 }), AI_CAP = Object.freeze({ land: 4, sea: 2, air: 2, space: 1 }), OFFICER_SLOTS = Object.freeze({ vanguard: "先鋒", quartermaster: "兵站", strategist: "参謀" });
@@ -26,7 +29,10 @@ export const TRAITS = Object.freeze({
   gunner: { ja: "砲兵の鬼", off: 0.03, siege: 0.08, line: "firepower" }, maneuverist: { ja: "機動の達人", off: 0.03, logi: 0.05, line: "mobile" }, mass_mobilizer: { ja: "動員の名人", coh: 0.05, logi: 0.03, line: "mass" },
   fortifier: { ja: "築城の名手", def: 0.05, coh: 0.03, line: "position" }, raider: { ja: "奇襲の達人", off: 0.04, line: "special" }, orbital_mind: { ja: "軌道の目", off: 0.05, svc: "space" }, uplink: { ja: "通信の達人", coh: 0.06, svc: "space" },
 });
-const TRAIT_KEYS = Object.keys(TRAITS), traitsFor = (svc) => TRAIT_KEYS.filter((k) => !TRAITS[k].svc || TRAITS[k].svc === svc);
+const TRAIT_KEYS = Object.keys(TRAITS);
+/** v7.12: 特性が付く最も早い時代（0 部族〜4 現代）。古い時代の指揮官に「砲兵の鬼」「機甲の閃き」が付かないように */
+const TRAIT_ERA = Object.freeze({ gunner: 3, gunnery: 3, convoy: 3, armored_thinker: 4, maneuverist: 2, mass_mobilizer: 3, logistician: 1, fortifier: 1, besieger: 1, storm_wise: 1, inspiring: 0 });
+const traitsFor = (svc, era = 4) => TRAIT_KEYS.filter((k) => (!TRAITS[k].svc || TRAITS[k].svc === svc) && (TRAIT_ERA[k] ?? 0) <= era);
 /** v7.9.1 M5: 軍団の名は「第〇」＋階層の呼び名（army-names.js）。階層は人数、呼び名は技術で進む。称号・方面名は付けない */
 const idOf = (S, p) => `${p}${++S.seq}`;
 export const corpsOf = (st) => st.corps?.list ?? [];
@@ -37,7 +43,7 @@ const fkeysOf = (st) => Object.keys(st.politics?.factions ?? {});
 export const rankOf = (p) => { const R = SERVICES[p?.service ?? "land"].ranks, s = p?.skill ?? 0; return R[s < 0.4 ? 0 : s < 0.6 ? 1 : s < 0.8 ? 2 : 3]; };
 function genPerson(ctx, st, tag, { minSkill = 0.25, spread = 0.6, service = "land" } = {}) {
   const { civ } = ctx, S = st.corps, seed = hashSeed(civ.historySeed, "cp", st.id, tag, S.seq + 1), r = rngOf(seed), cap = civ.groups[st.capitalGroupId];
-  const name = pname(ctx.nameGen, civ, cap, r) ?? `将${S.seq + 1}`, n = r() < 0.55 ? 1 : r() < 0.6 ? 0 : 2, traits = [], pool = traitsFor(service);
+  const name = pname(ctx.nameGen, civ, cap, r) ?? `将${S.seq + 1}`, n = r() < 0.55 ? 1 : r() < 0.6 ? 0 : 2, traits = [], pool = traitsFor(service, (() => { try { return eraOf(st); } catch { return 4; } })());
   while (traits.length < n) { const k = pool[Math.floor(r() * pool.length)]; if (!traits.includes(k)) traits.push(k); }
   const keys = fkeysOf(st); return { id: idOf(S, "pp"), name, service, skill: r2(minSkill + spread * r()), traits, xp: 0, age: 28 + Math.floor(r() * 25), backer: r() < 0.6 && keys.includes("military") ? "military" : keys.includes("nobility") ? "nobility" : "military", since: civ.monthIndex };
 }
@@ -161,7 +167,7 @@ export const leadCorps = (st, svc) => corpsOf(st).filter((c) => c.service === sv
 /** 戦闘のあと: 指揮官・副官・総司令官の経験（勝てば多く）。経験が積もると能力が育つ（上限 0.95） */
 export function corpsAfterBattle(ctx, st, F, won, name = null, big = false) {
   const cp = corpsById(st, F?.corpsId ?? F?.lead); if (!cp) return;
-  if (cp.commander && !cp.commander.dead) { const p = (won ? 0.02 : 0.09) * (big ? 1.6 : 1) * (1.2 - 0.4 * (cp.commander.skill ?? 0.5)); if (hashSeed(ctx.civ.historySeed, "fall", cp.id, ctx.civ.monthIndex, name ?? "") / 4294967296 < p) commanderFalls(ctx, st, cp, won ? "戦場で倒れた" : "敗戦のなかで戦死した"); } const chief = st.corps?.chiefs?.[cp.service ?? "land"];
+  if (cp.commander && !cp.commander.dead) { const p = (won ? 0.005 : 0.03) * (big ? 1.6 : 1) * fallScale(st) * (1.2 - 0.4 * (cp.commander.skill ?? 0.5)); /* v7.12: 戦死しすぎていた（敗れた側 9% → 3%）。古い時代は将が前に出るので高く、近代は低い */ if (hashSeed(ctx.civ.historySeed, "fall", cp.id, ctx.civ.monthIndex, name ?? "") / 4294967296 < p) commanderFalls(ctx, st, cp, won ? "戦場で倒れた" : "敗戦のなかで戦死した"); } const chief = st.corps?.chiefs?.[cp.service ?? "land"];
   for (const p of [cp.commander, ...Object.values(cp.officers), chief]) { if (!p) continue; p.xp = r2((p.xp ?? 0) + (won ? 1 : 0.4)); if (p.xp >= 3) { p.xp = r2(p.xp - 3); p.skill = r2(Math.min(0.95, p.skill + 0.02)); if (!p.traits.includes("veteran") && p.skill >= 0.7 && p.traits.length < 3 && hashSeed(ctx.civ.historySeed, "vet", p.id, ctx.civ.monthIndex) % 4 === 0) p.traits.push("veteran"); } }
   cp.history.push({ at: ctx.civ.monthIndex, won, name }); if (cp.history.length > 12) cp.history.shift();
 }

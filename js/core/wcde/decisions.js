@@ -40,13 +40,17 @@ export function raise(ctx, spec) {
   const d = { id: `dec_${++D.seq}`, status: "open", at: civ.monthIndex, date: { ...civ.date }, kind: spec.kind, key: spec.key ?? null, stateId: spec.stateId, title: spec.title, body: spec.body ?? "", options: spec.options, payload: spec.payload ?? {}, fresh: true };
   D.queue.push(d); hold(civ); return d;
 }
-/** 決断を解く（命令 decision.resolve の本体）。option は選択肢の id */
-export function resolveDecision(w, { id, option, extra = null }) {
+/** v7.12: 決断の補助（ui/v7/assist.js）が「同じ決断」を見分けるための鍵。局面は、同じ出来事の同じ段階 */
+export const REPEATABLE = new Set(["situation", "omen", "treaty_offer", "ally_call", "peace_offer"]);
+export const repeatKeyOf = (d) => (d.kind === "situation" ? `sit|${d.payload?.tpl ?? "?"}|${d.payload?.stage ?? 0}` : d.kind === "treaty_offer" ? `treaty|${d.payload?.type ?? ""}` : d.kind);
+/** 決断を解く（命令 decision.resolve の本体）。option は選択肢の id。auto は補助が選んだとき（選択の回数に数えない） */
+export function resolveDecision(w, { id, option, extra = null, auto = false }) {
   const { civ } = w, D = decisionsOf(civ), d = D.queue.find((x) => x.id === id); if (!d) return { ok: false, error: "その決断は、すでに解決済みか存在しません" };
   const opt = d.options.find((o) => o.id === option); if (!opt) return { ok: false, error: "その選択肢はありません" }; if (opt.disabled) return { ok: false, error: opt.disabled };
   const fn = HANDLERS[d.kind]; if (!fn) return { ok: false, error: `未対応の決断: ${d.kind}` };
   const r = fn(w.sim.ctx, d, option, extra); if (!r || r.ok === false) return { ok: false, error: r?.error ?? "決断を実行できませんでした" };
   if (r.keep) return { ok: true, result: { id, step: r.step ?? null, decision: d } }; // 会戦のように、1 つの決断が複数の手番にわたるもの（解決はしない）
+  if (!auto && REPEATABLE.has(d.kind)) { const m = (D.memory ??= {}), k = repeatKeyOf(d), prev = m[k]; m[k] = prev && prev.id === opt.id && prev.ja === opt.ja ? { ...prev, n: prev.n + 1 } : { id: opt.id, ja: opt.ja, n: 1 }; }
   D.queue = D.queue.filter((x) => x.id !== id); D.done.push({ id: d.id, kind: d.kind, stateId: d.stateId, at: d.at, resolvedAt: civ.monthIndex, title: d.title, chosen: opt.ja, note: r.note ?? null }); if (D.done.length > 60) D.done.splice(0, D.done.length - 60);
   release(civ); return { ok: true, result: { id, chosen: opt.ja, note: r.note ?? null, remaining: D.queue.length } };
 }

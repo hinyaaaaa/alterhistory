@@ -72,6 +72,41 @@ export const traitJa = (k) => TRAIT_JA[k] ?? k;
 export const traitDesc = (k) => TRAIT_BY_ID[k]?.desc ?? CAREER_TRAITS[k]?.why ?? "";
 
 const U = (seed, ...p) => (hashSeed(seed, "trait", ...p) % 1000003) / 1000003;
+/** v7.12: 為政者の候補に付ける基本の特性を、時代・出自・政体・世の中の状況から重みづけて選ぶ（建国の候補・指導者の交代で使う）。
+ *  rnd: 0〜1 の乱数関数。ctx: { era（0 部族〜4 現代）, origin（出自の文字列）, heredity（世襲か）, war（いま戦時か）, unrest（0〜1 の世情の不安）}。
+ *  打ち消しあう特性は同時に選ばない。文字を読み書きする前の時代に学者肌や能吏は付かない。 */
+export function pickLeaderTraits(rnd, { era = 0, origin = "", heredity = true, war = false, unrest = 0 } = {}, n = 2) {
+  const o = String(origin), w = Object.fromEntries(BASE_TRAITS.map((t) => [t.id, 1]));
+  const mul = (ids, k) => { for (const id of ids) if (id in w) w[id] *= k; };
+  const grp = (g, k) => { for (const t of BASE_TRAITS) if (t.grp === g) w[t.id] *= k; };
+  // 時代: 文字・官僚・商業・改革は、それが成り立つ時代から
+  if (era < 1) mul(["scholarly", "administrator", "visionary", "reformer", "mercantile", "diplomat"], 0.15);
+  if (era < 2) mul(["reformer", "administrator"], 0.4);
+  if (era >= 3) { mul(["reformer", "administrator", "pragmatic", "scholarly"], 2); mul(["zealous", "devout"], 0.6); }
+  if (era >= 4) mul(["martial", "valiant"], 0.5); // 現代の国家元首は、先頭に立って戦う人ではない
+  // 出自
+  if (/戦士長|将軍|軍/.test(o)) { grp("war", 4); mul(["valiant", "ambitious", "loyal"], 2); mul(["pacifist", "shy", "scholarly"], 0.15); }
+  if (/宰相|大臣|官僚|書記|党の幹部/.test(o)) { mul(["administrator", "scholarly", "pragmatic", "frugal", "wise"], 3.5); mul(["valiant", "martial"], 0.3); }
+  if (/祭司|呪術|神官|聖職/.test(o)) { grp("faith", 4); mul(["martial", "valiant", "cunning"], 0.4); }
+  if (/商人|豪族/.test(o)) { mul(["mercantile", "greedy", "charming", "pragmatic", "diplomat"], 3); mul(["zealous", "martial"], 0.4); }
+  if (/弁論|議員|弁護士/.test(o)) { mul(["charming", "popular", "cunning", "gregarious", "diplomat", "reformer"], 3); }
+  if (/長老|推挙/.test(o)) { mul(["wise", "patient", "calm", "traditionalist", "just", "humble"], 3); mul(["ambitious", "wrathful", "lavish"], 0.4); }
+  if (/の子|弟|甥|養|嫡出|庶子|継承者/.test(o)) { mul(["lavish", "proud", "traditionalist"], 1.6); }
+  // 政体
+  if (heredity) { mul(["absolutist", "traditionalist"], 1.8); } else { mul(["absolutist"], 0.3); mul(["popular", "charming", "reformer"], 1.6); }
+  // 世の中の状況: 戦時・不安の時代は、戦う人と治める人が選ばれやすい
+  if (war) { grp("war", 2.2); mul(["pacifist", "cowardly"], 0.3); }
+  if (unrest > 0.5) mul(["just", "popular", "calm", "cruel", "absolutist"], 1.8);
+  const out = []; let guard = 0;
+  while (out.length < n && guard++ < 80) {
+    const live = BASE_TRAITS.filter((t) => !out.includes(t.id) && !out.some((x) => TRAIT_BY_ID[x]?.opp.includes(t.id) || t.opp.includes(x)));
+    const tot = live.reduce((a, t) => a + w[t.id], 0); let r = rnd() * tot, pick = live[live.length - 1];
+    for (const t of live) { r -= w[t.id]; if (r <= 0) { pick = t; break; } }
+    out.push(pick.id);
+  }
+  return out;
+}
+
 /** 打ち消しあわない基本の特性を n 個選ぶ（決定的）。have: すでに持つもの */
 export function pickTraits(seed, key, n, have = []) {
   const out = [...have]; let guard = 0;

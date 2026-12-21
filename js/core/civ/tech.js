@@ -40,6 +40,7 @@ const tierOf = (col) => 1 + Math.floor(col / 3);
 export const TECHS = Object.freeze([...TREE].sort((a, b) => a.col - b.col).map((t) => Object.freeze({ key: t.id, name: t.ja, field: LANE[t.lane].ja, lane: t.lane, pre: t.pre, tier: tierOf(t.col), cost: t.id === "stone_tools" ? 0 : 1, prereq: t.prereq, minPop: t.pop, settled: t.s, condKey: t.cond, cond: t.cond ? COND[t.cond].f : null, E: t.E, caps: t.caps, fx: t.fx, col: t.col, desc: t.desc, why: t.why })));
 export const TECH = Object.freeze(Object.fromEntries(TECHS.map((t) => [t.key, t])));
 const BASE_KNOWLEDGE = { agriculture: "agriculture", pastoralism: "herding", seafaring: "seafaring" };
+const RECORDED_BOOST = 1.8; // v7.12: 書物や教団に記録が残っていた技術は、再発見がさらに速い（約 6 倍）
 const REDISCOVER = 3.3;               // 失われた技術は、再発見が約 3 倍速い
 const POP_REF = 600000;               // 世界人口の効果の基準（Kremer 型。上限 1.5 倍）
 const REF_GROUPS = 1300;             // 発生率の基準となる集団数（E の調整はこの規模で行った）
@@ -77,9 +78,18 @@ export const candAfterLearn = (g, civ, key) => {
 const learn = (g, key, mi, civ) => { g.tech.known[key] = mi; candAfterLearn(g, civ, key); delete g.tech.prog[key]; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 1; };
 const forget = (g, key, civ) => { delete g.tech.known[key]; refreshCand(g, civ); g.tech.lost[key] = true; if (BASE_KNOWLEDGE[key]) g.knowledge[BASE_KNOWLEDGE[key]] = 0; };
 /** v7.3.0: 大災厄の生き残り。人口が減った集団は、規模の要る技術を保てずに忘れる（前提を失った技術も連鎖して）。失われた技術は、のちに約 3 倍速く再発見される */
-export function catastropheForget(civ, g) {
+export function catastropheForget(civ, g, keep = false) {
   const known = g.tech.known; let again = true, n = 0;
-  while (again) { again = false; for (const k of Object.keys(known)) { const t = TECH[k]; if (!t) continue; if ((t.minPop ?? 0) > g.pop * 1.2 || !prereqOf(civ, t).every((p) => known[p] != null)) { delete known[k]; g.tech.lost[k] = true; if (BASE_KNOWLEDGE[k]) g.knowledge[BASE_KNOWLEDGE[k]] = 0; n++; again = true; } } }
+  while (again) { again = false; for (const k of Object.keys(known)) { const t = TECH[k]; if (!t) continue; if ((t.minPop ?? 0) > g.pop * 1.2 || !prereqOf(civ, t).every((p) => known[p] != null)) { delete known[k]; g.tech.lost[k] = keep ? "recorded" : true; if (BASE_KNOWLEDGE[k]) g.knowledge[BASE_KNOWLEDGE[k]] = 0; n++; again = true; } } }
+  if (n) refreshCand(g, civ); return n;
+}
+/** v7.12: 100% 未満の災厄の生き残り。技術は選別されて失われる。実用の土台（tier 1〜2・土台の系統）は残りやすく、複雑な技術（tier が高い）と、網に支えられた系統（交通・経済・通信・エネルギー・機械・化学・計算）は失われやすい。
+ *  損失の確率は 損失割合^1.3 × (0.15 + 0.85×複雑さ) ×（網の系統 1.4／土台 0.15）×（1 + 0.5×記憶の重さ）。担い手（keep）がいる集団は、失う技術が「書物に残る」（lost = "recorded"）。規模は確率を上げる要因にとどめ、決定論にしない。rnd(key) は 0〜1 の決定論の乱数 */
+const NETWORK_LANE = new Set(["trans", "econ", "comm", "energy", "mech", "chem", "digi", "ai", "future"]);
+export function catastropheSelect(civ, g, { m, memory = 0, keep = false, rnd }) {
+  const known = g.tech.known; let n = 0; const mark = (k) => { delete known[k]; g.tech.lost[k] = keep ? "recorded" : true; if (BASE_KNOWLEDGE[k]) g.knowledge[BASE_KNOWLEDGE[k]] = 0; n++; };
+  for (const k of Object.keys(known).sort()) { const t = TECH[k]; if (!t) continue; const c = Math.max(0, (t.tier - 1) / 5), mult = t.lane === "base" || t.tier <= 2 ? 0.15 : NETWORK_LANE.has(t.lane) ? 1.4 : 1, risk = Math.pow(m, 1.3) * (0.15 + 0.85 * c) * mult * (1 + 0.5 * memory); if (rnd(k) < risk || ((t.minPop ?? 0) > g.pop * 0.6 && t.tier > 2)) mark(k); }
+  let again = true; while (again) { again = false; for (const k of Object.keys(known)) { const t = TECH[k]; if (t && !prereqOf(civ, t).every((p) => known[p] != null)) { mark(k); again = true; } } }
   if (n) refreshCand(g, civ); return n;
 }
 /** 成立条件（規模・定住・地理）を満たすか。前提と未知は別に見る */
@@ -112,7 +122,7 @@ export function emergenceBase(civ, g, env) {
   return knowF * contactF * urbanF * econF * learnF * compF * env.accel * (env.norm ?? 1);
 }
 /** 技術ごとの係数（必要人口・失われた技術の再発見・目標年） */
-export const emergenceTech = (civ, g, t) => (1 / (t.E * (g.tech.lost[t.key] ? 1 / REDISCOVER : 1))) * Math.min(2.5, Math.sqrt(g.pop / Math.max(60, t.minPop || 60))) * lateBoostOf(civ, t);
+export const emergenceTech = (civ, g, t) => (1 / (t.E * (g.tech.lost[t.key] === "recorded" ? 1 / (REDISCOVER * RECORDED_BOOST) : g.tech.lost[t.key] ? 1 / REDISCOVER : 1))) * Math.min(2.5, Math.sqrt(g.pop / Math.max(60, t.minPop || 60))) * lateBoostOf(civ, t);
 /** 独立発生率（年）。env: { accel, contact, rivals }。条件（minPop・定住・地理）を満たさなければ 0 */
 export function emergenceRate(world, civ, g, t, env) {
   if (!conditionsMet(world, g, t)) return 0;

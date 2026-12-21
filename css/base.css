@@ -53,7 +53,7 @@ body {
   display: block;
   font-size: 13px;
   letter-spacing: 0.02em;
-  color: #838995;
+  color: var(--mu);
 }
 #hub button:hover {
   color: var(--tx);
@@ -85,7 +85,7 @@ body {
 }
 #pin h2 {
   margin: 0;
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
   display: flex;
   justify-content: space-between;
@@ -164,7 +164,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 5px 0;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
   font-size: 15px;
 }
 .row .g {
@@ -196,7 +196,7 @@ button.b.p {
   color: var(--purple);
 }
 button.b:disabled {
-  color: #838995;
+  color: var(--mu);
   border-color: #2a2f37;
   cursor: not-allowed;
 }
@@ -218,7 +218,7 @@ p.n {
   font-style: normal;
   font-size: 13px;
   letter-spacing: 0.02em;
-  color: #838995;
+  color: var(--mu);
 }
 .lb::before {
   content: "";
@@ -302,7 +302,7 @@ p.n {
   margin-left: 4px;
 }
 .up {
-  color: #9fbf8a;
+  color: var(--ok);
 }
 .dn {
   color: var(--red);
@@ -412,7 +412,7 @@ p.n {
   right: 0;
   top: 0;
   height: 4px;
-  background: repeating-linear-gradient(45deg, #d0605a 0 6px, #14161a 6px 12px);
+  background: repeating-linear-gradient(45deg, var(--dn) 0 6px, #14161a 6px 12px);
 }
 .two {
   display: grid;
@@ -473,7 +473,7 @@ svg#map {
 }
 #callout h3 {
   margin: 0 0 2px;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
 }
 #callout .bt {
@@ -500,7 +500,7 @@ svg#map {
 }
 #rin h2 {
   margin: 0 0 8px;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
 }
 .ev {
@@ -653,7 +653,7 @@ svg#map {
 }
 .st b {
   font-weight: 400;
-  font-size: 25px;
+  font-size: 24px;
 }
 .rs {
   animation: rise 0.38s ease-out both;
@@ -727,7 +727,7 @@ svg#map {
 }
 .fg.hot .fmk {
   animation: none;
-  fill: #d0605a;
+  fill: var(--dn);
 }
 #callout {
   animation: pin2 0.18s ease-out;
@@ -790,7 +790,7 @@ svg#map {
 }
 .row:hover,
 .fr[data-f]:hover {
-  background: #20242b;
+  background: var(--p2);
 }
 .fr[data-f] {
   cursor: pointer;
@@ -801,7 +801,7 @@ svg#map {
 .mx td.pk,
 .fn.pk rect:first-child {
   outline: 2px solid var(--yellow);
-  stroke: #d8b45a;
+  stroke: var(--br);
   stroke-width: 2.5;
 }
 .still .rs,
@@ -829,7 +829,7 @@ body.paused * {
   border-left-color: var(--purple);
 }
 .pop.kn {
-  border-left-color: #838995;
+  border-left-color: var(--mu);
 }
 .tg {
   font-size: 13px;
@@ -860,7 +860,7 @@ body.paused * {
   cursor: pointer;
 }
 .big {
-  font-size: 38px;
+  font-size: 36px;
   font-weight: 400;
   line-height: 1.2;
   margin: 4px 0 8px;
@@ -930,7 +930,7 @@ body.paused * {
 }
 .lk {
   cursor: pointer;
-  border-bottom: 1px dotted #838995;
+  border-bottom: 1px dotted var(--mu);
 }
 .lk:hover {
   color: var(--yellow);
@@ -944,7 +944,7 @@ body.paused * {
   grid-template-columns: repeat(3, 1fr);
 }
 .st div.lkc:hover {
-  border-color: #838995;
+  border-color: var(--mu);
 }
 .st div.pk {
   border-color: var(--yellow);
@@ -982,7 +982,7 @@ body.paused * {
   border-top: 2px solid #4b6572;
 }
 .lgi i.ln.red {
-  border-color: #d0605a;
+  border-color: var(--dn);
   border-top-style: dashed;
 }
 .lgi i.dots {
@@ -1002,7 +1002,7 @@ body.paused * {
   align-items: center;
   gap: 8px;
   padding: 6px 0;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
 }
 .lrow .g {
   flex: 1;
@@ -1015,7 +1015,7 @@ body.paused * {
 }
 .legend {
   padding: 6px 0 8px 24px;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
 }
 .fld {
   display: block;
@@ -1045,7 +1045,7 @@ body.paused * {
 }
 input[type="range"] {
   width: 100%;
-  accent-color: #d8b45a;
+  accent-color: var(--br);
 }
 .ctl {
   display: flex;
@@ -1086,7 +1086,7 @@ input[type="range"] {
   gap: 6px;
 }
 .dcard:hover {
-  border-color: #838995;
+  border-color: var(--mu);
 }
 .dcard.pk {
   border-color: var(--yellow);
@@ -1484,7 +1484,7 @@ details.dt > summary:hover {
 }
 button.b.big {
   padding: 8px 24px;
-  font-size: 17px;
+  font-size: 16px;
 }
 .loadbox {
   position: relative;
@@ -1501,7 +1501,7 @@ button.b.big {
   width: 84px;
 }
 .lname {
-  font-size: 29px;
+  font-size: 28px;
   letter-spacing: 0.02em;
 }
 .lbar {
@@ -1573,7 +1573,7 @@ button.b.big {
   color: var(--tx);
   padding: 8px 34px 8px 12px;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: var(--lh-ui);
   box-shadow: 0 4px 18px #0008;
 }
 #banner.warn {
@@ -1856,11 +1856,11 @@ button.b.big {
   padding: 12px 28px;
 }
 .wizfoot .b {
-  font-size: 17px;
+  font-size: 16px;
   padding: 8px 20px;
 }
 .wizfoot .big {
-  font-size: 19px;
+  font-size: 18px;
   padding: 12px 30px;
 }
 .dicefield {
@@ -1912,7 +1912,7 @@ button.b.big {
 .wlang {
   margin-top: 12px;
   color: var(--dim);
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.02em;
 }
 .wlabel {
@@ -2147,12 +2147,12 @@ button.b.big {
   gap: 8px;
   padding: 6px 6px;
   border-left: 3px solid transparent;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
   cursor: pointer;
   font-size: 15px;
 }
 .lrow:hover {
-  background: #20242b;
+  background: var(--p2);
   border-left-color: #ff3b30;
 }
 .lrow.mine {

@@ -111,7 +111,7 @@ button.ed:hover {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
   padding: 8px 8px 8px 12px;
   min-height: 58px;
   display: flex;
@@ -181,7 +181,7 @@ button.ed:hover {
   flex: 1;
   font-size: 28px;
   padding: 10px 12px;
-  background: #161a20;
+  background: var(--bg3);
   border: 1px solid var(--line);
   color: var(--tx);
 }
@@ -197,7 +197,7 @@ button.ed:hover {
   align-items: center;
   padding: 4px 10px;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
   font-size: 16px;
 }
 .cc small {
@@ -232,7 +232,7 @@ button.ed:hover {
   align-items: flex-start;
   padding: 12px;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
   color: var(--tx);
   cursor: pointer;
   font-size: 16px;
@@ -251,7 +251,7 @@ button.ed:hover {
 .mode {
   padding: 8px 16px;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
   color: var(--dim);
   cursor: pointer;
   font-size: 16px;
@@ -284,7 +284,7 @@ button.ed:hover {
 .kc {
   padding: 2px;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
   cursor: pointer;
   min-height: 40px;
   color: var(--dim);
@@ -307,7 +307,7 @@ button.ed:hover {
 }
 .sw2.on {
   border-color: var(--yellow);
-  box-shadow: 0 0 0 2px #0d1214 inset;
+  box-shadow: 0 0 0 2px var(--bg) inset;
 }
 .domestic .revbar {
   display: flex;
@@ -331,7 +331,7 @@ button.ed:hover {
   align-items: center;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  background: #161a20;
+  background: var(--bg3);
 }
 .frow .fh {
   grid-area: h;
@@ -434,7 +434,7 @@ button.ed:hover {
   font-style: normal;
   font-size: 11px;
   line-height: 1;
-  background: #0d1214;
+  background: var(--bg);
   color: var(--dim);
   padding: 2px 4px;
   border-radius: 8px;
@@ -502,7 +502,7 @@ button.ed:hover {
   gap: 12px;
 }
 .bfg {
-  font-size: 34px;
+  font-size: 36px;
 }
 .bft {
   flex: 1;
@@ -577,7 +577,7 @@ button.ed:hover {
 }
 .bfctl .wn {
   width: 100%;
-  font-size: 17px;
+  font-size: 16px;
 }
 .bfctl .wn small {
   margin-left: 8px;
@@ -595,7 +595,7 @@ button.ed:hover {
 }
 .ob.on {
   background: var(--c);
-  color: #12161c;
+  color: var(--bg3);
   border-color: var(--c);
 }
 .ob:disabled {
@@ -603,8 +603,8 @@ button.ed:hover {
   cursor: default;
 }
 .ob.res {
-  color: #9fbf8a;
-  --c: #9fbf8a;
+  color: var(--ok);
+  --c: var(--ok);
 }
 .bfbar {
   display: flex;
@@ -620,8 +620,8 @@ button.ed:hover {
 }
 .bfbar .sp.on,
 .bfbar .b.on {
-  background: #d8b45a;
-  color: #12161c;
+  background: var(--br);
+  color: var(--bg3);
 }
 .bflog {
   min-height: 66px;
@@ -636,10 +636,10 @@ button.ed:hover {
   font-style: normal;
 }
 .bflog .good {
-  color: #9fbf8a;
+  color: var(--ok);
 }
 .bflog .bad {
-  color: #d0605a;
+  color: var(--dn);
 }
 .bfres {
   text-align: center;
@@ -647,16 +647,16 @@ button.ed:hover {
   border-radius: 10px;
 }
 .bfres b {
-  font-size: 34px;
+  font-size: 36px;
   display: block;
 }
 .bfres.win {
   background: rgba(159, 191, 138, 0.15);
-  color: #9fbf8a;
+  color: var(--ok);
 }
 .bfres.lose {
   background: rgba(208, 96, 90, 0.15);
-  color: #d0605a;
+  color: var(--dn);
 }
 .docb {
   display: flex;
@@ -682,7 +682,7 @@ button.ed:hover {
   cursor: pointer;
 }
 .dline b {
-  font-size: 17px;
+  font-size: 16px;
 }
 .dline small {
   font-size: 11px;
@@ -707,7 +707,7 @@ button.ed:hover {
 .docsvc .ds {
   border-left: 4px solid;
   padding: 4px 10px;
-  background: #12161c;
+  background: var(--bg3);
 }
 .docsvc small {
   display: block;
@@ -716,7 +716,7 @@ button.ed:hover {
 .docsvc em {
   float: right;
   font-style: normal;
-  color: #d8b45a;
+  color: var(--br);
 }
 .docsw {
   display: flex;
@@ -746,13 +746,13 @@ button.ed:hover {
   color: var(--dim);
 }
 .dnode.sel {
-  border-color: #d8b45a;
+  border-color: var(--br);
 }
 .dnode.locked {
   opacity: 0.6;
 }
 .docdet {
-  background: #12161c;
+  background: var(--bg3);
   border-radius: 10px;
   padding: 10px;
   display: flex;
@@ -791,7 +791,7 @@ button.ed:hover {
 }
 .milhead .mh {
   border-left: 4px solid;
-  background: #12161c;
+  background: var(--bg3);
   padding: 4px 10px;
 }
 .milhead small {
@@ -836,7 +836,7 @@ button.ed:hover {
 }
 .opk b {
   display: block;
-  font-size: 17px;
+  font-size: 16px;
 }
 .opk small {
   color: var(--dim);
@@ -845,17 +845,17 @@ button.ed:hover {
   opacity: 0.35;
 }
 .b.danger {
-  border-color: #d0605a;
-  color: #d0605a;
+  border-color: var(--dn);
+  color: var(--dn);
 }
 .cands .cand.sel {
-  border-color: #d8b45a;
+  border-color: var(--br);
 }
 .warmap {
   position: relative;
   width: 100%;
   aspect-ratio: 16/9;
-  background: #12161c;
+  background: var(--bg3);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -894,7 +894,7 @@ button.ed:hover {
   margin: 10px 0;
 }
 .snap {
-  background: #12161c;
+  background: var(--bg3);
   border-radius: 8px;
   padding: 8px;
 }
@@ -918,7 +918,7 @@ button.ed:hover {
   gap: 10px;
 }
 .loss > div {
-  background: #12161c;
+  background: var(--bg3);
   border-radius: 8px;
   padding: 8px;
   display: flex;
@@ -933,15 +933,15 @@ button.ed:hover {
   font-size: 18px;
 }
 .loss .a {
-  color: #6fa8c9;
+  color: var(--bl);
 }
 .loss .d {
-  color: #d0605a;
+  color: var(--dn);
 }
 
 /* v7.6.1: 国家行動のパネル */
 .oldpol { margin: 8px 0; } .oldpol > summary { cursor: pointer; color: var(--dim); }
 .abox .astories { display: flex; flex-direction: column; gap: 4px; }
 .abox .astory { border: 1px solid var(--line); padding: 4px 8px; } .abox .astory > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; } .abox .astory summary small { color: var(--dim); }
-.abox .astory p { margin: 6px 0; line-height: 1.75; font-size: 13px; } .abox .astory p em { font-style: normal; color: var(--yellow); }
+.abox .astory p { margin: 6px 0; line-height: var(--lh-body); font-size: 13px; } .abox .astory p em { font-style: normal; color: var(--yellow); }
 .abox .amem { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }

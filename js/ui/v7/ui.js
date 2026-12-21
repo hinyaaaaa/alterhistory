@@ -35,7 +35,7 @@ export function Slider({ label, min, max, step, value, fmt = (v) => String(v), o
   return h("div", { class: "v-sl" }, h("div", {}, h("span", {}, label), out), inp, hint ? h("small", {}, hint) : null);
 }
 /** 小さな折れ線 */
-export function Spark(vals, { w = 96, h: ht = 26, color = "#9db4c0" } = {}) {
+export function Spark(vals, { w = 96, h: ht = 26, color = "var(--ac)" } = {}) {
   const s = sv("svg", { class: "v-spk", viewBox: `0 0 ${w} ${ht}`, width: w, height: ht });
   if (vals.length < 2) return s;
   const lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;

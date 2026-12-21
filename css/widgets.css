@@ -97,7 +97,7 @@ input[type="range"] {
   text-align: center;
 }
 .modalbox h2 {
-  font-size: 29px;
+  font-size: 28px;
   font-weight: 400;
   letter-spacing: 0.02em;
   margin: 12px 0;
@@ -131,14 +131,14 @@ input[type="range"] {
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
 }
 .decbox h2 {
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 400;
   letter-spacing: 0.02em;
   margin: 10px 0 6px;
 }
 .decbody {
   margin: 0 0 12px;
-  line-height: 1.7;
+  line-height: var(--lh-body);
   color: var(--dim);
 }
 .decseal {
@@ -153,7 +153,7 @@ input[type="range"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 25px;
+  font-size: 24px;
   transform: rotate(-8deg);
   opacity: 0.9;
 }
@@ -217,7 +217,7 @@ input[type="range"] {
   font-size: 14px;
 }
 .cand .rg {
-  color: #d8b45a;
+  color: var(--br);
 }
 .rounds {
   display: flex;
@@ -252,10 +252,10 @@ input[type="range"] {
   background: var(--bg);
 }
 .bside.a {
-  border-color: #6fa8c9;
+  border-color: var(--bl);
 }
 .bside.d {
-  border-color: #d0605a;
+  border-color: var(--dn);
 }
 .bside .bm {
   font-size: 14px;
@@ -319,13 +319,13 @@ input[type="range"] {
   border: 2px solid var(--yellow);
 }
 .stance.st-assault .gl {
-  border-color: #d0605a;
+  border-color: var(--dn);
 }
 .stance.st-hold .gl {
-  border-color: #6fa8c9;
+  border-color: var(--bl);
 }
 .stance.st-flank .gl {
-  border-color: #9fbf8a;
+  border-color: var(--ok);
 }
 .stance.st-withdraw .gl {
   border-color: #888;
@@ -381,13 +381,13 @@ input[type="range"] {
   font-size: 14px;
 }
 .chip.good {
-  color: #9fbf8a;
+  color: var(--ok);
 }
 .chip.bad {
-  color: #d0605a;
+  color: var(--dn);
 }
 .chip.trait {
-  border-color: #6fa8c9;
+  border-color: var(--bl);
 }
 .chips.sm {
   margin-top: 2px;
@@ -424,7 +424,7 @@ input[type="range"] {
   align-items: center;
   gap: 6px;
   padding: 3px 0;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
   font-size: 15px;
 }
 .layrow .g {
@@ -444,7 +444,7 @@ input[type="range"] {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-bottom: 1px solid #262a31;
+  border-bottom: 1px solid var(--p2);
   cursor: pointer;
   font-size: 14px;
   display: flex;
@@ -532,7 +532,7 @@ svg.tree:active {
   color: var(--red);
   font-size: 14px;
   margin: 2px 0 4px;
-  line-height: 1.4;
+  line-height: var(--lh-ui);
 }
 svg.bloc {
   display: block;

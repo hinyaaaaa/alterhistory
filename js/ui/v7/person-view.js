@@ -49,7 +49,7 @@ function graph(f) {
   if (seq.prev) edges.push([add(86, H / 2, seq.prev, "seq"), me, "前任"]);
   if (seq.next) edges.push([me, add(W - 86, H / 2, seq.next, "seq"), "後継"]);
   sibs.forEach((p, i) => { const n = add(W / 2 - 200 + i * 0 - 0, H / 2 - 80 + i * 56, p, "sib"); nodes[n].x = W / 2 + 200; nodes[n].y = H / 2 - 70 + i * 56; edges.push([me, n, "兄弟"]); });
-  const col = colorOf(f.stateId) ?? "#9db4c0", svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "v-pg", role: "img", "aria-label": "関係図", style: "width:100%;max-width:680px;height:auto" });
+  const col = colorOf(f.stateId) ?? "var(--ac)", svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "v-pg", role: "img", "aria-label": "関係図", style: "width:100%;max-width:680px;height:auto" });
   for (const [a, b, lab] of edges) { const A = nodes[a], B = nodes[b]; svg.append(sv("line", { x1: A.x, y1: A.y, x2: B.x, y2: B.y, stroke: "#5e7480", "stroke-width": 1.4 }), sv("text", { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 - 3, "text-anchor": "middle", fill: "#7e95a1", "font-size": 10 }, lab)); }
   for (const n of nodes) { const w = Math.max(70, [...n.p.name].length * 13 + 16), g = sv("g", { class: "v-pn", tabindex: "0", role: "button", style: "cursor:pointer", onclick: () => n.kind !== "me" && openPerson(n.p.id) }, sv("rect", { x: n.x - w / 2, y: n.y - 15, width: w, height: 30, rx: 5, fill: n.kind === "me" ? col : "#18232a", stroke: n.kind === "me" ? "#f0e0b0" : "#5e7480", "stroke-width": n.kind === "me" ? 2 : 1 }), sv("text", { x: n.x, y: n.y + 4, "text-anchor": "middle", fill: n.kind === "me" ? "#10161a" : "#dfe9ee", "font-size": 12, "font-weight": 600 }, n.p.name.length > 12 ? n.p.name.slice(0, 11) + "…" : n.p.name)); g.append(sv("title", {}, n.p.name)); svg.append(g); }
   return svg;
@@ -92,13 +92,12 @@ const para = (p) => h("p", { class: "v-art" }, ...p.map(seg));
 function article(f) {
   const a = articleOf(f);
   return h("div", { class: "v-article" },
-    h("div", { class: "v-art-main" }, para(a.lead), ...a.sections.flatMap((s) => [H3(s.title), ...s.paras.map(para)]), a.see.length ? H3("関連項目") : null, a.see.length ? h("p", { class: "v-art" }, ...a.see.flatMap((x, i) => [i ? "・" : "", seg({ id: x.id, t: x.name })])) : null, a.notes?.length ? H3("脚注", "本文が拠った出来事の記録。押すと連鎖が開く") : null, a.notes?.length ? h("div", { class: "v-fnotes" }, ...a.notes.map((n) => { const box = h("div", {}); return h("div", { id: "fn-" + n.n, class: "v-fn" }, h("div", { class: "v-evh", role: "button", tabindex: "0", onclick: () => { if (box.firstChild) box.replaceChildren(); else box.append(chainBand(civ(), n.eventId, {}) ?? h("p", { class: "v-mut", style: "font-size:11px" }, "連鎖は記録されていません")); } }, h("span", { class: "v-mut" }, `[${n.n}] ${n.year != null ? n.year + "年" : "—"}`), "　", n.title), box); })) : null),
+    h("div", { class: "v-art-main" }, para(a.lead), ...a.sections.flatMap((s) => [H3(s.title), ...(s.list ? [h("ul", { class: "v-art-list" }, ...s.paras.map((p) => h("li", {}, ...p.map(seg))))] : s.paras.map(para))]), a.see.length ? H3("関連項目") : null, a.see.length ? h("p", { class: "v-art" }, ...a.see.flatMap((x, i) => [i ? "・" : "", seg({ id: x.id, t: x.name })])) : null, a.notes?.length ? H3("脚注", "本文が拠った出来事の記録。押すと連鎖が開く") : null, a.notes?.length ? h("div", { class: "v-fnotes" }, ...a.notes.map((n) => { const box = h("div", {}); return h("div", { id: "fn-" + n.n, class: "v-fn" }, h("div", { class: "v-evh", role: "button", tabindex: "0", onclick: () => { if (box.firstChild) box.replaceChildren(); else box.append(chainBand(civ(), n.eventId, {}) ?? h("p", { class: "v-mut", style: "font-size:11px" }, "連鎖は記録されていません")); } }, h("span", { class: "v-mut" }, `[${n.n}] ${n.year != null ? n.year + "年" : "—"}`), "　", n.title), box); })) : null),
     h("aside", { class: "v-art-box", "aria-label": "人物の項目表" }, h("div", { class: "v-art-cap" }, f.name), ...a.facts.map((x) => h("div", { class: "v-art-row" }, h("span", { class: "v-mut" }, x.k), h("span", {}, ...x.segs.map(seg))))));
 }
 export function personSpec(sc) {
   const f = fig(sc.id); if (!f) return null; const c = civ(), st = c.states[f.stateId], house = f.houseId && c.houses?.[f.houseId], seq = sequence(f), n = nav();
   return { key: "person", title: f.name, onClose: () => { S.screen = null; }, build: () => h("div", { class: "v-person" },
-    h("div", { class: "v-acts" }, Btn("◀ 戻る", () => step(-1), "g", { size: "s", disabled: n.i <= 0 }), Btn("進む ▶", () => step(1), "g", { size: "s", disabled: n.i >= n.stack.length - 1 })),
     H3(f.name, f.birthName && f.birthName !== f.name ? `（${f.birthName}）` : null), article(f),
     H3("記録の詳細", "記事のもとになる記録"),
     h("div", { class: "v-mut" }, `${st?.name ?? "—"}の${f.role === "leader" ? "為政者" : "人物"}${st && !st.alive ? "（滅亡）" : ""}${house ? `・${house.name}` : ""}`),

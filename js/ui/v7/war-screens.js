@@ -72,7 +72,7 @@ function doDeclare(sc) {
     else act({ type: "war.direct", stateId: sc.id, warId, posture: d.posture ?? "balanced", commit: d.commit ?? 0.75 });
     if (d.tactics?.length) { const t = act({ type: "war.setTactics", stateId: sc.id, warId, tactics: d.tactics }); if (!t.ok) notify("error", t.error ?? "戦術を設定できませんでした"); }
   }
-  S.screen = null; S.decl = null; S.war = warId ?? null; S.hub = "war";
+  S.screen = null; S.decl = null; S.war = warId ?? null; S.hub = "wars";
   S.hooks.render();
 }
 

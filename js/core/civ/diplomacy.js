@@ -1,5 +1,6 @@
 // V5-M5: 戦争・条約・関係値（文明層の簡易モデル）。国家の軍事力は 人口×動員×技術。戦争は月ごとに戦況が動き、占領・講和で終わる。
 // 旧エディタの戦争モデル（simulation）との統合は後続。ここでは AI 行動が一貫して使える最小の戦争・外交を持つ。
+import { warDeclaredTitle } from "../wcde/phrasing.js";
 import { makeEvent } from "./events.js";
 import { byState, neighborGroups } from "./spatial.js";
 import { dominant } from "./cohorts.js";
@@ -90,7 +91,7 @@ export function declareWar(ctx, atk, def, { reason = "conquest", decisionId = nu
   const { civ, ids, rng } = ctx; if (reason === "conquest") reason = warReasonFor(ctx, atk, def);
   const id = ids.next("war"), w = { id, aggressor: atk.id, defender: def.id, sides: { a: [atk.id], d: [def.id] }, startedAt: civ.monthIndex, status: "active", reason, score: 0, occupied: [], outcome: null, endedAt: null, casualties: 0 }; { const pt = warPretextFor(ctx, atk, def); if (pt) w.pretext = pt; w.cls = warClassOf(reason); }
   w.phase = "active"; w.goals = (goals ?? defaultGoals(reason, atk.id, def.id)).map((g) => ({ ...g })); w.surrender = {}; w.log = []; w.fronts = []; /* v7.0.0 */ civ.wars[id] = w; civ.activeWarIds.push(id); atk.warIds.push(id); def.warIds.push(id); adjustRel(atk, def, -40);
-  const ev = makeEvent(civ, ids, { kind: "war_declared", title: `${atk.name}が${def.name}に宣戦した`, participants: [{ entityId: atk.id, role: "aggressor" }, { entityId: def.id, role: "defender" }, { entityId: id, role: "war" }], location: civ.groups[def.capitalGroupId] ? { cell: civ.groups[def.capitalGroupId].cell } : null, causes: revengeCauses(civ, atk, def), facts: { warId: id, aggressor: atk.id, defender: def.id }, provenance, why: `開戦の理由: ${WAR_REASON_JA[reason] ?? reason}${w.pretext === "revenge" ? "（口実: 近い過去に戦った相手への報復）" : ""}` });
+  const ev = makeEvent(civ, ids, { kind: "war_declared", title: warDeclaredTitle({ a: atk.name, d: def.name, reason, pretext: w.pretext, year: civ.date.year, id }), participants: [{ entityId: atk.id, role: "aggressor" }, { entityId: def.id, role: "defender" }, { entityId: id, role: "war" }], location: civ.groups[def.capitalGroupId] ? { cell: civ.groups[def.capitalGroupId].cell } : null, causes: revengeCauses(civ, atk, def), facts: { warId: id, aggressor: atk.id, defender: def.id }, provenance, why: `開戦の理由: ${WAR_REASON_JA[reason] ?? reason}${w.pretext === "revenge" ? "（口実: 近い過去に戦った相手への報復）" : ""}` });
   w.declaredEvent = ev.eventId;
   callAlliances(ctx, w, atk, def); // v7.0.0: 二国間の同盟と盟約を統一した「同盟」の参戦要請（義務の強さ・共通の敵・担当国の決断）
   callDependents(ctx, w, atk, def); // v6.16.0: 従属国の参戦

@@ -17,7 +17,7 @@ const SCAR_KEYS = Object.keys(SCAR_JA);
 
 function scarsBlock(sit) {
   if (!sit.scars.length) return Mut("いま積もっている痕跡はありません。");
-  return h("div", { class: "v-sc" }, ...sit.scars.map((s) => h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, s.ja), Gauge(Math.min(1, s.v / 6), s.v >= 4 ? "#d0605a" : s.v >= 2 ? "#d8b45a" : "#9db4c0"), h("b", {}, s.v.toFixed(1)))));
+  return h("div", { class: "v-sc" }, ...sit.scars.map((s) => h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, s.ja), Gauge(Math.min(1, s.v / 6), s.v >= 4 ? "var(--dn)" : s.v >= 2 ? "var(--br)" : "var(--ac)"), h("b", {}, s.v.toFixed(1)))));
 }
 function pendingBlock(sit) {
   if (!sit.pending.length) return Mut("進行中の連鎖はありません。");

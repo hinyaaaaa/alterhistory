@@ -81,7 +81,7 @@ select {
 }
 .fc:hover,
 .fc.on {
-  background: #20242b;
+  background: var(--p2);
   border-color: var(--yellow);
 }
 .fm {
@@ -111,7 +111,7 @@ select {
 }
 .tcard.sel.on {
   border-color: var(--yellow);
-  background: #20242b;
+  background: var(--p2);
 }
 .tcard .th,
 .pc .th {
@@ -126,12 +126,12 @@ select {
   font-weight: 500;
 }
 .tcard .pl {
-  color: #9fbf8a;
+  color: var(--ok);
   font-size: 14px;
   margin-top: 3px;
 }
 .tcard .mi {
-  color: #d8b45a;
+  color: var(--br);
   font-size: 14px;
 }
 .tcard .abtn {
@@ -145,12 +145,12 @@ select {
   color: var(--dim);
 }
 .tst.ok {
-  color: #9fbf8a;
-  border-color: #9fbf8a;
+  color: var(--ok);
+  border-color: var(--ok);
 }
 .tst.ng {
-  color: #d0605a;
-  border-color: #d0605a;
+  color: var(--dn);
+  border-color: var(--dn);
 }
 .tst.off {
   font-size: 12px;

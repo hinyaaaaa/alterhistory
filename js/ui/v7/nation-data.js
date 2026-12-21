@@ -11,6 +11,9 @@ import { formatWorldDate } from "../../core/wcde/world.js";
 import { openPerson, personLink } from "./person-view.js";
 import { stateEvents, eventList } from "./chain-view.js";
 import { capitalCell, jumpToCapital } from "../v6/nav-a.js";
+import { stateArticleOf } from "../../core/wcde/state-article.js";
+import { polityJa } from "../v6/common.js";
+import { aliveStates } from "../v6/store.js";
 
 const yr = (mi) => (mi == null ? "—" : formatWorldDate(S.w, mi).split("年")[0] + "年");
 let ownerCache = { mi: -1, map: null };
@@ -29,12 +32,33 @@ export function nationFacts(st) {
   const nameOf = (id) => c.states[id]?.name ?? "—", capSet = c.settlements[c.groups[st.capitalGroupId]?.settlementId];
   return { c, cells, area, sets, mine, cap, nb: [...nb], allies: [...allies], blocs, leaders, capSet, lang: top(lang)[0], rel: top(rel)[0], nameOf };
 }
+const kvEl = (k, v, title) => h("div", { class: "v-kvr", title }, h("span", { class: "v-mut" }, k), h("b", {}, v ?? "—"));
 const kv = (k, v, title) => h("div", { class: "v-kvr", title }, h("span", { class: "v-mut" }, k), h("b", {}, v ?? "—"));
+/** 国の記事（概要・歴史・政治・軍事と外交・社会）。画面側で事実を集めて、文章は core/wcde/state-article.js が作る */
+function nationArticle(st, F) {
+  const c = F.c, now = c.date?.year ?? 0, yOf = (mi) => (mi == null ? null : +formatWorldDate(S.w, mi).split("年")[0].replace(/\D/g, "")), A = aliveStates();
+  const wars = Object.values(c.wars ?? {}).filter((w) => [...w.sides.a, ...w.sides.d].includes(st.id)), act = wars.filter((w) => w.status === "active"), done = wars.filter((w) => w.status !== "active");
+  const won = done.filter((w) => (w.sides.a.includes(st.id) && w.outcome === "aggressor_victory") || (w.sides.d.includes(st.id) && w.outcome === "defender_victory")).length, lost = done.filter((w) => (w.sides.a.includes(st.id) && w.outcome === "defender_victory") || (w.sides.d.includes(st.id) && w.outcome === "aggressor_victory")).length;
+  const foeName = (w) => c.states[w.sides.a.includes(st.id) ? w.aggressor === st.id ? w.defender : w.defender : w.aggressor]?.name ?? "敵国";
+  const pw = A.map((x) => [x.id, (() => { try { return totalPower(c, x); } catch { return 0; } })()]).sort((a, b) => b[1] - a[1]), prank = pw.findIndex(([id]) => id === st.id) + 1;
+  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0), shares = (o, nameOf) => Object.entries(o).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ name: nameOf(id), share: v / Math.max(1, total(o)) }));
+  const lang = {}, rel = {}, cul = {}; for (const g of F.mine) for (const co of g.cohorts ?? []) { const w = g.pop * co.share; lang[co.languageId ?? g.languageId] = (lang[co.languageId ?? g.languageId] ?? 0) + w; rel[co.religionId ?? "none"] = (rel[co.religionId ?? "none"] ?? 0) + w; cul[co.cultureId ?? g.cultureId] = (cul[co.cultureId ?? g.cultureId] ?? 0) + w; }
+  const dep = c.dependencies ?? c.wcde?.dependencies ?? {}, ov = Object.values(dep).find((x) => x?.vassal === st.id || x?.dependent === st.id), over = ov ? c.states[ov.overlord ?? ov.lord]?.name : null;
+  const leaders = F.leaders.map((f) => ({ name: f.name, from: yOf(f.history?.[0]?.at ?? f.bornAt), to: f.diedAt != null ? yOf(f.diedAt) : null })).filter((x) => x.from != null);
+  const events = stateEvents(c, st.id, "affairs", { years: 600, limit: 120 }).filter((e) => e.date?.year != null).map((e) => ({ year: e.date.year, title: e.title, im: e.im ?? 1 }));
+  return stateArticleOf({
+    id: st.id, name: st.name, nowYear: now, polityJa: polityJa(st.polity), regimeJa: st.regimeName ?? null, formedYear: yOf(st.formedAt), capName: F.capSet?.name ?? null, pop: st.pop, area: F.area, density: F.area ? st.pop / F.area : null,
+    langTop: Object.keys(lang).length ? c.languages[shares(lang, (x) => x)[0]?.name]?.name ?? null : null, relTop: shares(rel, (id) => (id === "none" ? "無宗教" : c.religions[id]?.name ?? "—")), cultTop: shares(cul, (id) => c.cultures[id]?.name ?? "—"),
+    curLeader: leaders.at(-1) && F.leaders.at(-1)?.diedAt == null ? leaders.at(-1) : null, leaders, stability: st.stability, laws: st.lawNames ?? null,
+    powerRank: prank || null, nStates: A.length, army: st.army, activeWars: act.map((w) => ({ foe: foeName(w), since: yOf(w.startedAt) })), warCount: done.length || null, wonCount: won, lostCount: lost, overlord: over, vassals: null,
+    blocs: F.blocs, allies: F.allies.map(F.nameOf), nb: F.nb.map(F.nameOf), biggest: F.sets[0] ? { name: F.sets[0].name, pop: F.sets[0].pop } : null, cityCount: F.sets.length, techN: Object.keys(st.techAdopted ?? {}).length, treasury: st.treasury, events,
+  });
+}
 export function nationData(st) {
   const F = nationFacts(st), c = F.c, civName = (id) => c.languages[id]?.name ?? "—", relName = (id) => (id === "none" ? "無宗教" : c.religions[id]?.name ?? "—");
   const link = (id) => h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); S.hooks.select?.(id); } }, F.nameOf(id));
   const rows = [
-    kv("首都", F.capSet?.name ?? "—"), kv("首都の地方", F.cap != null ? provinceNameOf({ civ: c, world: S.w.world }, F.cap) : "—"),
+    kvEl("首都", F.capSet?.name ? h("a", { href: "#", class: "lk", title: "地図でこの都市へ移る", onclick: (e) => { e.preventDefault(); jumpToCapital(c, st); } }, F.capSet.name) : "—"), kv("首都の地方", F.cap != null ? provinceNameOf({ civ: c, world: S.w.world }, F.cap) : "—"),
     kv("面積", F.area ? `${n0(F.area)} km²` : "—"), kv("人口密度", F.area ? `${(st.pop / F.area).toFixed(1)} 人/km²` : "—", "人口 ÷ 面積"),
     kv("最大都市", F.sets[0] ? `${F.sets[0].name}（${n0(F.sets[0].pop)} 人）` : "—"), kv("主要都市", F.sets.slice(0, 5).map((s) => s.name).join("・") || "—"),
     kv("公用語（最も多い言語）", F.lang ? civName(F.lang[0]) : "—"), kv("主な宗教", F.rel ? relName(F.rel[0]) : "—"),
@@ -43,11 +67,12 @@ export function nationData(st) {
   const nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
     alEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "同盟"), h("b", {}, ...(F.allies.length || F.blocs.length ? [...F.blocs, ...F.allies.map((id) => F.nameOf(id))].join("・") : "—"))),
     ldEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "歴代の元首（押すと人物ページ）"), h("b", {}, ...(F.leaders.length ? F.leaders.slice(-12).flatMap((f, i) => [i ? "・" : "", personLinkEl(f)]) : ["—"])));
-  const aff = stateEvents(c, st.id, "affairs", { years: 25, limit: 20 }), amb = stateEvents(c, st.id, "ambient", { years: 25, limit: 15 });
-  return h("div", { class: "v-ndata" }, H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl, ldEl),
-    h("div", { class: "v-acts" }, h("button", { class: "v-btn", onclick: () => jumpToCapital(c, st) }, "首都へ移動")),
+  // 同じ日付・同じ題の出来事は 1 件にまとめる（同じ文が何行も並ばないように）
+  const uniq = (xs) => { const seen = new Set(); return xs.filter((e) => { const k = `${e.date?.year}.${e.date?.month}|${e.title}`; if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const aff = uniq(stateEvents(c, st.id, "affairs", { years: 25, limit: 40 })).slice(0, 20), amb = uniq(stateEvents(c, st.id, "ambient", { years: 25, limit: 30 })).slice(0, 15);
+  return h("div", { class: "v-ndata" }, ...nationArticle(st, F).flatMap((sec) => [H3(sec.title), ...sec.paras.map((t) => h("p", { class: "v-art-p" }, t))]), H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl, ldEl),
     H3("国家運営の出来事", "押すと連鎖（前兆→経過→山場→結果）が開く"), eventList(c, aff, "最近の出来事はありません（古い出来事は失われることがあります）"),
-    H3("その他の出来事", "使節の到着・天文・祭礼など。国の運営には直接関わらない"), eventList(c, amb, "ありません"));
+    h("details", { class: "v-fold" }, h("summary", {}, `その他の出来事（${amb.length} 件・使節・天文・祭礼など）`), eventList(c, amb, "ありません")));
 }
 function personLinkEl(f) { const a = h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(f.id); } }, f.name); return a; }
 export { personLink };

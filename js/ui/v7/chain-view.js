@@ -9,7 +9,7 @@ import { formatWorldDate } from "../../core/wcde/world.js";
 const yr = (r) => (r?.date ? `${r.date.year}年` : "—");
 /** 連鎖の 1 行。局面の段階は、年と見出しの下に、その場面の本文（何が起きたか）を添える */
 const memberRow = (m, eventId) => h("div", { class: m.eventId === eventId ? "v-cur" : "", title: m.title }, `${yr(m)}　${m.title}`, m.facts?.text ? h("div", { class: "v-mut v-story", style: "font-size:12px;margin:2px 0 6px 1.2em;line-height:1.7" }, m.facts.text) : null);
-const STAGE_COL = { omen: "#9db4c0", progress: "#b8a06a", climax: "#d0605a", outcome: "#8fbf9a" };
+const STAGE_COL = { omen: "var(--ac)", progress: "#b8a06a", climax: "var(--dn)", outcome: "#8fbf9a" };
 /** 連鎖の帯。出来事が連鎖に載っていれば、段階ごとに並べる。失われた記録は「記録が失われた」。無ければ null */
 /** v7.5.0: 人物ページを開く関数（person-view.js が登録する。循環した読み込みを避ける） */
 let opener = null; export const setPersonOpener = (f) => { opener = f; };

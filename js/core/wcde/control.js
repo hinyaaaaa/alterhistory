@@ -7,6 +7,7 @@ import { POLITY } from "../civ/states.js";
 import { makeEvent } from "../civ/events.js";
 import { dropStaleDecisions } from "./decisions.js";
 import { cleanStateName, STATE_NAME_MAX } from "./domains/naming.js";
+import { setDoctrineField } from "./domains/religion-doctrine.js";
 
 const fail = (error) => ({ ok: false, error });
 export const controlledState = (civ) => { const id = civ.wcde.control.stateId; return id ? civ.states[id] ?? null : null; };
@@ -58,4 +59,12 @@ export function creatorRename(w, { kind, id, name }) {
   const before = e.name; e.name = n; if (kind === "culture") e.nameFixed = true;
   (civ.wcde.edits ??= []).push({ at: civ.monthIndex, authority: "creator_intervention", targetId: id, property: "name", before, after: n });
   return { ok: true };
+}
+
+/** v7.12: 宗教の教義・戒律・教団の編集（定義の編集。歴史の事実は変えない）。path は religion-doctrine.js の項目の道筋。value が null か "auto" なら固定を外す。編集は台帳（civ.wcde.edits）に残る */
+export function creatorReligionSet(w, { id, path, value }) {
+  const { civ } = w, r = civ.religions[id]; if (!r) return fail("その宗教がありません"); if (typeof path !== "string" || path.length > 40) return fail("項目の道筋が不正です");
+  const before = JSON.stringify(path.startsWith("org.") ? r.org?.[path.slice(4)] : path.startsWith("precepts.") ? r.doctrine?.precepts?.includes(path.slice(9)) : r.doctrine?.[path]), res = setDoctrineField(civ, r, path, value); if (!res.ok) return fail(res.error);
+  (civ.wcde.edits ??= []).push({ at: civ.monthIndex, authority: "creator_intervention", targetId: id, property: `doctrine.${path}`, before, after: JSON.stringify(value) });
+  if (civ.wcde.edits.length > 2000) civ.wcde.edits.splice(0, civ.wcde.edits.length - 2000); w.sim.ctx._byState = null; return { ok: true };
 }
