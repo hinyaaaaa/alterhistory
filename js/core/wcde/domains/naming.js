@@ -106,8 +106,8 @@ export function siteDescriptors(f) {
 }
 
 // ---- 宗教・文化の名 ----
-/** 宗教の名から「〇〇教」までを取り出す（分派の名は「〇〇教〇〇派」。分派がさらに分かれても、元の教の名に付ける） */
-export function religionRoot(name) { const n = String(name ?? ""), i = n.indexOf("教"); return i >= 0 ? n.slice(0, i + 1) : n; }
+/** 宗教の名から元の名（〇〇教・〇〇信仰・〇〇の道・〇〇の教え）を取り出す（分派の名は「元の名＋〇〇派」。分派がさらに分かれても、派を重ねず元の名に付ける） */
+export function religionRoot(name) { const n = String(name ?? ""), m = n.match(/^.+?(?:の教え|の道|信仰|教(?!え))/); return m ? m[0] : n; }
 export const sectName = (parentName, sect) => `${religionRoot(parentName)}${sect}派`;
 
 import { eraOf as eraOfState } from "../era.js";

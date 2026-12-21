@@ -34,7 +34,7 @@ export function stepReligion(ctx) {
     // 聖地から遠い側の集団が、新しい宗派へ
     const hc = r.holyCell ?? gs[0].cell, d = (g) => Math.hypot(world.cell.lat[g.cell] - world.cell.lat[hc], world.cell.lon[g.cell] - world.cell.lon[hc]), far = gs.slice().sort((a, b) => d(b) - d(a) || (a.id < b.id ? -1 : 1)).slice(0, Math.ceil(gs.length / 3));
     const nid = createReligion(civ, ids, ctx.rng, { parent: rid, kind: r.kind }), nr = civ.religions[nid]; nr.holyCell = far[0].cell; nr.founderId = null; nr.deity = r.deity;
-    const lang = languageOfGroup(far[0]); if (lang && civ.languages[lang]) { nr.name = sectName(r.name, nameFor(civ, ctx.rng, lang, "person")); /* 〇〇教〇〇派 */ }
+    const lang = languageOfGroup(far[0]); if (lang && civ.languages[lang]) { const used = new Set(Object.values(civ.religions).filter((x) => x !== nr).map((x) => x.name)); let k = 0; do nr.name = sectName(r.name, nameFor(civ, ctx.rng, lang, "person")); while (used.has(nr.name) && k++ < 8); /* 元の名＋〇〇派。同じ名を避ける */ }
     nr.defined = true; const sc = r.doctrine ? inheritDoctrine(civ, r, nr, seeded(nid, "schism"), null) : null;
     for (const g of far) for (const c of g.cohorts) if (c.religionId === rid) c.religionId = nid;
     for (const g of far) { const s = g.stateId && civ.states[g.stateId]; if (s?.alive) (s.flags ??= {}).newFaithAt = mi; } // v7.5.1: 異端の連鎖（arcs）の原因

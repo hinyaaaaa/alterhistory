@@ -1,1 +1,1 @@
-alterhistory v7.11.0（v7.9.1 の全体版 + v7.11 action-forms の差分。差分の基準は v7.9.0）。
+alterhistory v7.12.1（v7.12 全体版 + 宗教の差分 + 国名の差分の統合版）。
