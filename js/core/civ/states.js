@@ -21,6 +21,7 @@ import { stateStability as officeStability } from "../wcde/statefx.js"; // v6.12
 import { enqueue } from "./compaction-queue.js";
 import { ensureCapital } from "./settlements.js";
 import { postCollapseNameParts } from "./state-titles.js";
+import { noteReign } from "./reigns.js";
 const OFFICE_RULER = (st) => REG15[regimeOf15(st)].ruler;
 
 export const POLITY = Object.freeze({ tribal: "部族", chiefdom: "首長制", kingdom: "王国", empire: "帝国", republic: "共和制", theocracy: "神権制" });
@@ -43,11 +44,13 @@ export function formState(ctx, { via, groupIds, predecessor = null, player = fal
   const cap = (capitalGroupId && gs.find((g) => g.id === capitalGroupId)) || gs.reduce((a, b) => (b.pop > a.pop ? b : a)), id = ids.next("state"), h = hashSeed(id);
   // v7.6: 国の政体は、その時代・その土地で選べるうち、できる限り新しいものから選ぶ（首長制から始まらない）。呼び出しが政体を指定したとき・担当国の建国は、そのまま
   const rg0 = polity || player ? null : bestRegimeFor(civ, cap, rng, { via, pop: gs.reduce((a, g) => a + g.pop, 0), size: gs.length }), pol = gatedPolity(civ, cap, polity ?? (rg0 ? REG15[rg0].core : via === "religious_polity" ? "theocracy" : via === "city_state" ? "chiefdom" : "tribal")), np = name ? null : ctx.nameGen?.stateParts?.(civ, cap, via, rng, pol) ?? null;
-  const st = { id, name: name ?? np?.name ?? ctx.nameGen?.state(civ, cap, via, rng) ?? makeNameJa(rng) + VIA[via].suffix, nameBase: np?.base ?? null, nameSfx: np?.sfx ?? "", titleYear: np?.year ?? null, via, formedAt: civ.monthIndex, capitalGroupId: cap.id, nameLang: name ? null : (ctx.nameLangOf?.(cap) ?? null), /* 国名の由来の言語（建国時。首都はのちに変わるので、現在の首都の言語とは別に残す） */ alive: true, player, dissolvedAt: null, predecessor, polity: pol, ...(rg0 && REG15[rg0].core === pol ? { regime: rg0, regimeSince: civ.monthIndex } : {}), stability: 0.7, pop: 0, settlements: 0, treasury: 50, army: 0,
+  const st = { id, ...(civ.names2 ? { names2: true } : {}), name: name ?? np?.name ?? ctx.nameGen?.state(civ, cap, via, rng) ?? makeNameJa(rng) + VIA[via].suffix, nameBase: np?.base ?? null, nameSfx: np?.sfx ?? "", titleYear: np?.year ?? null, via, formedAt: civ.monthIndex, capitalGroupId: cap.id, nameLang: name ? null : (ctx.nameLangOf?.(cap) ?? null), /* 国名の由来の言語（建国時。首都はのちに変わるので、現在の首都の言語とは別に残す） */ alive: true, player, dissolvedAt: null, predecessor, polity: pol, ...(rg0 && REG15[rg0].core === pol ? { regime: rg0, regimeSince: civ.monthIndex } : {}), stability: 0.7, pop: 0, settlements: 0, treasury: 50, army: 0,
     policy: { tax: 0.1, mobilization: 0, assimilation: 0, tolerance: 0.5, autonomy: 0 }, techAdopted: {}, strategy: null, campaign: null, defense: 0, boostUntil: -1, sanctions: {}, relations: {}, warIds: [], leader: { name: ctx.nameGen?.person(civ, cap, rng) ?? makeNameJa(rng), bornAt: civ.monthIndex - Math.round((300 + Math.floor(rng() * 200)) * lifeScale(civ, { capitalGroupId: cap.id })), heir: false }, lastCrisis: -999,
     personality: { security: 0.6 + (h % 100) / 125, prosperity: 0.6 + ((h >> 7) % 100) / 125, expansion: 0.6 + ((h >> 14) % 100) / 125, stability: 0.6 + ((h >> 21) % 100) / 125, culture: 0.6 + ((h >> 4) % 100) / 125, tech: 0.6 + ((h >> 11) % 100) / 125, prestige: 0.6 + ((h >> 18) % 100) / 125 } };
-  { const rg = regnalOf(st, st.leader.name, leaderRng(civ, st, "found"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } // 君主は、本名と即位名を分ける（文化ごとの名乗りの型）
+  { const rg = regnalOf(st, st.leader.name, leaderRng(civ, st, "found"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } noteReign(civ, st, "建国"); // 君主は、本名と即位名を分ける（文化ごとの名乗りの型）
   { const D2 = civ.wcde?.darkAge; if (D2 && !name && civ.monthIndex < D2.until + 12 * 150) { const pn = postCollapseNameParts(civ, world, cap, np?.base ?? null, via, id, { st, dist: distKm, nG: gs.length }); if (pn) { st.name = pn.name; st.nameBase = null; st.nameSfx = ""; st.titleYear = null; st.stateTitle = pn.title; st.nameOrigin = pn.origin; st.nameFamily = pn.family; st.shortName = pn.short; st.officialName = pn.official; if (pn.corp) st.corpName = pn.corp; if (pn.nick) st.nickName = pn.nick; } } } // v7.12: 世界崩壊のあとの国名（号なしも可。由来・号・短称を別に持つ）
+  // 継承関係のない国名の再利用を避ける
+  if (!name && !predecessor) { const used = new Set(Object.values(civ.states).map((x) => x.name)); for (let k = 0; k < 6 && used.has(st.name); k++) st.name = ctx.nameGen?.state(civ, cap, via, rng) ?? makeNameJa(rng) + VIA[via].suffix; if (st.nameBase && !st.name.includes(st.nameBase)) { st.nameBase = null; st.nameSfx = ""; } }
   civ.states[id] = st; for (const g of gs) g.stateId = id; if (gs.some((g) => g.player)) st.player = true;
   ensureCapital(ctx, st, gs); // v7.0.0: 首都は必ず集落（capitalSettlementId と capitalGroupId を一致させる）
   const causes = []; if (cause) causes.push({ targetId: cause, relation: "caused_by", basis: "plausible" }); if (threat) causes.push({ targetId: threat, relation: "reaction_to", basis: "strong" });
@@ -72,6 +75,11 @@ export function evaluateFormation(ctx, seed) {
   return null;
 }
 
+const collapseReason = (st) => {
+  const [main, v] = Object.entries(st.pressure ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+  if (v >= 0.15) return { hardship: "民の困窮を抑えられず崩壊した", strife: "内部の対立を収められず崩壊した", debt: "財政が行き詰まって崩壊した" }[main];
+  return ["chiefdom", "kingdom", "empire"].includes(st.polity) ? "王朝の衰えとともに崩壊した" : "国の仕組みが立ちゆかなくなり崩壊した";
+};
 const dissolve = (ctx, st, why) => {
   const { civ, ids } = ctx; st.alive = false; st.corps = null; /* v6.13.0: 滅んだ国家の部隊・指揮官は持ち越さない */ st.dissolvedAt = civ.monthIndex; enqueue(ctx, "state", st.id, civ.monthIndex); for (const gid in civ.groups) if (civ.groups[gid].stateId === st.id) civ.groups[gid].stateId = null;
   for (const wid of [...st.warIds]) ctx.endWarHook?.(ctx, civ.wars[wid], "state_dissolved");
@@ -125,7 +133,7 @@ export function stepUnification(ctx, groupsByState) {
 export function enthrone(ctx, st, o = {}) {
   const { civ, ids, rng } = ctx, mi = civ.monthIndex, ls = lifeScale(civ, st), cap = civ.groups[st.capitalGroupId], heir = st.leader.heir; st.interpDirty = true;
   const nm = o.name ?? (ctx.nameGen?.person(civ, cap, rng) ?? makeNameJa(rng));
-  const rg = regnalOf(st, nm, leaderRng(civ, st, "succ"), epithetGen(ctx, st, cap)); st.leader = { name: rg.name, birthName: rg.birth, bornAt: o.bornAt ?? mi - Math.round((300 + Math.floor(rng() * 100)) * ls), heir: false, kin: o.kin ?? (heir || rng() < 0.8), ...(st.leader.title ? { title: st.leader.title } : {}) }; /* v6.9.0: 継承者がいなくても、多くは同じ家系の親族が立つ（王朝交代は少数） */
+  const rg = regnalOf(st, nm, leaderRng(civ, st, "succ"), epithetGen(ctx, st, cap)); st.leader = { name: rg.name, birthName: rg.birth, bornAt: o.bornAt ?? mi - Math.round((300 + Math.floor(rng() * 100)) * ls), heir: false, kin: o.kin ?? (heir || rng() < 0.8), ...(st.leader.title ? { title: st.leader.title } : {}) }; /* v6.9.0: 継承者がいなくても、多くは同じ家系の親族が立つ（王朝交代は少数） */ noteReign(civ, st, "継承");
   if (st.offices) { const ro = st.offices.find((x) => x.id === OFFICE_RULER(st)); if (ro) ro.holder = { name: st.leader.name, look: null }; /* v6.4.0: 元首の役職の担当者は為政者と同じ人 */ }
   st.stability = Math.max(0, st.stability - (o.hit ?? (heir ? 0.03 : 0.12)));
   makeEvent(civ, ids, { kind: "leader_succession", title: `${st.name}の指導者が代わった${o.how ? `（${o.how}）` : heir ? "（継承者が決まっていた）" : "（継承の混乱）"}`, participants: [{ entityId: st.id, role: "state" }], location: cap ? { cell: cap.cell } : null, why: o.how ? `交代の理由: ${o.how}` : heir ? "先の指導者が退き、継承者が決まっていた" : "先の指導者が退き、継承者が決まっていなかった", ...(o.how ? { provenance: "player" } : {}) });
@@ -155,10 +163,14 @@ export function stepStates(ctx) {
     const before = st.stability; st.stability = Math.max(0, Math.min(1, st.stability + (target - st.stability) * 0.3));
     st.treasury += pop * st.policy.tax * 0.0012 * taxMult(st) * (ctx.taxFactor?.(st) ?? 1) * (1 - Math.min(0.5, Object.keys(st.sanctions).filter((k) => st.sanctions[k] > mi).length * 0.1)); st.army = pop * (0.005 + 0.12 * st.policy.mobilization) * (0.5 + st.stability) * (1 - (st.warLoss ?? 0));
     for (const k in st.sanctions) if (st.sanctions[k] <= mi) delete st.sanctions[k];
+    // H2: 困窮・対立・財政の圧力は年ごとに蓄積し、原因が解ければ下がる
+    if (mi % 12 === 0) { const P = st.pressure ?? { hardship: 0, strife: 0, debt: 0 }, ease = (k, v) => { P[k] = P[k] * 0.9 + Math.max(0, Math.min(1, v)) * 0.1; };
+      ease("hardship", tens / Math.max(1, pop)); ease("strife", 1 - st.stability); ease("debt", st.treasury < 0 ? 1 : 0); st.pressure = P; }
     // 指導者の継承
     const ls = lifeScale(civ, st), age = mi - st.leader.bornAt; if (age > 480 * ls && rng() < Math.min(0.2, (age - 480 * ls) / (4000 * ls))) { if (st.player && ctx.decisions?.succession(ctx, st)) { /* v6.12.0: 担当国の継承は、時間を止めて候補者から選ぶ（決断） */ } else enthrone(ctx, st); }
     if (st.stability < 0.08 && before < 0.2) { dissolve(ctx, st, "崩壊した"); continue; }
-    if (civ.options?.wcde && !st.player && mi % 12 === 0) { const age = (mi - st.formedAt) / 12; if (age > 120 && rng() < lifespanHazard(age)) { dissolve(ctx, st, "王朝の衰えとともに崩壊した"); continue; } } // v6.9.0: 国家の寿命は史実のように偏る（1000 年を超えるのは 1 割に満たない）
+    if (civ.options?.wcde && !st.player && mi % 12 === 0) { const age = (mi - st.formedAt) / 12; // 年齢は弱さの補正にとどめ、安定している国ほど崩壊しにくくする
+ if (age > 120 && rng() < lifespanHazard(age) * (0.25 + 1.5 * ((st.pressure?.hardship ?? 0) + (st.pressure?.strife ?? 0) + (st.pressure?.debt ?? 0)))) { dissolve(ctx, st, collapseReason(st)); continue; } } // v6.9.0: 国家の寿命は史実のように偏る（1000 年を超えるのは 1 割に満たない）
     if (st.stability < 0.3 && gs.length >= 3 && mi - st.lastCrisis > 60 && !(civ.options?.wcde && aliveStates(civ).length >= stateCap(civ))) { // 分離: 首都から遠い半分が独立
       dists.sort((a, b) => b[0] - a[0]); const part = dists.slice(0, Math.max(1, Math.floor(gs.length / 2))).map((x) => x[1]).filter((g) => !g.player || st.player === false);
       if (part.length && part.length < gs.length) { if (st.player && ctx.decisions?.rebellion(ctx, st, part.map((g) => g.id))) { /* v6.12.0: 担当国の反乱は、鎮圧か譲歩かを決断する */ } else runSecession(ctx, st, part); }

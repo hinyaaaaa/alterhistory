@@ -1,3 +1,4 @@
+import { ppl } from "../v6/common.js";
 // v7 の外枠の中身: 上部バー（指標・時計・モード）・レール・地図の道具（表示・検索）・国のカード・歯車メニュー。
 //   世界を変えるのは run / act / creator だけ。ここは表示と、操作の入口。docs/UI_RULES.md §2。
 import { personLink } from "./person-view.js";
@@ -25,12 +26,12 @@ const $ = (s) => document.querySelector(s);
 /** 入口。key は S.hub の値 */
 export const ENTRIES = {
   // 担当国: 状況／内政／軍隊／外交／技術・ドクトリン（全画面）／統計／戦争履歴／年表
-  p: [["status", "状況", "status"], ["domestic", "内政", "domestic"], ["military", "軍隊", "war"], ["diplo", "外交", "diplo"], ["tech", "技術", "intervene"], ["stats", "統計", "world"], ["wars", "戦争履歴", "war"], ["chron", "年表", "chron"]],
+  p: [["status", "状況", "status"], ["domestic", "内政", "domestic"], ["military", "軍隊", "war"], ["diplo", "外交", "diplo"], ["stats", "統計", "world"], ["chron", "年表", "chron"]],
   // 創造主: コマンド／統計／国家一覧／年表／戦争履歴／外交俯瞰
   c: [["command", "コマンド", "intervene"], ["stats", "統計", "world"], ["nations", "国家一覧", "nations"], ["chron", "年表", "chron"], ["wars", "戦争履歴", "war"], ["overview", "外交俯瞰", "diplo"]],
 };
 /** 旧い入口の名前（他の画面が S.hub に入れる）を、いまの入口に読み替える */
-const HUB_ALIAS = { war: (m) => (m === "p" && S.warTab === "army" ? "military" : "wars"), world: () => "stats", intervene: () => "command" };
+const HUB_ALIAS = { war: (m) => (m === "p" ? "military" : "wars"), wars: () => "military", tech: () => "domestic", world: () => "stats", intervene: () => "command" };
 export const modeOf = () => (controlled() ? "p" : "c");
 export const entryOf = () => {
   const m = modeOf(), list = ENTRIES[m];
@@ -58,7 +59,7 @@ export function renderTop() {
       h("div", { class: "v-me" }, h("div", { class: "v-flagbox" }, stateFlagEl(st, 34)), h("div", {}, h("b", {}, st.name), h("small", {}, `${polityJa(st.polity)} ・ ${st.leader?.name ?? "—"}`))),
       h("div", { class: "v-sep", style: "margin:0 8px" }),
       h("div", { class: "v-mt", id: "metrics" },
-        metric("人口", n0(Math.round(st.pop / 10000)), "万", Delta(pctDelta, { digits: 1, unit: "%" })),
+        metric("人口", ppl(st.pop), "", Delta(pctDelta, { digits: 1, unit: "%" })),
         metric("国庫", n0(st.treasury), "", Delta(dd("treasury"), { digits: 0 })),
         metric("安定度", Math.round(st.stability * 100), "", Delta(dd("stability", 100), { digits: 0 })),
         metric("軍事力", n0(cur.power), "", Delta(dd("power"), { digits: 0 })),
@@ -69,7 +70,7 @@ export function renderTop() {
     left = [
       h("div", { class: "v-me" }, h("div", {}, h("b", {}, c.wcde.config.name || "名もなき世界"), h("small", {}, "担当国なし（見守り）"))),
       h("div", { class: "v-sep", style: "margin:0 8px" }),
-      h("div", { class: "v-mt", id: "metrics" }, metric("世界の人口", n0(Math.round(pop / 10000)), "万"), metric("国数", al.length, ""), metric("進行中の戦争", wars, ""), metric("平均安定度", Math.round(avg * 100), "")),
+      h("div", { class: "v-mt", id: "metrics" }, metric("世界の人口", ppl(pop), ""), metric("国数", al.length, ""), metric("進行中の戦争", wars, ""), metric("平均安定度", Math.round(avg * 100), "")),
     ];
   }
   const era = eraLabel(c.wcde.config.calendar, c.monthIndex), speed = T.hold ? T.resumeSpeed : T.speed;
@@ -105,7 +106,7 @@ export function toPlayer() {
   let pick = S.crSel && civ().states[S.crSel]?.alive ? S.crSel : list[0]?.id;
   openDialog({
     title: "担当する国を選ぶ",
-    build: () => h("div", { class: "v-scroll" }, ...list.slice(0, 80).map((s) => Row({ color: colorOf(s.id), title: s.name, sub: polityJa(s.polity), small: `人口 ${n0(s.pop / 10000)}万`, onclick: () => { closeDialog(); run({ type: "control.take", stateId: s.id }); S.sel = s.id; S.hub = "status"; S.hooks.render(); } }))),
+    build: () => h("div", { class: "v-scroll" }, ...list.slice(0, 80).map((s) => Row({ color: colorOf(s.id), title: s.name, sub: polityJa(s.polity), small: `人口 ${ppl(s.pop)}`, onclick: () => { closeDialog(); run({ type: "control.take", stateId: s.id }); S.sel = s.id; S.hub = "status"; S.hooks.render(); } }))),
   });
 }
 
@@ -114,7 +115,7 @@ export function renderRail() {
   const mode = modeOf(), cur = entryOf(), st = me(), n = st ? alertsOf(st).length : 0;
   $("#rail").replaceChildren(
     ...ENTRIES[mode].map(([k, ja, ic]) =>
-      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { /* v7.7: 開いている入口をもう一度押しても畳まない（誤操作の元だった）。その入口の先頭へ戻る。畳むのは「◀」か [ キー */ setPanel(true); S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; if (k === "tech" && controlled()) S.screen = { key: "techdoc", id: controlled() }; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
+      h("button", { class: "v-rb" + (cur === k ? " on" : ""), "data-hub": k, title: ja, onclick: () => { /* v7.7: 開いている入口をもう一度押しても畳まない（誤操作の元だった）。その入口の先頭へ戻る。畳むのは「◀」か [ キー */ setPanel(true); $("#cc")?.classList.remove("on"); S.cardId = null; S.hub = k; S.detail = false; S.war = null; S.upr = null; S.dip = null; S.screen = null; S.corpsNew = null; S.corpsSel = null; S.edit = null; S.entity = { culture: null, language: null, religion: null }; if (S.map) S.map.hl = null; if (k === "tech" && controlled()) S.screen = { key: "techdoc", id: controlled() }; S.hooks.render(); } }, iconSvg(ic), ja, k === "status" && n ? h("u", {}, n) : null),
     ),
   );
 }
@@ -193,7 +194,7 @@ export function showCard(id) {
     h("button", { class: "x", onclick: () => { box.classList.remove("on"); S.cardId = null; }, title: "閉じる", "aria-label": "閉じる" }, iconSvg("close", 14)),
     h("div", { class: "v-fg" }, h("div", { class: "v-flagbox" }, stateFlagEl(st, 52)), h("div", {}, h("h4", {}, st.name), h("small", { class: "v-mut" }, `${polityJa(st.polity)}${st.alive ? "" : "・滅亡"}${rel ? " ・ " + rel : ""}`))),
     h("div", { class: "v-mut", style: "margin-bottom:8px" }, "為政者 ", personLink(h("span", {}, st.leader?.name ?? "—"), st.leaderFigureId)),
-    mine ? null : h("div", { class: "v-bars", style: `--c:${colorOf(st.id)}` }, bar("人口", Math.min(1, st.pop / 2e7), n0(Math.round(st.pop / 10000)) + "万"), bar("安定", st.stability, Math.round(st.stability * 100)), bar("軍事", Math.min(1, pw / 2000), n0(pw)), bar("正統", leg, Math.round(leg * 100))),
+    mine ? null : h("div", { class: "v-bars", style: `--c:${colorOf(st.id)}` }, bar("人口", Math.min(1, st.pop / 2e7), ppl(st.pop)), bar("安定", st.stability, Math.round(st.stability * 100)), bar("軍事", Math.min(1, pw / 2000), n0(pw)), bar("正統", leg, Math.round(leg * 100))),
     h("div", { class: "v-acts" },
       Btn("詳細", () => openNationFull(st.id), "g", { size: "s", id: "card-detail" }),
       !mine ? Btn("外交", () => openDiploWith(c, st.id), "g", { size: "s", id: "card-diplo" }) : null, // v7.8.0: 自国のカードの「国の情報を編集」は、状況ハブの「国名・政体・指導者・国旗」と二重だったので外した

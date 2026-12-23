@@ -1,4 +1,4 @@
-// v7.6.1: 政治・統治の局面。史実の型（国勢調査への恐れ・重税の一揆・偽王・官職の売買・大憲章の要求・粛清）。
+// v7.6.1: 政治・統治の局面。史実の型（国勢調査への恐れ・重税の一揆・偽王・官職の売買・特権状の要求・粛清）。
 import { T, O, S, Z, N } from "./situations-lib.js";
 
 T({
@@ -106,7 +106,7 @@ T({
 });
 
 T({
-  id: "pol.charter", flavor: true, title: "大憲章の要求", truth: "history", e: [1, 4], rg: ["mon", "auth"], needs: { press: { unrest: 0.25 }, legacy: ["revolt_crushed", "tax_hike_instead", "bailout", "debased_coin", "pretender_war"], alt: true }, cast: ["noble", "cleric", "merchant", "general"], cd: 900, pk: "unrest", w: 1.1,
+  id: "pol.charter", flavor: true, title: "特権状の要求", truth: "history", e: [1, 4], rg: ["mon", "auth"], needs: { press: { unrest: 0.25 }, legacy: ["revolt_crushed", "tax_hike_instead", "bailout", "debased_coin", "pretender_war"], alt: true }, cast: ["noble", "cleric", "merchant", "general"], cd: 900, pk: "unrest", w: 1.1,
   stages: [
     S("度重なる出費と敗戦に、{who}を中心に有力者たちが集まった。「王も法に従うべきだ」という要求書が、{place}に届けられた。", [
       O("要求書を受け取り、交渉に応じる", ["fac:nob+2", "leg+1", "legacy:charter_talks", "@rg=mon stab-1"], 1, "open"),

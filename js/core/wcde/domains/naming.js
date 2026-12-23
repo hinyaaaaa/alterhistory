@@ -60,7 +60,7 @@ export function retitle(st, polity, year = null) {
 // ---- 君主名（v6.15.0）----
 //   本名（生まれたときの名）と即位名を分ける。文化（言語）ごとに名乗りの型が決まる:
 //     own    : 本名のまま即位する（欧州の多数派）。同じ名の君主が続いたときだけ世数が付く
-//     throne : 即位名に改名する（教皇・英国王のジョージ 6 世の型）。フィリップがアルベルト 1 世、ジョンがアルベルト 2 世として立つ
+//     throne : 即位名に改名する（最高司祭・英国王のジョージ 6 世の型）。フィリップがアルベルト 1 世、ジョンがアルベルト 2 世として立つ
 //     titled : 本名に称号・通称を添える（〇〇・ヴァーラ。インドなどの型）。世数は付けない
 //   王朝が替わったとき、世数を数え直すか続けるかも文化で決まる。
 const REGNAL = new Set(["chiefdom", "kingdom", "empire", "theocracy"]);
@@ -70,7 +70,7 @@ export const regnalTypeOf = (st) => { const k = hashSeed(String(st.nameLang ?? s
 export const restartsOnDynasty = (st) => hashSeed(String(st.nameLang ?? st.id), "dynrestart") % 100 < 35;
 /** 君主の名乗り。fresh は本名。gen は新しい名を作る関数（即位名・通称の素材。無ければ本名から）。返り値: { name（呼び名）, birth（本名）, type } */
 export function regnalOf(st, fresh, rnd, gen = null) {
-  const birth = baseOfLeader(fresh); if (!REGNAL.has(st.polity)) return { name: birth, birth, type: "none" };
+  const birth = st.names2 ? stripOrd(fresh) : baseOfLeader(fresh); if (!REGNAL.has(st.polity)) return { name: birth, birth, type: "none" };
   const type = regnalTypeOf(st), reg = (st.regnal ??= {});
   if (type === "titled") { const pool = (st.epithets ??= []); if (!pool.length && gen) for (let i = 0; i < 3; i++) { const e = gen(); if (e && !pool.includes(e)) pool.push(e); } const e = pool.length ? pool[Math.floor(rnd() * pool.length)] : ""; return { name: e && e !== birth ? `${birth}・${e}` : birth, birth, type }; }
   if (type === "throne") {

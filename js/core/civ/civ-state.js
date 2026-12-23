@@ -22,7 +22,7 @@ export function rngOf(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b
  * 他の初期集団は NPC として自律的に動く。国家はまだ無い（国家は歴史の中で成立する。M2）。
  */
 export function createCivState(world, { startGroupId, historySeed = null, year = 0, month = 1, species = "mixed" } = {}) {
-  const civ = { version: CIV_STATE_VERSION, historySeed: historySeed ?? hashSeed(world.spec.worldSeed, "history", Date.now(), Math.random()), seq: {}, date: { year, month }, monthIndex: monthIndex(year, month), groups: {}, settlements: {}, events: [], proposals: [], player: { groupId: null }, ...emptyLayers() };
+  const civ = { version: CIV_STATE_VERSION, names2: true, historySeed: historySeed ?? hashSeed(world.spec.worldSeed, "history", Date.now(), Math.random()), seq: {}, date: { year, month }, monthIndex: monthIndex(year, month), groups: {}, settlements: {}, events: [], proposals: [], player: { groupId: null }, ...emptyLayers() };
   const ids = createIdGen(civ.seq), nameRng = rngOf(hashSeed(civ.historySeed, "names"));
   for (const p of world.entities.populations) {
     const id = ids.next("pop");

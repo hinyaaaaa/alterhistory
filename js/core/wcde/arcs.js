@@ -12,7 +12,7 @@ const U = (civ, ...p) => (hashSeed(civ.historySeed, "arc", ...p) % 1000003) / 10
 const pick = (arr, u) => arr[Math.min(arr.length - 1, Math.floor(u * arr.length))];
 const rngOf = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const KAN = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
-const PARTY_RADICAL = ["国民再建党", "祖国統一戦線", "民族復興同盟", "国民奉仕会", "祖国防衛団", "鉄十字党", "新生国民運動", "愛国者同盟", "統一国民党", "民族社会党"];
+const PARTY_RADICAL = ["国民再建党", "祖国統一戦線", "民族復興同盟", "国民奉仕会", "祖国防衛団", "鉄盾党", "新生国民運動", "愛国者同盟", "統一国民党", "民族共同党"];
 const PARTY_RADICAL_L = ["労働者評議党", "人民解放戦線", "赤旗同盟", "農民連盟", "革命行動党", "民衆解放同盟"];
 const PARTY_MAIN = ["国民党", "自由改革党", "共和同盟", "民権党", "進歩党", "中央党", "立憲同志会", "市民連合"];
 const PALACE = ["ガラスの城", "白い塔", "灰色の宮", "鏡の間", "北の離宮", "赤い広間", "時計の宮殿", "玉座の間"];

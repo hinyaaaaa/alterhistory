@@ -510,7 +510,7 @@ export function nestedLineage(items, { selected = null, onPick, onHover = null, 
     const d = h(
       "details",
       { class: "ntree", open: open.has(x.id) || (depth === 0 && ks.length <= 6) },
-      h("summary", {}, row(x, depth), h("small", { class: "cnt" }, `${ks.length}`)),
+      h("summary", {}, row(x, depth), h("small", { class: "cnt" }, `派 ${ks.length}`)),
       ...ks.map((k) => node(k, depth + 1)),
     );
     return d;
@@ -529,7 +529,7 @@ export function miniLineage(items, id, { onPick }) {
       .sort((a, b) => a.bornAt - b.bornAt)
       .slice(0, 6),
     more = items.filter((x) => x.parent === id).length - kids.length;
-  const NW = 92,
+  const NW = 140,
     NH = 20,
     GX = 22,
     cols = anc.length + 1 + (kids.length ? 1 : 0),
@@ -552,7 +552,7 @@ export function miniLineage(items, id, { onPick }) {
           stroke: sel ? "#d8b45a" : colorOf(x.id),
           "stroke-width": sel ? 2.2 : 1.3,
         }),
-        sv("text", { x: cx + 5, y: cy + 4, "font-size": 11, fill: "#d9d6cc" }, x.name.slice(0, 7)),
+        sv("text", { x: cx + 5, y: cy + 4, "font-size": 11, fill: "#d9d6cc" }, (x.parent ? x.name.replace(/^.*?(信仰|の教え|の道|教)(?=.+派)/, "") : x.name).slice(0, 12)),
       ),
     );
   const link = (x1, y1, x2, y2) =>

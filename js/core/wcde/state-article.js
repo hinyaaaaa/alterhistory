@@ -16,10 +16,7 @@ export function stateArticleOf(d) {
   // ---- 概要
   const lead = [];
   lead.push(`${d.name}は、${d.capName ? `${d.capName}を都とする` : ""}${size}${d.polityJa ?? "国"}。`);
-  if (d.formedYear != null) lead.push(pick([`${d.formedYear}年に成立し、${d.nowYear - d.formedYear}年の歴史を持つ。`, `成立は${d.formedYear}年にさかのぼる。`, `${d.formedYear}年に国としての形を整えた。`], k("form")));
-  lead.push(`人口は約${man(d.pop)}${d.area ? `、面積は${n0(d.area)}km²` : ""}${d.density != null ? `（人口密度は1km²あたり${d.density.toFixed(1)}人）` : ""}。`);
-  if (d.langTop || d.relTop?.[0]) lead.push(jn([d.langTop ? `最も話されているのは${d.langTop}` : null, d.relTop?.[0] ? `${d.relTop[0].name}の信者が最も多い（${Math.round(d.relTop[0].share * 100)}%）` : null], "。") + "。");
-  if (d.curLeader) lead.push(`現在の元首は${d.curLeader.name}${d.curLeader.from != null ? `（${d.curLeader.from}年から在位）` : ""}。`);
+  if (d.formedYear != null) lead.push(pick([`${d.formedYear}年に建国された（${d.nowYear - d.formedYear}年前）。`], k("form")));
   S.push({ title: "概要", paras: [lead.join("")] });
 
   // ---- 歴史（重要な出来事を年代順に、接続の言葉を変えながら）
@@ -61,9 +58,8 @@ export function stateArticleOf(d) {
   // ---- 社会・経済
   const soc = [];
   if (d.relTop?.length > 1) soc.push(`宗教は${jn(d.relTop.slice(0, 3).map((r) => `${r.name}（${Math.round(r.share * 100)}%）`), "、")}が主な信仰である。`);
-  if (d.cultTop?.length) soc.push(`文化は${jn(d.cultTop.slice(0, 3).map((r) => `${r.name}（${Math.round(r.share * 100)}%）`), "、")}の人々が多い。`);
-  if (d.biggest) soc.push(`最大の都市は${d.biggest.name}（人口約${man(d.biggest.pop)}）${d.cityCount > 1 ? `で、ほかに${d.cityCount - 1}つの集落がある` : ""}。`);
+  if (d.cultTop?.length) soc.push(`文化は${jn(d.cultTop.slice(0, 3).map((r) => `${r.name}（${Math.round(r.share * 100)}%）`), "、")}が多い。`);
+  if (d.biggest) soc.push(`最大の都市は${d.biggest.name}（人口約${man(d.biggest.pop)}）${d.cityCount > 1 ? `で、ほかに${d.cityCount - 1}か所の集落がある` : ""}。`);
   if (d.techN != null) soc.push(`採用している技術は${d.techN}件。${d.treasury != null ? `国庫は${n0(d.treasury)}。` : ""}`);
-  if (soc.length) S.push({ title: "社会と経済", paras: [soc.join("")] });
   return S;
 }

@@ -1,3 +1,4 @@
+import { ppl } from "./common.js";
 // v6.17.0: 国家ページ。上部は「旗・国名・政体・担当」とタブだけ。6 つのサブタブ＝情報／内政／軍事／外交／技術ツリー／軍事ドクトリン。
 //   情報: 旗・国名・成立年・政体・指導者・主要指標・文化／宗教／言語の構成・支持勢力。国名・政体・指導者・国旗はいつでも変えられ、代償が出る（identity.js）。
 import { regimePreview } from "../../core/wcde/org.js";
@@ -162,49 +163,14 @@ function compOf(st) {
   }
   return { out, tot: tot || 1 };
 }
-/** 構成: 上位 3 つは大きなカード（印と割合）、ほかは「その他」の小さなバッジ */
+/** 構成: 積み上げ棒 1 本と凡例 */
 function compBlock(ic, ja, map, tot, nameOf) {
-  const rows = Object.entries(map)
-      .map(([id, n]) => ({ id, n, f: n / tot }))
-      .sort((a, b) => b.n - a.n),
-    top = rows.slice(0, 3),
-    rest = rows.slice(3),
-    small = rest.filter((x) => x.f >= 0.01).slice(0, 6),
-    other = rest.reduce((a, x) => a + x.f, 0) - small.reduce((a, x) => a + x.f, 0);
-  return h(
-    "div",
-    { class: "comp", "data-comp": ja },
+  const rows = Object.entries(map).map(([id, n]) => ({ id, f: n / tot })).sort((a, b) => b.f - a.f),
+    top = rows.slice(0, 5), other = rows.slice(5).reduce((a, x) => a + x.f, 0);
+  return h("div", { class: "comp", "data-comp": ja },
     h("div", { class: "comph" }, icon(ic, 18), h("b", {}, ja)),
-    h(
-      "div",
-      { class: "ccards" },
-      ...top.map((x) =>
-        h(
-          "div",
-          { class: "ccard", title: `${nameOf(x.id)} ${(x.f * 100).toFixed(1)}%`, style: `--c:${hashCol(x.id)}` },
-          h("i", { class: "cfill", style: `height:${Math.max(6, x.f * 100)}%` }),
-          h("b", {}, nameOf(x.id)),
-          h("span", {}, Math.round(x.f * 100) + "%"),
-        ),
-      ),
-    ),
-    small.length || other > 0.005
-      ? h(
-          "div",
-          { class: "cbadges" },
-          ...small.map((x) =>
-            h(
-              "span",
-              { class: "cbadge", title: `${nameOf(x.id)} ${(x.f * 100).toFixed(1)}%`, style: `--c:${hashCol(x.id)}` },
-              nameOf(x.id),
-            ),
-          ),
-          other > 0.005
-            ? h("span", { class: "cbadge o", title: "その他" }, `その他 ${Math.round(other * 100)}%`)
-            : null,
-        )
-      : null,
-  );
+    h("div", { class: "v-stack" }, ...rows.map((x) => h("i", { style: `flex:${x.f};background:${hashCol(x.id)}`, title: `${nameOf(x.id)} ${(x.f * 100).toFixed(1)}%` }))),
+    h("div", { class: "v-legend" }, ...top.map((x) => h("span", {}, h("i", { class: "v-dt", style: `--c:${hashCol(x.id)}` }), `${nameOf(x.id)} ${Math.round(x.f * 100)}%`)), other > 0.005 ? h("span", {}, `その他 ${Math.round(other * 100)}%`) : null));
 }
 const mood = (s, col, r) => {
   const mouth =
@@ -254,10 +220,11 @@ function factionsView(st) {
             style: `width:${v.support * 100}%;background:${v.support < 0.35 ? "#d0605a" : (FACTION_COL[k] ?? "#6fa8c9")}`,
           }),
         ),
+        h("b", {}, pct(v.support)),
       ),
     ),
   );
-  const wrap = h("div", { class: "facview", id: "factions" }, lb("支持勢力"));
+  const wrap = h("div", { class: "facview", id: "factions" }, lb("支持層"));
   void roundtable; void hemi; void her; // v7.3.0: 円卓の図と棒の二重表示をやめ、勢力ごとの棒 1 本にした
   wrap.append(legend);
   return wrap;
@@ -305,7 +272,7 @@ export function tInfoV(st, mine) {
           h("b", {}, regimeJa(st)),
           edBtn(st, "regime", can, "政体を変える"),
         ),
-        h("small", { class: "dim" }, `成立 ${yearOf(st.formedAt)}`),
+        h("small", { class: "dim" }, `建国 ${yearOf(st.formedAt)}`),
       ),
       h(
         "div",
@@ -336,7 +303,7 @@ export function tInfoV(st, mine) {
     h(
       "div",
       { class: "metrics" },
-      metric("pop", "人口", n0(st.pop)),
+      metric("pop", "人口", ppl(st.pop)),
       metric("coin", "国庫", n0(st.treasury), { color: "#d8b45a" }),
       metric("gear", "産業力", n0(effective(c, st, "industry"))),
       metric("sword", "軍事力", n0((() => { try { return totalPower(c, st); } catch { return 0; } })()), {
@@ -352,10 +319,11 @@ export function tInfoV(st, mine) {
   );
   if (st.politics) out.append(situationBox(st));
   const { out: cp, tot } = compOf(st);
+  out.prepend(h("nav", { class: "v-toc" }, ...[["nv-comp", "構成"], ["factions", "支持層"], ["nv-situ", "情勢"], ["nv-data", "歴史と基礎データ"]].map(([id, ja]) => h("button", { onclick: () => document.getElementById(id)?.scrollIntoView({ block: "start" }) }, ja))));
   out.append(
     h(
       "div",
-      { class: "comps" },
+      { class: "comps", id: "nv-comp" },
       compBlock("book", "文化", cp.culture, tot, (id) => c.cultures[id]?.name ?? "—"),
       compBlock("temple", "宗教", cp.religion, tot, (id) =>
         id === "none" ? "無宗教" : (c.religions[id]?.name ?? "—"),
@@ -378,9 +346,9 @@ function situationBox(st) {
   return h(
     "div",
     { class: "metrics situation" },
-    metric("pop", METRIC_JA.unrest, pct(sit.unrest), { bar: sit.unrest, color: col(sit.unrest, 0.55) }),
+    metric("flag", METRIC_JA.unrest, pct(sit.unrest), { bar: sit.unrest, color: col(sit.unrest, 0.55) }),
     metric("scroll", METRIC_JA.reformMood, pct(sit.reformMood), { bar: sit.reformMood, color: col(sit.reformMood, 0.45) }),
-    metric("sword", METRIC_JA.militaryRise, pct(sit.militaryRise), { bar: sit.militaryRise, color: col(sit.militaryRise, 0.5) }),
+    metric("gun", METRIC_JA.militaryRise, pct(sit.militaryRise), { bar: sit.militaryRise, color: col(sit.militaryRise, 0.5) }),
     sit.arc
       ? h(
           "span",

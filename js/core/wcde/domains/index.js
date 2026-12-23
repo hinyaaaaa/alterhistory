@@ -53,7 +53,7 @@ export function wcdeExtension(ticker, ctx) {
   ticker.register("culture", stepLanguage, "stepLanguage");
   ticker.register("culture", stepReligion, "stepReligion");
   ticker.register("culture", stepReligionFx, "stepReligionFx", { every: 12, offset: 4 }); // v7.12: 宗教の効果と聖地・巡礼路（年 1 回）
-  ticker.register("culture", stepAftermath, "stepAftermath", { every: 12, offset: 6 }); // v7.12: 災厄後の段階・生まれる宗教（エンゲル教を含む）・遺跡の朽ち
+  ticker.register("culture", stepAftermath, "stepAftermath", { every: 12, offset: 6 }); // v7.12: 災厄後の段階・生まれる宗教（均分の教えを含む）・遺跡の朽ち
   ticker.register("tech", stepLetters, "stepLetters", { every: 12, offset: 3 }); // v7.12: 文字・聖典・学問の機関（年 1 回）
   ticker.register("disaster", stepContact, "stepContact", { every: 12, offset: 8 }); // v7.12: 交易路・疫病・探検と植民（年 1 回）
   ticker.register("people", stepMaterial, "stepMaterial", { every: 12, offset: 10 }); // v7.12: 建築・芸術・世界遺産・食文化（年 1 回）

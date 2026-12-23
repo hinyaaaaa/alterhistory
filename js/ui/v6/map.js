@@ -833,7 +833,7 @@ export class MapView {
       for (const s of Object.values(civ.settlements)) {
         if (s.pop < 800) continue;
         // v7.7: 大きな集落ほど先に（遠くからでも）見え、小さな集落は拡大したときに現れる。丸の大きさも人口に応じて変える（均一に散らばって見えないように）
-        const kd = Math.min(2.2, Math.max(0.6, 2.2 - Math.log10(s.pop / 800) * 1.6)); if (k < kd - 0.1) continue;
+        const kd = Math.min(2.8, Math.max(0.6, 2.8 - Math.log10(s.pop / 800) * 1.6)); if (k < kd - 0.1) continue;
         const [x, y] = geo.proj(...sitePos(geo, s.cell)),
           big = s.stage === "city",
           r = (1.6 + Math.min(2.4, Math.max(0, Math.log10(s.pop / 800) * 1.25)) + (big ? 0.6 : 0)) / sk;
@@ -952,6 +952,10 @@ export class MapView {
                 return (g) => ss.has(g.stateId);
               })()
             : (g) => idOf[h.type]?.(g) === h.id;
+      if (h.from) { // 関係の行: 首都どうしを線で結ぶ
+        const at = (id) => { const g = civ.groups[civ.states[id]?.capitalGroupId]; return g ? geo.proj(cen[2 * g.cell], cen[2 * g.cell + 1]) : null; }, a = at(h.from), b = at(h.id);
+        if (a && b) { ctx.save(); ctx.setLineDash([8 / sk, 6 / sk]); ctx.strokeStyle = "#ffe9a0"; ctx.lineWidth = 2.5 / sk; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.restore(); }
+      }
       const mine = [...own].filter(([, g]) => inSet(g)).map(([c]) => c),
         set = new Set(mine);
       if (mine.length) {

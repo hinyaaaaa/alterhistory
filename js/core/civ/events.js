@@ -39,6 +39,9 @@ export function makeEvent(civ, ids, { kind, title, participants = [], location =
   const ev = { eventId: ids.next("event"), date: { ...civ.date }, kind, title, participants, location, causes: direct, effects, provenance, media: mediaOf(civ, participants, kind) };
   stampChain(civ, ev, direct.filter((c) => c.relation === "caused_by").map((c) => c.targetId), chain);
   if (facts) ev.facts = facts;
+  const warRef = participants.find((x) => x.role === "war"), war = warRef ? civ.wars?.[warRef.entityId] : null;
+  if (war && war.endedAt != null) { ev.outcome = war.outcome ?? "ended"; if (war.casualties) ev.losses = { casualties: Math.round(war.casualties) }; }
+  if (facts?.deaths > 0) ev.losses = { ...ev.losses, deaths: Math.round(facts.deaths) };
   if (why) ev.why = why; // v6.20.1: 先行する出来事がなくても、起きた理由（シミュレーションが知っている直接の条件）を一言で残す。推測ではなく、その処理が実際に使った条件だけを書く
   civ.events.push(ev); return ev;
 }

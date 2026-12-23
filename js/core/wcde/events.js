@@ -47,11 +47,28 @@ const ERA_AT = [0.06, 0.15, 0.3, 0.5, 0.75], scaleOf = (st) => 20 + (st.pop ?? 0
 
 /** 国の状況（条件の判定用）。1 回の判定で 1 度だけ作る */
 function contextOf(ctx, st) {
+  return { ...baseContext(ctx, st), faith: hasFaith(ctx.civ, st) };
+}
+function baseContext(ctx, st) {
   const { civ } = ctx, era = eraOf(st);
   let rival = null, friend = null, rv = -15, fv = 15; for (const id of Object.keys(st.relations ?? {}).sort()) { const o = civ.states[id]; if (!o?.alive || o.id === st.id) continue; const v = st.relations[id]; if (v < rv) { rv = v; rival = o; } if (v > fv) { fv = v; friend = o; } }
   const cap = civ.groups[st.capitalGroupId], S = scaleOf(st);
   return { mi: civ.monthIndex, era, rival, friend, war: st.warIds.length > 0, poly: st.polity, her: !!REGIMES[regimeOf(st)]?.heredity, stab: st.stability, poor: st.treasury < S * 4, rich: st.treasury > S * 20, big: st.pop > 150000, small: st.pop < 40000, coast: !!cap && (ctx.world?.cell?.coastDist?.[cap.cell] ?? 9) <= 1, S };
 }
+/* 本文が前提とする技術と信仰。前提のない国では起こさない */
+const TECH_NEED = [[/鉄道|列車|地下鉄/, "railway"], [/石油|油田/, "petroleum"], [/電信/, "telegraph"], [/放送|ラジオ/, "electricity"], [/株価|株式/, "joint_stock"], [/中央銀行/, "central_bank"], [/火薬|大砲|銃/, "gunpowder"], [/新聞/, "newspapers"], [/自動車/, "motor_vehicle"], [/印刷/, "printing"], [/蒸気/, "steam_engine"]];
+const FAITH_NEED = /聖堂|僧院|聖職|僧侶|司祭|神官|異端|巡礼|布教|改宗|教団/;
+const needCache = new WeakMap();
+function needsOf(ev) {
+  let n = needCache.get(ev); if (n) return n;
+  const text = JSON.stringify([ev.title, ev.body, ev.opts]);
+  n = { tech: TECH_NEED.filter(([re]) => re.test(text)).map((x) => x[1]), faith: FAITH_NEED.test(text) }; needCache.set(ev, n); return n;
+}
+function meetsNeeds(ev, st, cx) {
+  const n = needsOf(ev); if (!n.tech.every((k) => st.techAdopted?.[k])) return false;
+  return !n.faith || cx.faith;
+}
+const hasFaith = (civ, st) => (civ.groups[st.capitalGroupId]?.cohorts ?? []).some((c) => c.religionId);
 function eligible(ev, st, cx, chain) {
   const c = ev.cond; if (c.only && !chain) return false; if (c.e && (cx.era < c.e[0] || cx.era > c.e[1])) return false; if (c.po && !c.po.includes(cx.poly)) return false;
   if (c.her && !cx.her) return false; if (c.nher && cx.her) return false; if (c.war && !cx.war) return false; if (c.nwar && cx.war) return false; if (c.lows && cx.stab >= 0.45) return false; if (c.highs && cx.stab <= 0.65) return false;
@@ -100,7 +117,7 @@ function applyFx(ctx, st, fx, cx) {
       else if (k === "revolution") shift(ctx, st, "rev"); else { const part = farPart(ctx, st); if (part) runSecession(ctx, st, part); else st.stability = clamp(st.stability - 0.06); }
     } else if ((m = /^regime:(\w+)$/.exec(t))) shift(ctx, st, m[1]);
     else if ((m = /^(war|warby):R:(\w+)$/.exec(t))) {
-      const r = cx.rival; if (!r?.alive || atWarWith(civ, st, r)) continue; const reason = m[2]; if (civ.monthIndex - Math.max(st.lastWarWith?.[r.id] ?? -9999, r.lastWarWith?.[st.id] ?? -9999) < 96 && reason !== "revenge") continue; /* v7.5.0: 同じ国どうしの戦争は、終わってから 8 年は繰り返さない（復讐を除く） */
+      const r = cx.rival; if (!r?.alive || atWarWith(civ, st, r)) continue; const reason = m[2]; if (civ.monthIndex - Math.max(st.lastWarWith?.[r.id] ?? -9999, r.lastWarWith?.[st.id] ?? -9999) < (reason === "revenge" ? 240 : 96)) continue; /* 復讐戦は 20 年空ける */ /* v7.5.0: 同じ国どうしの戦争は、終わってから 8 年は繰り返さない（復讐を除く） */
       if (m[1] === "war") declareOrCrisis(ctx, st, r, { reason, provenance: "simulation" }); else if (st.player && isLive(civ) && DECISION_HOOKS.warIncoming(ctx, r, st, { reason })) { /* 担当国は、宣戦に答える */ } else declareOrCrisis(ctx, r, st, { reason, provenance: "simulation" }); /* v7.9.x M3: AI どうしの宣戦は、危機の段階を踏む */
     }
   }
@@ -120,7 +137,7 @@ function resolve(ctx, st, ev, i, cx, par = null, shape = null) {
   if (ev.arch === "plague") (st.flags ??= {}).plagueAt = ctx.civ.monthIndex; // v7.5.0: 疫病のあとの農民の反乱（連鎖）の原因
   const { civ } = ctx, chosen = i >= ev.opts.length ? "何もしなかった" : ev.opts[i]; (st.evSeen ??= {})[ev.id] = civ.monthIndex; st.evLast = civ.monthIndex;
   // v6.20.1: 出来事の記録を先に作り、選択肢の効果（政変・戦争など）と連鎖の次の出来事を、その直接の結果として結ぶ
-  const me = makeEvent(civ, ctx.ids, { kind: "event_occurred", why: par ? null : `この種の出来事が起こりうる国の状況（規模・時代・体制・近隣）に合っていた`, causes: par ? [{ targetId: par, relation: "caused_by", basis: "direct" }] : [], title: `${st.name}で「${cx.v ? fill(cx.v.incident, st, cx) : fill(ev.title, st, cx)}」（${chosen}）`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, option: i, cat: ev.cat, ...(ev.scope === "ambient" ? { scope: "ambient" } : {}) }, provenance: st.player ? "player" : "simulation" });
+  const me = makeEvent(civ, ctx.ids, { kind: "event_occurred", why: par ? null : `この種の出来事が起こりうる国の状況（規模・時代・体制・近隣）に合っていた`, causes: par ? [{ targetId: par, relation: "caused_by", basis: "direct" }] : [], title: `${st.name}で「${cx.v ? fill(cx.v.incident, st, cx) : fill(ev.title, st, cx)}」→ ${chosen}`, participants: [{ entityId: st.id, role: "state" }], location: civ.groups[st.capitalGroupId] ? { cell: civ.groups[st.capitalGroupId].cell } : null, facts: { eventId: ev.id, option: i, cat: ev.cat, ...(ev.scope === "ambient" ? { scope: "ambient" } : {}) }, provenance: st.player ? "player" : "simulation" });
   withCause(me.eventId, () => applyFx(ctx, st, shape?.fx?.[i] != null ? `${shape.fx[i]} ${ev.x?.[i] ?? ""}`.trim() : fxOf(ev, i), cx)); chainAfter(ctx, st, ev, i, me.eventId); if (st.evPre) delete st.evPre[ev.id];
   return chosen;
 }

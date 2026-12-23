@@ -1,7 +1,7 @@
 // v7 の小部品（docs/UI_RULES.md §3 の 6 部品＋小部品の DOM 組み立て）。画面側はここの関数だけで見た目を作り、CSS クラスを直書きしない。
 import { h, sv, n0, pct } from "../v6/common.js";
 export { h, sv, n0, pct };
-export const H2 = (ix, text, ...extra) => h("h2", { class: "v-h2" }, h("span", { class: "v-ix" }, ix), text, ...extra);
+export const H2 = (ix, text, ...extra) => h("h2", { class: "v-h2" }, text, ...extra);
 export const H3 = (text, small = null) => h("h3", { class: "v-h3" }, text, small ? h("small", {}, small) : null);
 /** kind: "" 主（真鍮）| "g" 弱（枠線）| "d" 危険（赤）。size: "s" 小 */
 export const Btn = (label, onclick, kind = "", { size = "", wide = false, id = null, disabled = false, title = null, ...attrs } = {}) =>

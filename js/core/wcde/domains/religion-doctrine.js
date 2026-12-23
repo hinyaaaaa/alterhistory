@@ -85,7 +85,7 @@ function genStructure(rng, r, env, bornYear) {
   if (ot) applyOrigin(out.doctrine, out.org, ot, rng);
   return out;
 }
-/** 災厄から生まれた宗教（r.origin.type）の教義の傾向。ウォレスの再活性化運動の型（docs/CATASTROPHE_RESEARCH.md）。エンゲル教は aftermath.js が直接作る */
+/** 災厄から生まれた宗教（r.origin.type）の教義の傾向。ウォレスの再活性化運動の型（docs/CATASTROPHE_RESEARCH.md）。均分の教えは aftermath.js が直接作る */
 export const ORIGIN_TYPE = Object.freeze({ penitential: "悔い改め", millenarian: "千年王国", revert: "回帰", relic: "遺物の信仰", acceptance: "受容と殉教", custodian: "知の守り手", engel: "天使の崇拝" });
 function applyOrigin(d, org, ot, rng) {
   const add = (...ks) => { for (const k of ks) if (!d.precepts.includes(k)) d.precepts.push(k); };

@@ -21,6 +21,7 @@ import { defaultOrg, checkOrg, orgToOffices, orgFromIds, headOf, nameOf, fillOrg
 import { eraOf } from "./era.js"; // v7.12: 統治の要素の解禁は、国の時代で決まる
 import { REGIMES, DEFAULT_REGIME, regimeGate, checkOffices, defaultOffices, officeJa, OFFICES, regimeOf, canonRegime } from "./regimes.js";
 import { groupStage } from "../civ/settlements.js"; // v7.0.0
+import { noteReign } from "../civ/reigns.js";
 
 const POLITY_CHOICES = { city_state: ["chiefdom", "tribal"], religious_polity: ["theocracy", "tribal"], agri_union: ["tribal", "chiefdom"], nomad_confederation: ["tribal", "chiefdom"] };
 const dominant = (g) => g.cohorts.reduce((b, c) => (c.share > b.share ? c : b));
@@ -117,8 +118,15 @@ export function doctrineChoices(w, techKeys = []) {
 /* ---------- 為政者・役職の担当者 ---------- */
 const personName = (ctx, civ, cap, rng) => pname(ctx.nameGen, civ, cap, rng) ?? "名もなき人";
 /** 役職の担当者を決める（元首は為政者）。決定的（シミュレーションの乱数を使わない） */
+// 政体が変わっても、利用者が手で付けた役職名と組織図を残す
+function carryUserOrg(prev, rg, next) {
+  if (!prev?.manual) return next;
+  if (!checkOrg(rg, prev)) return JSON.parse(JSON.stringify(prev));
+  for (const o of prev.nodes) { if (o.name == null) continue; const n = next.nodes.find((x) => x.id === o.id) ?? next.nodes.find((x) => x.name == null && x.status?.some((s) => o.status?.includes(s))); if (n) n.name = o.name; }
+  next.manual = true; next.els2 = true; return next;
+}
 export function assignOffices(ctx, st, ids, { keep = null, org = null } = {}) {
-  { const rg = regimeOf(st), same = st.org && st.orgRegime === rg, era = (() => { try { return eraOf(st); } catch { return 2; } })(); st.org = org ? JSON.parse(JSON.stringify(org)) : same ? orgFromIds(rg, ids, st.org) : defaultOrg(rg, { era, seed: String(st.id) }); /* v7.12: 政体が変わった・初めての国は、その時代の要素から組み立てる */ if (!st.org.manual || !st.org.els2) fillOrg(st.org, rg, era); st.orgRegime = rg; ids = orgToOffices(st.org); applyHeadTitle(ctx, st); /* R15: 元首の別称を文化で選ぶ */ } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
+  { const rg = regimeOf(st), same = st.org && st.orgRegime === rg, era = (() => { try { return eraOf(st); } catch { return 2; } })(); st.org = org ? JSON.parse(JSON.stringify(org)) : same ? orgFromIds(rg, ids, st.org) : carryUserOrg(st.org, rg, defaultOrg(rg, { era, seed: String(st.id) })); /* v7.12: 政体が変わった・初めての国は、その時代の要素から組み立てる */ if (!st.org.manual || !st.org.els2) fillOrg(st.org, rg, era); st.orgRegime = rg; ids = orgToOffices(st.org); applyHeadTitle(ctx, st); /* R15: 元首の別称を文化で選ぶ */ } // v7.5.0: 組織図（役職・矢印・状態・表示名）。st.offices は、その役職の ID と担当者
   const { civ } = ctx, cap = civ.groups[st.capitalGroupId] ?? Object.values(civ.groups).find((g) => g.stateId === st.id), r = REGIMES[regimeOf(st)], old = new Map((keep ?? st.offices ?? []).map((o) => [o.id, o]));
   st.offices = ids.map((id) => { if (id === (headOf(st.org) ?? r.ruler)) return { id, holder: { name: st.leader.name, look: st.leader.look ?? 0 }, since: old.get(id)?.since ?? civ.monthIndex }; const o = old.get(id); if (o) return o; const rng = leaderRng(civ, st, "office", id); return { id, holder: { name: personName(ctx, civ, cap, rng), look: Math.floor(rng() * LOOKS) }, since: civ.monthIndex }; });
   { /* v7.5.1: 組織図が作り直されて外れた席の担当者は、人物の記録の「現職」を閉じる（古い保存・政体の変化で、席と人物の対応が宙に浮かないように） */
@@ -165,7 +173,7 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   const st = formState(ctx, { via, groupIds: realm, player: mode === "player", forced: mode !== "rebel", name: nm || null, polity: REGIMES[spec.regime].core, predecessor, cause, capitalGroupId: cap.id }); if (!st) return fail("国家の形成に失敗しました");
   st.regime = spec.regime; if (np) { st.nameBase = np.base; st.nameSfx = np.sfx ?? ""; st.titleYear = civ.date.year; }
   st.nameLang ??= ctx.nameLangOf?.(cap) ?? null; st.regnal = {}; delete st.throneNames; delete st.epithets; // 国の言語が決まったので、名乗りの型を決め直す
-  if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; }
+  if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } noteReign(civ, st, "建国");
   const ld = spec.leader ?? {}; if (Number.isFinite(ld.age) && ld.age >= 14 && ld.age <= 90) st.leader.bornAt = civ.monthIndex - Math.round(ld.age * 12 * lifeScale(civ, st)); if (Array.isArray(ld.traits)) st.leader.traits = ld.traits.filter((k) => LEADER_TRAITS[k]).slice(0, 3); { const cr = careerFromOrigin(ld.origin); if (cr) st.leader.career = cr; st.leader.origin = ld.origin ?? null; }
   if (spec.flag) st.flag = normalizeFlag(spec.flag);
   st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = nameOf(spec.org, headOf(spec.org), officeJa(headOf(spec.org) ?? REGIMES[spec.regime].ruler));

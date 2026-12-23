@@ -15,6 +15,7 @@ import { assignOffices, foundNation } from "./founding.js";
 import { checkOrg, orgToOffices, orgFromIds, defaultOrg, headOf, nameOf } from "./org.js";
 import { controlledState } from "./control.js";
 import { tagRebelCommanders } from "./decisions.js";
+import { noteReign } from "../civ/reigns.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const fail = (error) => ({ ok: false, error });
@@ -53,7 +54,7 @@ export function planUprising(w, { stateId, kind, cell }) {
 function applyReform(ctx, st, reform) {
   const { civ } = ctx, r = REGIMES[reform.regime], core = r.core, before = { polity: st.polity, regime: regimeOf(st) };
   st.regime = reform.regime; st.polity = core; st.interpDirty = true; const rt = retitle(st, core, civ.date.year); if (rt) { st.name = rt.name; st.nameBase = rt.base; st.titleYear = rt.year; }
-  st.leader = { name: String(reform.leader.name).trim(), bornAt: civ.monthIndex - Math.round(360 + leaderRng(civ, st, "reform")() * 120), heir: false, look: reform.leader.look ?? 0, title: nameOf(reform.org, headOf(reform.org), officeJa(headOf(reform.org) ?? r.ruler)) };
+  st.leader = { name: String(reform.leader.name).trim(), bornAt: civ.monthIndex - Math.round(360 + leaderRng(civ, st, "reform")() * 120), heir: false, look: reform.leader.look ?? 0, title: nameOf(reform.org, headOf(reform.org), officeJa(headOf(reform.org) ?? r.ruler)) }; noteReign(civ, st, "蜂起");
   st.offices = null; st.org = null; assignOffices(ctx, st, reform.offices ?? orgToOffices(reform.org), { org: reform.org }); /* v7.5.0: 政体が変わったら、組織図は一から */ if (st.politics) st.politics.lastRegimeChange = civ.monthIndex;
   return before;
 }

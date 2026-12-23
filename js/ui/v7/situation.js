@@ -16,12 +16,12 @@ const plain = (t) => String(t ?? "").replace(/\{[a-z]+\}/gi, "…");
 const SCAR_KEYS = Object.keys(SCAR_JA);
 
 function scarsBlock(sit) {
-  if (!sit.scars.length) return Mut("いま積もっている痕跡はありません。");
+  if (!sit.scars.length) return null;
   return h("div", { class: "v-sc" }, ...sit.scars.map((s) => h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, s.ja), Gauge(Math.min(1, s.v / 6), s.v >= 4 ? "var(--dn)" : s.v >= 2 ? "var(--br)" : "var(--ac)"), h("b", {}, s.v.toFixed(1)))));
 }
 function pendingBlock(sit) {
-  if (!sit.pending.length) return Mut("進行中の連鎖はありません。");
-  return h("div", {}, ...sit.pending.map((q) => { const e = EVENT_BY_ID[q.id]; return Row({ title: plain(e?.title ?? q.id), sub: e?.arc ? "出来事の連鎖" : "予定された出来事", small: q.in ? `あと約 ${q.in} か月` : "まもなく" }); }));
+  if (!sit.pending.length) return null;
+  return h("div", {}, ...sit.pending.map((q) => { const e = EVENT_BY_ID[q.id]; return Row({ title: plain(e?.title ?? q.id), sub: e?.arc ? "続きのある出来事" : "予定された出来事", small: q.in ? `あと約 ${q.in} か月` : "まもなく" }); }));
 }
 function voteBlock(sit) {
   const v = sit.vote; if (v.party < 0.14 && !sit.scars.some((s) => s.key === "radical" || s.key === "resentment")) return null;
@@ -31,7 +31,7 @@ function voteBlock(sit) {
 }
 function traitsBlock(st) {
   const L = st.leader; if (!L) return null; const fx = leaderFx(st), bits = [];
-  for (const k of L.traits ?? []) bits.push(h("span", { class: "v-chip", title: traitDesc(k) }, traitJa(k))); if (L.career) bits.push(h("span", { class: "v-chip on", title: CAREER_TRAITS[L.career]?.why }, traitJa(L.career)));
+  for (const k of L.traits ?? []) bits.push(h("span", { class: "v-tag", title: traitDesc(k) }, traitJa(k))); if (L.career) bits.push(h("span", { class: "v-tag", title: CAREER_TRAITS[L.career]?.why }, traitJa(L.career)));
   return bits.length ? h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "為政者の特性"), h("div", {}, ...bits)) : null;
 }
 function aiBlock(st) {
@@ -39,7 +39,7 @@ function aiBlock(st) {
   const plan = st.plan ? PLANS[st.plan.id] : null;
   return h("div", { class: "v-card" }, h("b", {}, "国の性格と目標"), h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "性格"), h("b", {}, ch?.label ?? "—")),
     h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "いまの国家目標"), h("b", {}, plan ? `${plan.ja}（${st.plan.step + 1}／${plan.steps.length} 段階: ${plan.steps[Math.min(st.plan.step, plan.steps.length - 1)][0]}）` : "なし")),
-    (st.planLog ?? []).length ? h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "これまでの目標"), h("b", {}, st.planLog.map((k) => PLANS[k]?.ja ?? k).join("・"))) : null);
+    (st.planLog ?? []).length ? h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "これまでの目標"), h("b", {}, [...new Set(st.planLog)].map((k) => PLANS[k]?.ja ?? k).join("・"))) : null);
 }
 function opsBlock(st) {
   const c = ctxOf(), civ = c.civ, others = Object.values(civ.states).filter((s) => s.alive && s.id !== st.id).sort((a, b) => (b.pop ?? 0) - (a.pop ?? 0)).slice(0, 40);
@@ -54,23 +54,23 @@ function opsBlock(st) {
     h("div", { class: "v-acts" }, Btn(`実行（費用 ${opCost(st, F.kind)}）`, () => { const r = act({ type: "ops.run", stateId: st.id, targetId: F.target, kind: F.kind, side: F.side }); if (r.ok) S.notice = r.result?.note ?? ""; rerender(); }, "", { disabled: !chk.ok, title: chk.ok ? "" : chk.error }), chk.ok ? null : h("small", { class: "v-mut" }, chk.error)),
     log.length ? h("div", {}, h("small", { class: "v-mut" }, "これまでの工作"), ...log) : null);
 }
-function creatorBlock(st) {
+export function creatorBlock(st) {
   const roots = ARC_EVENTS, ev = F.ev ?? roots[0]?.id, e = EVENT_BY_ID[ev]; const sc = h("select", { onchange: (x) => { F.scar = x.target.value; } }, ...SCAR_KEYS.map((k) => h("option", { value: k, selected: F.scar === k }, SCAR_JA[k])));
-  return h("div", { class: "v-card" }, h("b", {}, "創造主の直接命令"), Mut("担当国がないときだけ使える。歴史に直接手を入れる。"),
-    h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "出来事を起こす"), h("select", { onchange: (x) => { F.ev = x.target.value; F.opt = 0; rerender(); } }, ...roots.map((r) => h("option", { value: r.id, selected: r.id === ev }, `${r.id}　${plain(r.title)}`)))),
+  return h("div", { class: "v-card" }, h("b", {}, "創造主の直接命令"), Mut("歴史に直接手を入れる。"),
+    h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "出来事を起こす"), h("select", { onchange: (x) => { F.ev = x.target.value; F.opt = 0; rerender(); } }, ...roots.map((r) => h("option", { value: r.id, selected: r.id === ev }, plain(r.title))))),
     h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "選択肢"), h("select", { onchange: (x) => { F.opt = Number(x.target.value); } }, ...(e?.opts ?? []).map((o, i) => h("option", { value: i, selected: i === F.opt }, plain(o))))),
     h("div", { class: "v-acts" }, Btn("この出来事を起こす", () => creator({ type: "creator.forceEvent", stateId: st.id, eventId: ev, option: F.opt }), "g")),
-    h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "痕跡を設定"), sc, h("input", { type: "number", min: 0, max: 6, step: 0.5, value: F.val, style: "width:64px", onchange: (x) => { F.val = Number(x.target.value); } }), Btn("設定", () => creator({ type: "creator.setScar", stateId: st.id, key: F.scar, value: F.val }), "g", { size: "s" })),
+    h("details", {}, h("summary", {}, "開発者向け"), h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "残る影響を設定"), sc, h("input", { type: "number", min: 0, max: 6, step: 0.5, value: F.val, style: "width:64px", onchange: (x) => { F.val = Number(x.target.value); } }), Btn("設定", () => creator({ type: "creator.setScar", stateId: st.id, key: F.scar, value: F.val }), "g", { size: "s" }))),
     h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "戦争・関係"), (() => { const civ = ctxOf().civ, others = Object.values(civ.states).filter((o) => o.alive && o.id !== st.id).sort((a, b) => b.pop - a.pop).slice(0, 40); F.other = F.other && civ.states[F.other]?.alive ? F.other : others[0]?.id; return h("select", { onchange: (x) => { F.other = x.target.value; } }, ...others.map((o) => h("option", { value: o.id, selected: o.id === F.other }, o.name))); })(),
       Btn("宣戦させる", () => creator({ type: "creator.declareWar", aggressorId: st.id, defenderId: F.other }), "g", { size: "s" }), Btn("関係を最悪に", () => creator({ type: "creator.setRelation", stateId: st.id, otherId: F.other, value: -100 }), "g", { size: "s" }), Btn("関係を最良に", () => creator({ type: "creator.setRelation", stateId: st.id, otherId: F.other, value: 100 }), "g", { size: "s" })),
-    h("div", { class: "v-acts" }, ...Object.values(ctxOf().civ.wars ?? {}).filter((x) => x.status === "active" && [...x.sides.a, ...x.sides.d].includes(st.id)).slice(0, 3).map((x) => Btn(`「${x.name ?? x.id}」を白紙講和で終える`, () => creator({ type: "creator.makePeace", warId: x.id }), "g", { size: "s" })), st.leaderFigureId ? Btn("為政者を亡くならせる", () => creator({ type: "creator.killFigure", figureId: st.leaderFigureId }), "d", { size: "s" }) : null),
-    h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "旗"), h("input", { type: "text", placeholder: "旗の名前（英数字）", style: "width:140px", onchange: (x) => { F.flag = x.target.value; } }), Btn("立てる", () => creator({ type: "creator.setFlag", stateId: st.id, key: F.flag, on: true }), "g", { size: "s" }), Btn("下ろす", () => creator({ type: "creator.setFlag", stateId: st.id, key: F.flag, on: false }), "g", { size: "s" })),
-    h("div", { class: "v-acts" }, Btn("指導者を解任する", () => creator({ type: "creator.dismissLeader", stateId: st.id }), "d"), Btn("連鎖を止める（予約を消す）", () => { st.evq = []; rerender(); }, "g")));
+    h("div", { class: "v-acts" }, ...Object.values(ctxOf().civ.wars ?? {}).filter((x) => x.status === "active" && [...x.sides.a, ...x.sides.d].includes(st.id)).slice(0, 3).map((x) => Btn(`「${x.name ?? x.id}」を白紙講和で終える`, () => creator({ type: "creator.makePeace", warId: x.id }), "g", { size: "s" })), st.leaderFigureId ? Btn("為政者を死亡させる", () => creator({ type: "creator.killFigure", figureId: st.leaderFigureId }), "d", { size: "s" }) : null),
+    h("details", {}, h("summary", {}, "開発者向け（旗）"), h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "旗"), h("input", { type: "text", placeholder: "旗の名前（英数字）", style: "width:140px", onchange: (x) => { F.flag = x.target.value; } }), Btn("立てる", () => creator({ type: "creator.setFlag", stateId: st.id, key: F.flag, on: true }), "g", { size: "s" }), Btn("下ろす", () => creator({ type: "creator.setFlag", stateId: st.id, key: F.flag, on: false }), "g", { size: "s" }))),
+    h("div", { class: "v-acts" }, Btn("為政者を解任する", () => creator({ type: "creator.dismissLeader", stateId: st.id }), "d"), Btn("予定の出来事を取り消す", () => { st.evq = []; rerender(); }, "g")));
 }
 /** 国家ページに足す「情勢」。st: 表示する国家 */
 export function situationPanel(st) {
   const sit = situationOf(ctxOf(), st), mine = controlled() === st.id, free = !controlled();
-  return h("div", { class: "v-situ" }, H3("情勢", "積もった痕跡と、これから起きうること"), scarsBlock(sit), traitsBlock(st), voteBlock(sit),
-    H3("進行中の連鎖"), pendingBlock(sit), aiBlock(st), mine ? opsBlock(st) : null, free ? creatorBlock(st) : null);
+  return h("div", { class: "v-situ", id: "nv-situ" }, H3("情勢"), scarsBlock(sit), traitsBlock(st), voteBlock(sit),
+    sit.pending.length ? H3("続いている出来事") : null, pendingBlock(sit), aiBlock(st), mine ? opsBlock(st) : null);
 }
 void Tag;

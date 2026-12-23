@@ -34,11 +34,11 @@ export function assistBox() {
   const chk = (label, on, fn) => h("label", { style: "display:flex;gap:8px;align-items:center;padding:6px 0" }, h("input", { type: "checkbox", ...(on ? { checked: "" } : {}), onchange: (e) => { fn(e.target.checked); save(c); redraw(); } }), label);
   box.append(
     h("h3", { style: "margin:0 0 6px" }, "担当国の補助"),
-    h("p", { class: "v-mut", style: "margin:0 0 8px" }, "同じ種類の決断で、同じ選択を続けたとき、システムがその選択を繰り返します。取り返しのつかない決断（宣戦・反乱・継承・会戦など）は対象外です。"),
+    h("p", { class: "v-mut", style: "margin:0 0 8px" }, "同じ選択が続く決断を、自動で繰り返します（宣戦や継承などは除く）。"),
     chk("決断の補助を使う", c.on, (v) => (c.on = v)),
   );
   if (c.on) {
-    box.append(h("div", { style: "display:flex;gap:8px;align-items:center;padding:6px 0" }, "同じ選択を", h("select", { class: "v-in", onchange: (e) => { c.after = +e.target.value; save(c); } }, ...[1, 2, 3, 5].map((n) => h("option", { value: n, ...(n === c.after ? { selected: "" } : {}) }, `${n} 回`))), "続けたら、次から繰り返す"));
+    box.append(h("div", { style: "display:flex;gap:8px;align-items:center;padding:6px 0" }, "同じ選択を", h("select", { class: "v-in", style: "width:auto", onchange: (e) => { c.after = +e.target.value; save(c); } }, ...[1, 2, 3, 5].map((n) => h("option", { value: n, ...(n === c.after ? { selected: "" } : {}) }, `${n} 回`))), "続けたら、次から繰り返す"));
     for (const k of Object.keys(KIND_JA)) box.append(chk(KIND_JA[k], !!c.kinds[k], (v) => (c.kinds[k] = v)));
   }
   return box;

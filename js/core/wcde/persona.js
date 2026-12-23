@@ -82,7 +82,7 @@ function spousesOf(ctx, st, f, rng, endAt, era) {
     const foreign = origin === "foreign" ? pick(rng, neighbors) : null;
     const gname = foreign ? civ.groups?.[foreign.capitalGroupId] : cap, l2 = foreign ? nameLang(gname) : lang;
     const nm = l2 && civ.languages?.[l2] ? nameFor(civ, rng, l2, "person") : null; if (!nm) { if (!out.length && i === 0) continue; break; }
-    const sb = born + Math.floor((rng() * 14 - 7) * 12);
+    const sb = Math.min(born + Math.floor((rng() * 14 - 7) * 12), at - 16 * 12); // 婚姻時に 16 歳以上
     // v7.12: 他国から迎えた配偶者は、その国の実在の元首の娘とする（世襲の国で、元首が妻より 16 歳以上年上のとき）。隣国の王家と、実際につながる
     const lf = foreign?.leaderFigureId ? civ.figures?.[foreign.leaderFigureId] : null, hered2 = foreign && ["chiefdom", "kingdom", "empire", "theocracy"].includes(foreign.polity);
     const dau = hered2 && lf && lf.bornAt != null && sb - lf.bornAt >= 16 * 12 && (lf.diedAt == null || lf.diedAt > sb) ? lf.id : null;

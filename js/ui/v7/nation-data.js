@@ -14,6 +14,11 @@ import { capitalCell, jumpToCapital } from "../v6/nav-a.js";
 import { stateArticleOf } from "../../core/wcde/state-article.js";
 import { polityJa } from "../v6/common.js";
 import { aliveStates } from "../v6/store.js";
+import { epithetOf, kinOf } from "../../core/civ/reigns.js";
+import { encyclopediaEl } from "./encyclopedia.js";
+import { royalEl } from "./royal.js";
+import { linkArticles } from "./linkify.js";
+import { nationExtrasEl } from "./chronicle-nation.js";
 
 const yr = (mi) => (mi == null ? "—" : formatWorldDate(S.w, mi).split("年")[0] + "年");
 let ownerCache = { mi: -1, map: null };
@@ -59,19 +64,21 @@ export function nationData(st) {
   const link = (id) => h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); S.hooks.select?.(id); } }, F.nameOf(id));
   const rows = [
     kvEl("首都", F.capSet?.name ? h("a", { href: "#", class: "lk", title: "地図でこの都市へ移る", onclick: (e) => { e.preventDefault(); jumpToCapital(c, st); } }, F.capSet.name) : "—"), kv("首都の地方", F.cap != null ? provinceNameOf({ civ: c, world: S.w.world }, F.cap) : "—"),
-    kv("面積", F.area ? `${n0(F.area)} km²` : "—"), kv("人口密度", F.area ? `${(st.pop / F.area).toFixed(1)} 人/km²` : "—", "人口 ÷ 面積"),
     kv("最大都市", F.sets[0] ? `${F.sets[0].name}（${n0(F.sets[0].pop)} 人）` : "—"), kv("主要都市", F.sets.slice(0, 5).map((s) => s.name).join("・") || "—"),
     kv("公用語（最も多い言語）", F.lang ? civName(F.lang[0]) : "—"), kv("主な宗教", F.rel ? relName(F.rel[0]) : "—"),
-    kv("建国", yr(st.formedAt)), kv("国庫", n0(st.treasury)), kv("軍事力", n0((() => { try { return totalPower(c, st); } catch { return 0; } })()), "上部バー・戦争の見立てと同じ値（兵力×装備・練度・ドクトリン）"), kv("兵力", n0(st.army)), kv("領域の区画数", n0(F.cells.size)),
+    kv("建国", yr(st.formedAt)), kv("兵力", n0(st.army)), kv("領域の区画数", n0(F.cells.size)),
   ];
-  const nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
+  let nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
     alEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "同盟"), h("b", {}, ...(F.allies.length || F.blocs.length ? [...F.blocs, ...F.allies.map((id) => F.nameOf(id))].join("・") : "—"))),
-    ldEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "歴代の元首（押すと人物ページ）"), h("b", {}, ...(F.leaders.length ? F.leaders.slice(-12).flatMap((f, i) => [i ? "・" : "", personLinkEl(f)]) : ["—"])));
+    ldEl = st.reigns?.length ? h("div", { style: "overflow-x:auto" }, h("div", { class: "v-mut" }, "歴代為政者"), h("table", {}, h("tr", {}, ...["代", "添え名", "名前", "家", "続柄", "生年", "在位", "即位の経緯", "終わり方"].map((t) => h("th", {}, t))), ...st.reigns.map((r) => { const f = F.leaders.find((x) => x.name === r.name); return h("tr", {}, h("td", {}, String(r.seq)), h("td", {}, epithetOf(r, S.w.civ.monthIndex) || "—"), h("td", {}, f ? personLinkEl(f) : r.name), h("td", {}, r.house ?? "—"), h("td", {}, kinOf(r, st.reigns[r.seq - 2])), h("td", {}, r.bornAt == null ? "—" : yr(r.bornAt)), h("td", {}, `${yr(r.from)}〜${r.to != null ? yr(r.to) : st.alive === false ? "滅亡" : "現在"}`), h("td", {}, r.how), h("td", {}, r.end ?? "—")); })))
+      : h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "歴代の元首"), h("b", {}, ...(F.leaders.length ? F.leaders.slice(-12).flatMap((f, i) => [i ? "・" : "", personLinkEl(f)]) : ["—"])));
+    ldEl = linkArticles(h("div", {}, ldEl, royalEl(st, S.w.civ, yr, h), nationExtrasEl(st, S.w.civ, yr, h)));
+    ldEl = h("div", {}, ldEl, encyclopediaEl(S.w.civ, st.id, yr, h));
   // 同じ日付・同じ題の出来事は 1 件にまとめる（同じ文が何行も並ばないように）
   const uniq = (xs) => { const seen = new Set(); return xs.filter((e) => { const k = `${e.date?.year}.${e.date?.month}|${e.title}`; if (seen.has(k)) return false; seen.add(k); return true; }); };
   const aff = uniq(stateEvents(c, st.id, "affairs", { years: 25, limit: 40 })).slice(0, 20), amb = uniq(stateEvents(c, st.id, "ambient", { years: 25, limit: 30 })).slice(0, 15);
-  return h("div", { class: "v-ndata" }, ...nationArticle(st, F).flatMap((sec) => [H3(sec.title), ...sec.paras.map((t) => h("p", { class: "v-art-p" }, t))]), H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl, ldEl),
-    H3("国家運営の出来事", "押すと連鎖（前兆→経過→山場→結果）が開く"), eventList(c, aff, "最近の出来事はありません（古い出来事は失われることがあります）"),
+  return h("div", { class: "v-ndata", id: "nv-data" }, ...nationArticle(st, F).flatMap((sec) => [H3(sec.title), ...sec.paras.map((t) => h("p", { class: "v-art-p" }, t))]), H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl, ldEl),
+    H3("国家運営の出来事"), eventList(c, aff, "最近の出来事はありません（古い出来事は失われることがあります）"),
     h("details", { class: "v-fold" }, h("summary", {}, `その他の出来事（${amb.length} 件・使節・天文・祭礼など）`), eventList(c, amb, "ありません")));
 }
 function personLinkEl(f) { const a = h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(f.id); } }, f.name); return a; }

@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { createNewWorld } from "../js/core/wcde/world.js";
+import { stepLore } from "../js/core/civ/lore.js";
+import { buildLedger } from "../js/core/civ/ledger.js";
+const { w } = createNewWorld({ worldSeed: "a", spec: { resolution: { targetCells: 2000 } } });
+const civ = w.civ; let n = 0; const ids = { next: (k) => `${k}_t${n++}` };
+const st = { id: "s_t", name: "国", names2: true, techAdopted: {}, leader: { name: "ア・ベ" }, reigns: [{ seq: 1, from: 0, name: "ア・ベ" }] };
+civ.states[st.id] = st; civ.monthIndex = 120;
+stepLore({ civ, ids }, st);
+const types = Object.values(civ.lore).map((x) => x.type);
+assert.ok(types.includes("building") && types.includes("relic"), types.join());
+assert.ok([...buildLedger(civ).values()].some((x) => x.kind === "遺物"));
+console.log("OK lore");

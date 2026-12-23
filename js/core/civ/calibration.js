@@ -29,7 +29,7 @@ export function landKm2(world) { let v = landCache.get(world); if (v == null) { 
 /** 技術の列（col）ごとの、史実の時代に対応する目標の年（世界の年）。この年を過ぎても発見されていない技術は、発生率が上がる（遅れた分だけ。起点の技術が遅れると、その先の系統が丸ごと止まるため） */
 export const COL_TARGET_YEAR = Object.freeze({ 0: 0, 1: 0, 2: 0, 3: 200, 4: 900, 5: 1800, 6: 2600, 7: 3200, 8: 3900, 9: 4300, 10: 4700, 11: 4850, 12: 4930, 13: 4970, 14: 4960, 15: 4975, 16: 4990, 17: 5000, 18: 5040, 19: 5080 });
 /** 遅れの係数（1〜60）。目標の年から 150 年遅れるごとに加速が増す（二次）。先史（年 < 0）は 1 */
-export const lateBoost = (year, col) => { const late = (year - (COL_TARGET_YEAR[col] ?? 5000)) / 150; return late <= 0 ? 1 : Math.min(60, 1 + late * late * 2); };
+export const lateBoost = (year, col) => { if (year >= 5000) return 1; /* 5000 年以降は暦年へ追いつかせない */ const late = (year - (COL_TARGET_YEAR[col] ?? 5000)) / 150; return late <= 0 ? 1 : Math.min(60, 1 + late * late * 2); };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const POP_DEADBAND = [0.7, 1.4], TECH_DEADBAND = [0.85, 1.15];
 /** 先史の終わり（年 0）に、世界の人口を史実の起点（約 1,400 万人 × 陸の面積比）へそろえる（v6.8.0）。

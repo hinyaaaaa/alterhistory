@@ -25,7 +25,7 @@ await check("宗教同盟は無くなり、軍事同盟になる（同盟・盟�
   const w2 = fresh(), [a2, b2] = five(w2); rel([a2, b2], 60); const r2 = createAlliance(w2.sim.ctx, { kind: "military", leaderId: a2.id, memberIds: [b2.id] }); assert.ok(r2.ok, "軍事同盟は 2 か国でも結べる");
 });
 await check("軍事同盟の加盟は、関係が 20 以上で、盟主の信用が足りるときだけ", () => {
-  const w = fresh(), ctx = w.sim.ctx, [a, b, c, d] = five(w); rel([a, b, c, d], 60); const al = createAlliance(ctx, { kind: "military", leaderId: a.id, memberIds: [b.id, c.id] }).alliance;
+  const w = fresh(), ctx = w.sim.ctx, [a, b, c, d] = five(w); rel([a, b, c, d], 60); for (const s of [a, b, c, d]) s.warIds = []; /* 前提: どの国も交戦していない */ const al = createAlliance(ctx, { kind: "military", leaderId: a.id, memberIds: [b.id, c.id] }).alliance;
   d.relations[a.id] = 10; assert.equal(allianceAccepts(ctx, d, al).ok, false); d.relations[a.id] = 50; assert.equal(allianceAccepts(ctx, d, al).ok, true);
 });
 await check("盟主の戦争には、攻めるときも守るときも、軍事同盟の加盟国が参戦する", () => {

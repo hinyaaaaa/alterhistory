@@ -43,11 +43,11 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
         sv("text", { x: 10, y: 21, fill: "currentColor", "font-size": 13, "font-weight": 700 }, nameOf(n).length > 11 ? nameOf(n).slice(0, 10) + "…" : nameOf(n)),
         sv("title", {}, `${nameOf(n)}：${n.els.map((e) => ELEMENT_BY_ID[e]?.ja).filter(Boolean).join("、") || "要素なし"}`),
         sv("text", { x: 10, y: 39, fill: "currentColor", "font-size": 11, opacity: 0.85 }, (live && seatOf(n.id) ? (seatOf(n.id).holder.name ?? "空席") : `要素 ${n.els.length}${n.els.length ? "　" + (ELEMENT_BY_ID[n.els[0]]?.ja ?? "") : ""}`).slice(0, 20)),
-        sv("text", { x: W - 8, y: H - 7, "text-anchor": "end", "font-size": 10, opacity: 0.7 }, `維持 ${info?.tier ?? 1}`), // v7.5.1: 役職の維持の重さ（段）
+        sv("text", { x: W - 8, y: H - 7, "text-anchor": "end", "font-size": 10, opacity: 0.7 }, `維持費 ${info?.tier ?? 1}`), // v7.5.1: 役職の維持の重さ（段）
         ...n.status.map((s, i) => sv("g", { transform: `translate(${W - 6 - (i + 1) * 20} -9)` }, sv("circle", { cx: 9, cy: 9, r: 9, fill: "var(--br)" }), sv("text", { x: 9, y: 13, "text-anchor": "middle", "font-size": 10, "font-weight": 800, fill: "#222" }, SHORT[s]))));
       gn.append(g);
     }
-    { const units = Math.round(O.nodes.reduce((a, n) => a + (officeInfo(n.id)?.tier ?? 1) + 0.06 * n.els.filter((e) => isUnlocked(ELEMENT_BY_ID[e], era, hered)).length, 0) * 10) / 10; up.textContent = `維持費 ${units} 段（人口が多いほど重い）`; up.title = "役職の維持の重さの合計。国庫から 3 か月ごとに引かれる"; }
+    { const units = Math.round(O.nodes.reduce((a, n) => a + (officeInfo(n.id)?.tier ?? 1) + 0.06 * n.els.filter((e) => isUnlocked(ELEMENT_BY_ID[e], era, hered)).length, 0) * 10) / 10; up.textContent = `維持費 ${units}（人口が多いほど重い）`; up.title = "役職の維持の重さの合計。国庫から 3 か月ごとに引かれる"; }
   };
 
   // ---- 右の欄（選んだ役職）と左の欄（候補） ----
@@ -74,7 +74,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
     side.append(h("b", {}, "状態（各 1 役職だけ）"), st);
     if (!n && S.seat) { const sx = seats().find((x) => x.post === S.seat); if (sx) { side.append(h("hr", {}), h("b", {}, sx.label), ...seatBlock(sx)); return; } }
     side.append(...elBlock(n));
-    if (!n) { side.append(h("p", { class: "ogc-hint" }, "左の一覧で要素を選び、役職へ入れます。役職を選ぶと、名前・状態・入っている要素を編集できます。矢印は 5 種類（指揮・任命・監督・予算・助言）で、元の役職→先の役職の順にクリックします（もう一度で消えます）。上にあるほど、公式な序列が高い扱いです。")); return; }
+    if (!n) { side.append(h("p", { class: "ogc-hint" }, "要素を選んで役職へ入れます。矢印は元→先の順に押すと引けます。")); return; }
     const c = byId.get(n.id), info = officeInfo(n.id), fx = info ? Object.entries(info.fx).filter(([, v]) => v).map(([k, v]) => `${BUFF_JA[{ stab: "s", tax: "t", mil: "m", cult: "c", tech: "h", scout: "k", dipl: "d" }[k]] ?? k}${v > 0 ? "＋" : "－"}`).join("・") : "";
     const inp = h("input", { value: nameOf(n), maxlength: NAME_MAX, class: "ogc-in", onchange: (e) => { const v = e.target.value.trim(); n.name = v && v !== c?.ja ? v.slice(0, NAME_MAX) : null; draw(); panel(); } });
     side.append(h("hr", {}), h("b", {}, "役職"), inp, h("small", {}, `元の名前: ${c?.ja ?? n.id}／分野: ${c?.field ?? ""}`), h("small", {}, `由来: ${c?.origin ?? ""}`), c?.note ? h("small", {}, `条件・注意: ${c.note}`) : null, h("small", {}, fx ? `効果: ${fx}` : "効果: 軽微（分野の勢力の支持）"),
@@ -122,12 +122,16 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
     const o = { nodes, links }; autoLayout(o); rebuild(o); O.manual = true;
   };
   const kinds = Object.entries(LINK_KINDS).map(([k, ja]) => tool(k, `${ja}の矢印`));
-  const bar = h("div", { class: "ogc-bar" }, h("b", {}, title), h("small", {}, `${tierOf(regime)}　${summaryOf(regime).split("｜")[1] ?? ""}　${ERA_JA[era] ?? ""}の時代`), tool("move", "移動"), ...kinds,
-    h("button", { class: "ogc-tool", onclick: () => { autoLayout(O); draw(); center(); } }, "自動配置"), h("button", { class: "ogc-tool", onclick: () => center(true) }, "全体を表示"),
+  const tidy = h("details", { class: "ogc-tidy" }, h("summary", {}, "整える"));
+  const bar = h("div", { class: "ogc-bar" }, h("b", {}, title), h("small", {}, `${ERA_JA[era] ?? ""}の時代`), tool("move", "移動"), ...kinds,
+    tidy, h("button", { class: "ogc-tool", onclick: () => { autoLayout(O); draw(); center(); } }, "自動配置"), h("button", { class: "ogc-tool", onclick: () => center(true) }, "全体を表示"),
     h("button", { class: "ogc-tool", id: "ogc-fill", title: "置かれていない解禁済みの要素を、合う役職へ入れます", onclick: () => { fillOrg(O, regime, era); S.sel = null; draw(); panel(); list(); } }, "要素を自動で入れる"),
     h("button", { class: "ogc-tool", id: "ogc-auto", title: "解禁済みの要素から、役職を組み直します", onclick: () => rebuild(defaultOrg(regime, { era, seed })) }, "自動で整える"), h("button", { class: "ogc-tool", id: "ogc-blank", onclick: blank }, "白紙から作る"), search, cnt, up,
     h("button", { class: "ogc-tool ok", id: "ogc-save", onclick: () => { const e = checkOrg(regime, O); if (e) { err.textContent = e; return; } O.els2 = true; O.manual = true; onSave?.(clone(O)); close(); } }, "この組織図にする"), h("button", { class: "ogc-tool", onclick: close }, "閉じる"));
-  root.append(bar, err, h("div", { class: "ogc-body" }, h("div", { class: "ogc-left" }, left, cand, seatBox), h("div", { class: "ogc-main" }, svg), side));
+  tidy.append(...[...bar.querySelectorAll("button.ogc-tool")].filter((b) => ["自動配置", "要素を自動で入れる", "自動で整える", "白紙から作る"].includes(b.textContent)));
+  const foot = h("div", { class: "ogc-foot" });
+  foot.append(...[...bar.querySelectorAll("button.ogc-tool")].filter((b) => b.id === "ogc-save" || b.textContent === "閉じる"));
+  root.append(bar, err, h("div", { class: "ogc-body" }, h("div", { class: "ogc-left" }, left, cand, seatBox), h("div", { class: "ogc-main" }, svg), side), foot);
   if (note) err.textContent = note;
   document.body.append(root); draw(); panel(); list(); seatList(); center();
   return { close, org: () => clone(O) };

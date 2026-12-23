@@ -64,7 +64,7 @@ export function switchRegime(ctx, st, to, how = "reform") {
   st.stability = clamp(st.stability - 0.02 - 0.16 * scale); // 規模が大きいほど安定度が下がる
   const f = P.factions; if (f) { const k = familyOf(from) !== familyOf(to) ? 0.12 * scale + 0.04 : 0.02; for (const x of Object.keys(f)) f[x].support = clamp(f[x].support - (x === "nobility" || x === "clergy" ? k * 1.4 : k * 0.6)); } // 一部の勢力が離反する
   let rt = null; if (polityBefore === st.polity) { rt = retitle(st, st.polity, civ.date.year); if (rt && rt.name !== st.name) { st.name = rt.name; st.nameBase = rt.base; st.titleYear = rt.year; } else rt = null; }
-  st.offices = null; if (st.player) assignOffices(ctx, st, defaultOffices(to)); st.interpDirty = true;
+  const kept = st.offices; st.offices = null; if (st.player || st.org?.manual) assignOffices(ctx, st, defaultOffices(to), { keep: kept }); /* 同じ役職の担当者は引き継ぐ */ st.interpDirty = true;
   makeEvent(civ, ids, { kind: "regime_change", title: `${oldName}の政体が${REGIMES[from].ja}から${R.ja}へ移った（${HOW_JA[how] ?? how}）${rt ? `。国号は${rt.name}と改まった` : ""}`, participants: [{ entityId: st.id, role: "state" }], effects: [{ targetId: st.id, property: "regime", before: from, after: to }], facts: { stateId: st.id, regime: to, from, by: how, scale: Math.round(scale * 100) / 100 }, provenance: "simulation" });
   return { from, to, how, scale };
 }

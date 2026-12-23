@@ -76,7 +76,7 @@ export function appointerSkill(st, officeId) {
 export const headAppointBonus = (st, officeId) => ((st.org?.links ?? []).some((x) => x.k === "appoint" && x.b === officeId && x.a === headId(st.org)) ? 0.004 : 0);
 
 // ---- ④ 条件付きの称号（R13）
-const FAITH = /教皇|枢機卿|総主教|大司教|司教|大祭司|大神官|最高神官|カリフ|イマーム|ラマ|座主|法王|宗務|神祇|聖/;
+const FAITH = /最高司祭|高位聖職者|総主教|大司教|司教|大祭司|大神官|最高神官|信徒の長|導師|ラマ|座主|法王|宗務|神祇|聖/;
 /** 条件付きの称号を、その国が選べるか。信仰の称号はその国の主な宗教が、そのほかは主な文化が決める（解禁するものは、宗教・文化ごとに一定の 6 割ほど） */
 export function condOk(ctx, st, id) {
   const r = rowOf(id); if (!r || !r[6]) return true; const g = ctx.civ.groups[st.capitalGroupId], d = g?.cohorts?.length ? g.cohorts.reduce((b, c) => (c.share > b.share ? c : b)) : null;
@@ -86,7 +86,7 @@ export function condOk(ctx, st, id) {
 export function orgCondError(ctx, st, org) { for (const n of org?.nodes ?? []) if (!condOk(ctx, st, n.id)) { const r = rowOf(n.id); return `「${r?.[0] ?? n.id}」は、この国の宗教・文化では解禁されていません（条件付きの称号）`; } return null; }
 
 // ---- ⑤ 元首の別称（R15）
-const HEAD_ALIAS = /(国王|女王|皇帝|女帝|大統領|国家元首|国家主席|首長|族長|総統|大公|公|王|可汗|ハーン|スルタン|シャー|ファラオ|天皇|将軍|ドージェ)$/;
+const HEAD_ALIAS = /(国王|女王|皇帝|女帝|大統領|国家元首|国家主席|首長|族長|総統|大公|公|王|可汗|ハーン|スルタン|シャー|ファラオ|祭王|将軍|共和国首席)$/;
 export const isHeadAlias = (ja) => HEAD_ALIAS.test(String(ja ?? ""));
 /** 元首の称号の候補の中から、国の文化・時代に合うものを決定的に選ぶ（ほかの別称は同じ国に併存させない） */
 export function headTitleFor(ctx, st, cands) {

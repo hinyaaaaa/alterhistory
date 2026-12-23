@@ -71,7 +71,7 @@ export const officeChips = (id) => {
   return [
     i.strong ? h("span", { class: "chip", title: "効果が大きい代わりに、維持費も重い" }, "重職") : null,
     ...fxChips(i.fx, i.fac),
-    h("span", { class: "chip", title: "維持費の重さ" }, "維持" + "●".repeat(Math.min(4, i.tier))),
+    h("span", { class: "chip", title: "維持費の重さ（大きいほど重い）" }, `維持費 ${i.tier}`),
   ].filter(Boolean);
 };
 

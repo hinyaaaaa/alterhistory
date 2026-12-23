@@ -55,26 +55,25 @@ export function pWar() {
   const inW = (x) => mine && [...x.sides.a, ...x.sides.d].includes(mine),
     live = all.filter((x) => x.status === "active");
   box.append(
-    h("p", { class: "n" }, `進行中 ${live.length}・全体 ${all.length} 件`),
-    live.length ? null : h("p", { class: "n" }, "いま続いている戦争はありません。宣戦は、地図で相手の国を選び、カードの「宣戦」から。"), // v7.9: 空の画面にも次の一手を書く
+    live.length ? null : h("p", { class: "n" }, "進行中の戦争はありません。"), // v7.9: 空の画面にも次の一手を書く
     sectioned(
       [
         { title: "あなたの国の戦争", rows: live.filter(inW) },
         { title: "進行中の戦争", rows: live.filter((x) => !inW(x)) },
         { title: "終結した戦争", rows: all.filter((x) => x.status !== "active"), fold: "endedWars" },
       ],
-      40,
+      56,
       (x) =>
         listRow(
           { type: "war", id: x.id },
           [
             flag(x.aggressor, 26),
             flag(x.defender, 26),
-            h("span", { class: "g" }, x.name ?? `${stateName(x.aggressor)} 対 ${stateName(x.defender)}`),
+            h("span", { class: "g" }, x.name ?? "戦争", h("small", { style: "display:block" }, `${stateName(x.aggressor)} 対 ${stateName(x.defender)}・${date(x.startedAt).split("年")[0]}年`)),
             h(
               "small",
               {},
-              x.status === "active" ? `開戦 ${date(x.startedAt).split("月")[0]}月` : (OUT[x.outcome] ?? x.outcome),
+              x.status === "active" ? `開戦 ${date(x.startedAt).split("月")[0]}月` : x.outcome === "aggressor_victory" ? `${stateName(x.aggressor)}の勝利` : x.outcome === "defender_victory" ? `${stateName(x.defender)}の勝利` : (OUT[x.outcome] ?? x.outcome),
             ),
           ],
           () => {
@@ -218,7 +217,7 @@ function flowOf(x) {
       ? shown.map((it) =>
           h(
             "div",
-            { class: "fl" + (it.cell != null ? " go" : ""), style: `border-color:${KIND[it.t][1]}`, title: it.cell != null ? "押すと、地図がこの場所へ移ります" : "", onclick: it.cell != null ? () => { S.war = null; S.full = null; S.screen = null; S.hooks.render(); S.hooks.focusCell?.(it.cell); } : null },
+            { class: "fl t-" + it.t + (it.cell != null ? " go" : ""), style: `border-color:${KIND[it.t][1]}`, title: it.cell != null ? "押すと、地図がこの場所へ移ります" : "", onclick: it.cell != null ? () => { S.war = null; S.full = null; S.screen = null; S.hooks.render(); S.hooks.focusCell?.(it.cell); } : null },
             h("small", { class: "ft", style: `color:${KIND[it.t][1]}` }, KIND[it.t][0]),
             h("time", {}, it.label),
             it.peace
@@ -370,7 +369,7 @@ const snapCard = (label, s) =>
         h(
           "span",
           { class: "barv" },
-          h("i", { style: `width:${(s?.[k]?.morale ?? 0) * 100}%;background:${k === "a" ? "#6fa8c9" : "#d0605a"}` }),
+          h("i", { style: `width:${((s?.[k]?.size ?? 0) / Math.max(1, s?.a?.size ?? 0, s?.d?.size ?? 0)) * 100}%;background:${k === "a" ? "#6fa8c9" : "#d0605a"}` }),
         ),
       ),
     ),
@@ -414,7 +413,7 @@ function warDetail(x) {
   // v7.3.0: 戦争の画面は「情報が主」。上に戦況、真ん中に経緯（畳まない・戦いは押すと地図へ）、下に操作（戦術と講和）だけ。
   //   時間軸の再生と、切り出しの小さな地図はやめた（戦地の印は本体の地図に出る）。
   const c = civ(), mine = controlled(), inWar = [...x.sides.a, ...x.sides.d].includes(mine), A = sideBox(x, "a"), D = sideBox(x, "d"), live = x.status === "active";
-  const out = h("div", { class: "wardetail" },
+  const out = h("div", { class: "wardetail" + (live ? "" : " ended") },
     h("div", { class: "whead" }, h("div", { class: "sub" }, `${live ? "進行中" : (OUT[x.outcome] ?? x.outcome)}・${date(x.startedAt)}${x.endedAt != null ? " 〜 " + date(x.endedAt) : ""}`)),
     h("div", { class: "wflags" }, A.el, h("div", { class: "wmid" }, tug(x.score)), D.el),
   );
@@ -422,10 +421,10 @@ function warDetail(x) {
   const sn = x.ops?.snap;
   if (sn) {
     const mil = x.ops.mil ?? (() => { const o = { a: 0, d: 0 }; for (const [id, v] of Object.entries(x.ops.stats?.dead ?? {})) { const sd = x.sides.a.includes(id) ? "a" : x.sides.d.includes(id) ? "d" : null; if (sd) o[sd] += v; } return o; })(), cv = x.ops.civ ?? { a: 0, d: 0 };
-    out.append(h("div", { class: "lb" }, "兵力と損害"), h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)), h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))));
+    out.append(h("div", { class: "lb" }, "兵力と損害", h("small", {}, `青: ${x.sides.a.map(stateName).join("・")}　赤: ${x.sides.d.map(stateName).join("・")}（人）`)), h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)), h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))));
   }
   try { out.append(courseSection(x)); } catch (e) { console.warn("courseSection", e); } // v7.5.1: 戦争の経過（季節の戦役・攻囲・会戦・補給・戦局の逆転）
-  out.append(h("div", { class: "lb" }, "経緯", h("small", {}, "戦いを押すと、地図がその場所へ移ります")), flowOf(x));
+  out.append(h("div", { class: "lb" }, "戦いの記録", h("small", {}, "押すと地図へ")), flowOf(x));
   if (ctl0) out.append(ctl0);
   void colorOf;
   void placeName;

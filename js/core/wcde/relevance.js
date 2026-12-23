@@ -50,5 +50,5 @@ export function toastWorthy(civ, ev, circle, cx = newsContext(civ)) {
   if (!TOAST_KINDS.has(ev.kind)) return null;
   if (ev.kind === "event_occurred" && !(circle.meId && idsOf(ev).some((i) => circle.own.has(i)))) return null; // 出来事は自国のものだけ
   if ((ev.kind === "famine" || ev.kind === "disaster_struck") && !(circle.meId && idsOf(ev).some((i) => circle.own.has(i)))) return null;
-  const s = scopeFor(civ, ev, circle, cx); return s;
+  const s = scopeFor(civ, ev, circle, cx); return ev.kind.startsWith("religion_") && s === "world" ? null : s;
 }

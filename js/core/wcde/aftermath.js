@@ -3,7 +3,7 @@
 //   ・100% 未満でも、技術は選別されて失われ（tech.js の catastropheSelect）、文字・聖典・学校・建造物が失われ、文化が欠け、宗教が生まれる。
 //   ・知識の担い手（学校・図書館・大学・聖典をもつ宗教・僧院の教団）がいる集団は、失う技術が「書物に残る」（lost = "recorded"。再発見が約 6 倍速い）。
 //   ・災厄後は 5 つの段階: 衝撃（0〜5 年）→ 散逸（〜50 年・言語と風習が速く分かれる）→ 拾い集め（〜300 年・遺跡が手がかりになる）→ 再編（〜600 年）→ 新しい安定。
-//   ・災厄から生まれる宗教は 1〜3（損失で決まる）。**エンゲル教は必ず入る**（神への不服従のもとで天使だけを絶対に崇める一神教。分派しない）。
+//   ・災厄から生まれる宗教は 1〜3（損失で決まる）。**均分の教えは必ず入る**（神への不服従のもとで天使だけを絶対に崇める一神教。分派しない）。
 //   ・これは世界の中の抽象的な出来事で、現実の災害・攻撃・破壊の手段や方法は扱わない。乱数は (historySeed, 災厄 ID, 対象) のハッシュから導く。
 import { makeEvent } from "../civ/events.js";
 import { hashSeed } from "../civ/civ-state.js";
@@ -19,7 +19,7 @@ import { materialOf } from "./material.js";
 export const SEVERITY_KEYS = Object.freeze(["institutions", "memory", "cities", "land"]);
 export const SEVERITY_JA = Object.freeze({ institutions: "制度", memory: "記憶", cities: "都市", land: "土地" });
 export const PHASES = Object.freeze([{ key: "shock", ja: "衝撃", to: 5 }, { key: "scatter", ja: "散逸", to: 50 }, { key: "scavenge", ja: "拾い集め", to: 300 }, { key: "rebuild", ja: "再編", to: 600 }]);
-export const ENGEL_NAME = "エンゲル教";
+export const ENGEL_NAME = "均分の教え";
 export const RUIN_USABLE_YEARS = 300;
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), r2 = (x) => Math.round(x * 100) / 100;
 const U = (civ, ...p) => hashSeed(civ.historySeed, "aftermath", ...p) / 4294967296;
@@ -67,7 +67,7 @@ export function applyAftermath(w, { id, name, pl, hit, base, total, keepers, ev 
   const cb = new Map(), ca = new Map(); for (const [g] of hit) { const c = dominant(g).cultureId; if (!c) continue; cb.set(c, (cb.get(c) ?? 0) + (base.get(g.id) ?? 0)); ca.set(c, (ca.get(c) ?? 0) + g.pop); }
   for (const [c, b] of [...cb].sort((a, d) => (a[0] < d[0] ? -1 : 1))) if (b >= 2000 && (ca.get(c) ?? 0) / b <= 0.15 && civ.cultures[c]) { civ.cultures[c].shatteredAt = mi; lost.cultures.push(c); }
   A.driftFrom = Math.max(A.driftFrom ?? 0, mi + 60); A.driftUntil = Math.max(A.driftUntil ?? 0, mi + 600);
-  // ---- 台帳（生まれる宗教の予定）。エンゲル教は 3〜8 年後に必ず。残りは 3〜25 年のあいだ
+  // ---- 台帳（生まれる宗教の予定）。均分の教えは 3〜8 年後に必ず。残りは 3〜25 年のあいだ
   const loss = [...hit].map(([g]) => [g.id, r2(frac.get(g.id) ?? 0), Math.round(base.get(g.id) ?? 0)]).filter((x) => x[1] > 0.05).sort((a, b) => b[1] * b[2] - a[1] * a[2] || (a[0] < b[0] ? -1 : 1)).slice(0, 80);
   const count = pl.religionCount ?? religionCountFor(m), schedule = []; for (let i = 1; i < count; i++) schedule.push(12 * Math.round(3 + 22 * U(civ, id, "sched", i)));
   const entry = { id, at: mi, name, mortality: r2(m), severity: sev, count, eventId: ev?.eventId ?? null, engelDelay: 12 * Math.round(3 + 5 * U(civ, id, "engel")), engelDone: false, schedule, born: schedule.map(() => null), types: [], loss, phase: 0, done: false, forgot, recorded, lost: { scripts: lost.scripts, books: lost.books, schools: lost.schools, monuments: lost.monuments, cultures: lost.cultures.length } };
@@ -89,7 +89,7 @@ function convert(g, rid, frac) {
 const cap = (civ) => Object.keys(civ.religions).length >= 150;
 const baseEvent = (ctx, entry, r, g, title, why, type) => makeEvent(ctx.civ, ctx.ids, { kind: "religion_founded", title, participants: [{ entityId: g.id, role: "origin" }, { entityId: r.id, role: "religion" }], location: { cell: g.cell }, causes: entry.eventId ? [{ targetId: entry.eventId, relation: "caused_by", basis: "direct" }] : [], facts: { catastropheId: entry.id, type }, why });
 
-/** エンゲル教: これまでの神への一神教から、カタストロフィを起こした神への不服従のもとで、天使だけを絶対に崇拝する一神教。分派しない（noSchism）。世界に 1 つだけで、2 度目の災厄では既存のエンゲル教が再び広まる */
+/** 均分の教え: これまでの神への一神教から、カタストロフィを起こした神への不服従のもとで、天使だけを絶対に崇拝する一神教。分派しない（noSchism）。世界に 1 つだけで、2 度目の災厄では既存の均分の教えが再び広まる */
 export function birthEngel(ctx, entry) {
   const { civ, ids } = ctx, mi = civ.monthIndex, g = pickGroup(ctx, entry, "engel"); if (!g) return false; const lang = languageOfGroup(g), rng = seeded(entry.id, "engel", civ.historySeed ?? "");
   const old = Object.values(civ.religions).find((x) => x.engel);

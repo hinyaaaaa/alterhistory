@@ -50,3 +50,15 @@
 ## 3. 命令の接続状況（`docs/WAR_API.md` の「未接続」だったもの）
 接続した: `war.declare`・`war.predict`・`war.mobilize`・`peace.propose`・`peace.predict`・`conference.bid／retract／finish`・`surrender.accept`・`settlement.rename`。
 未接続: `war.setPlan`（矢印）・`alliance.*`（盟約の作成・招待・義務）・`capital.move`（遷都）・`peace.accept／reject`（決断カード経由では動く）・`settlement.rank`・街道・航路。
+
+## 監査後の移動先（v7.12.0）
+
+| 機能 | 移動先 |
+|---|---|
+| 担当国の「技術」入口 | 内政 →「技術・軍事ドクトリン」 |
+| 担当国の「戦争履歴」入口 | 軍隊 →「戦争」 |
+| 創造主コマンドの「世界」タブ | 「災厄」タブ |
+| コマンドの「国をつくる」 | 国家一覧 |
+| 国の詳細の「創造主の直接命令」 | コマンド → 国 →「直接命令」 |
+| 文化・言語・宗教の詳細 | 全画面 |
+| 国の詳細の面積・人口密度 | 非表示 |

@@ -488,7 +488,7 @@ export function pMilitary() {
           ),
         ),
       dl
-        ? h("div", { class: "mh", style: `border-color:${dl.color}` }, h("small", {}, "系統"), h("b", {}, dl.ja))
+        ? h("div", { class: "mh", style: `border-color:${dl.color}` }, h("small", {}, "ドクトリン"), h("b", {}, dl.ja))
         : null,
     ),
     btn(
@@ -581,7 +581,7 @@ export function pMilitary() {
             h(
               "div",
               { class: "crb" },
-              h("div", { class: "cr1" }, h("b", {}, cp.name), h("span", { class: "cr-n", title: "現員 ／ 規定（国の総兵力を、各軍団の重みで分けた人数）" }, `${n0(cp.size)} ／ ${n0(quota(fl, cp))} 人`)),
+              h("div", { class: "cr1" }, h("b", {}, cp.name), h("span", { class: "cr-n", title: "現員 ／ 規定（国の総兵力を、各軍団の重みで分けた人数）" }, cp.size >= quota(fl, cp) ? `${n0(cp.size)} 人` : `${n0(cp.size)} ／ ${n0(quota(fl, cp))} 人`)),
               h("div", { class: "cr-q" }, h("i", { style: `width:${Math.min(100, Math.round((cp.size / Math.max(1, quota(fl, cp))) * 100))}%` }), h("span", { class: "cr-b" },
                 h("em", { role: "button", title: "規定を減らす（重みを下げる）", onclick: (e) => { e.stopPropagation(); act({ type: "corps.setComposition", stateId: st.id, corpsId: cp.id, mode: "auto", weight: Math.max(0.2, Math.round(((cp.weight ?? 1) - 0.25) * 100) / 100) }); S.hooks.panel(); } }, "−"),
                 h("em", { role: "button", title: "規定を増やす（重みを上げる）", onclick: (e) => { e.stopPropagation(); act({ type: "corps.setComposition", stateId: st.id, corpsId: cp.id, mode: "auto", weight: Math.min(5, Math.round(((cp.weight ?? 1) + 0.25) * 100) / 100) }); S.hooks.panel(); } }, "＋"))),

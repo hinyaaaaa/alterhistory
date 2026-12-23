@@ -1,3 +1,4 @@
+import { corpsView } from "../../core/wcde/corps.js";
 // v6.18.0: 軍事ドクトリン（陸海空宇宙で共通の 5 系統 × 15 段）。系統は 1 つだけ選ぶ。系統のカードを並べ、選んだ系統の 15 段を一本の道として見せる。
 //   各段は SVG のバッジ（取得済み・取れる・技術待ち）。説明文は出さず、効果は記号とゲージで示す。切り替えは長押し（段を失い、約 1 年の混乱）。
 import { h, sv, btn, holdBtn, pct, n0, bar } from "./common.js";
@@ -17,22 +18,14 @@ import { canAdopt, switchCost, serviceFx } from "../../core/wcde/domains/militar
 import { SERVICES, SERVICE_KEYS } from "../../core/wcde/orbat.js";
 
 const FXG = {
-  off: "攻",
-  def: "守",
-  logi: "給",
-  attr: "損",
-  naval: "海",
-  siege: "城",
-  adapt: "適",
-  coh: "気",
-  landing: "陸",
-  armor: "甲",
-  air: "空",
-  subs: "潜",
-  strike: "撃",
-  mob: "動",
-  covert: "隠",
-  space: "宙",
+  off: "攻撃",
+  def: "防御",
+  logi: "補給",
+  attr: "損耗",
+  mob: "機動",
+  mor: "士気",
+  org: "組織",
+  recon: "偵察",
 };
 const SHAPE = "M32 4l24 14v28L32 60 8 46V18z";
 export function lineBadge(l, { size = 56, on = false, glyph = null } = {}) {
@@ -147,13 +140,13 @@ export function doctrineBoard(st, mine) {
     h(
       "div",
       { class: "docsvc" },
-      ...SERVICE_KEYS.map((k) =>
+      ...SERVICE_KEYS.filter((k) => corpsView(S.w.sim.ctx, st)?.usable?.[k] ?? true).map((k) =>
         h(
           "div",
           { class: "ds", style: `border-color:${SERVICES[k].color}` },
           h("b", { style: `color:${SERVICES[k].color}` }, SERVICES[k].ja),
           h("small", {}, L.svc[k]),
-          cur === picked ? h("em", {}, `×${serviceFx(st, k).power.toFixed(2)}`) : null,
+          cur === picked && Math.round((serviceFx(st, k).power - 1) * 100) ? h("em", {}, `戦力 ${serviceFx(st, k).power > 1 ? "+" : ""}${Math.round((serviceFx(st, k).power - 1) * 100)}%`) : null,
         ),
       ),
     ),
@@ -200,7 +193,7 @@ export function doctrineBoard(st, mine) {
   const det = h("div", { class: "docdet docdet2", style: `--c:${L.color}` },
     h("div", { class: "dh" }, tierBadge(L, n.tier, stateOf(n), 52), h("div", {}, h("small", { class: "dh-k" }, `${L.ja}・第 ${n.tier} 段`), h("b", {}, n.ja), h("small", {}, `費用 ${n0(n.cost)}`))),
     fxChips(n.fx),
-    techs.length ? h("div", { class: "dtech" }, h("small", {}, "必要な技術"), ...techs.map((x) => h("span", { class: "chip" + (st.techAdopted?.[n.tech[techs.indexOf(x)]] != null ? " good" : "") }, x))) : null,
+    techs.length && (ca.ok || !can) ? h("div", { class: "dtech" }, h("small", {}, "必要な技術"), ...techs.map((x) => h("span", { class: "chip" + (st.techAdopted?.[n.tech[techs.indexOf(x)]] != null ? " good" : "") }, x))) : null,
     can && cur === L.id && taken[n.id] == null ? btn(ca.ok ? "取り入れる" : String(ca.reason ?? "").replace(/「([a-z0-9_]+)」/g, (m, k) => `「${TECH[k]?.name ?? k}」`), () => act({ type: "state.adoptDoctrine", stateId: st.id, id: n.id }), ca.ok ? "p" : "", { id: "doc-adopt", disabled: !ca.ok }) : null);
   out.append(h("div", { class: "docgrid" }, tree, det));
   // いまの効果

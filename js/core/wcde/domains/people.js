@@ -11,6 +11,9 @@ import { enqueue } from "../../civ/compaction-queue.js";
 import { stepTraits } from "../traits.js";
 import { stepCharacter } from "../ai-character.js";
 import { makePersona, ensurePersonas } from "../persona.js"; // v7.10: 人物の生い立ち・家族・没後の事実
+import { stepLore } from "../../civ/lore.js";
+import { rankOf, titlesOf, RANK_NAME } from "../../civ/titles.js";
+import { noteReign, closeReign } from "../../civ/reigns.js";
 
 const AGE_MIN = 14 * 12;
 /** 人物を作る（civ.figures）。parents は既知の親の人物ID（なければ null＝未知） */
@@ -24,7 +27,10 @@ const newHouse = (ctx, st, founder) => { const { civ, ids } = ctx; const id = id
 export function stepPeople(ctx) {
   const { civ, ids } = ctx, mi = civ.monthIndex; if (!civ.options.wcde) return; stepTraits(ctx); stepCharacter(ctx); // v7.5.1: 為政者の特性（基本・経歴） civ.figures ??= {}; civ.houses ??= {}; 
   for (const st of Object.values(civ.states)) {
-    if (!st.alive) continue; const L = st.leader; let cur = st.leaderFigureId ? civ.figures[st.leaderFigureId] : null;
+    if (!st.alive) { closeReign(civ, st); continue; } noteReign(civ, st);
+    stepLore(ctx, st);
+    if (st.names2) { const rank = rankOf(civ, st); st.rank ??= 1;
+      if (rank > st.rank) { st.rank = rank; makeEvent(civ, ctx.ids, { kind: "rank_raised", title: `${st.name}の君主が「${titlesOf(civ, st, rank).ruler}」（${RANK_NAME[rank]}）を名乗る`, participants: [{ entityId: st.id, role: "state" }], why: rank === 3 ? "二つ以上の国を従えた" : "治める町が増えた、または国を従えた" }); } } const L = st.leader; let cur = st.leaderFigureId ? civ.figures[st.leaderFigureId] : null;
     const heirFig = st.heirFigureId ? civ.figures[st.heirFigureId] : null;
     // 指導者が代わった（名前・生年が合わない、または政変で退けられた）
     // 創造主による指導者名の変更は、同じ人物の改名（家系・没年は変わらない）。人物の記録と国家の表示を一致させる
@@ -71,14 +77,15 @@ export function stepPeople(ctx) {
 /* v7.12: 寿命。官職を離れた人物・継承者になれなかった人・党や状況の人物にも、没年がある。
  *   没する年齢は人物 ID から決まる（乱数列を使わないので世界の再現性を崩さない）。官職にある指導者と、いまの継承者は、
  *   これまでどおり世界の流れで退く。年に 1 度、寿命を過ぎた存命の人物の没年を、生年＋寿命の月に定める（旧セーブの「死なない人物」もここで直る）。 */
-const LIFESPAN_ROLES_SKIP = new Set(["official", "officer"]); // 官職の処理（posts.js）が没を決める
+const LIFESPAN_ROLES_SKIP = new Set(["official", "officer"]); // 在職中だけ官職の処理（posts.js）が没を決める
 export const lifespanMonths = (civ, id) => { const a = hashSeed(civ.historySeed, "life", id, 1) % 1000, b = hashSeed(civ.historySeed, "life", id, 2) % 1000; return Math.round((36 + ((a + b) / 2000) * 52) * 12); }; // 36〜88 歳（中央 62 歳）
 export function stepMortality(ctx, cap = 800) {
   const { civ } = ctx, mi = civ.monthIndex, inUse = new Set();
   for (const st of Object.values(civ.states)) if (st.alive) { if (st.leaderFigureId) inUse.add(st.leaderFigureId); if (st.heirFigureId) inUse.add(st.heirFigureId); }
   let n = 0;
+  const inOffice = (f) => { const o = f.posts?.[f.posts.length - 1]; return !!o && o.to == null && !!civ.states[o.stateId]?.alive; };
   for (const f of Object.values(civ.figures ?? {})) {
-    if (f.diedAt != null || inUse.has(f.id) || LIFESPAN_ROLES_SKIP.has(f.role) || f.bornAt == null) continue;
+    if (f.diedAt != null || inUse.has(f.id) || (LIFESPAN_ROLES_SKIP.has(f.role) && inOffice(f)) || f.bornAt == null) continue;
     const end = f.bornAt + lifespanMonths(civ, f.id); if (end > mi) continue;
     f.diedAt = Math.max(end, f.leftOfficeAt ?? 0, f.history?.[0]?.at ?? 0); f.history.push({ at: f.diedAt, kind: "died", why: "老衰" });
     enqueue(ctx, "hist", f.id, f.diedAt); enqueue(ctx, "fig", f.id, f.diedAt);

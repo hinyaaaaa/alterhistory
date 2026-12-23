@@ -39,7 +39,7 @@ const DEG = Math.PI / 180;
 /** 先史を始める前の、空の文明状態。WCDE の設定を civ.options に写す（魔法の有無・成長の倍率など） */
 export function createWcdeCiv(world, config, { historySeed = null } = {}) {
   const seeds = derivedSeeds(config), start = -Math.round(config.prehistory.years);
-  const civ = { version: CIV_STATE_VERSION, historySeed: historySeed ?? hashSeed(config.worldSeed, "history"), seq: {}, date: fromMonthIndex(monthIndex(start, 1)), monthIndex: monthIndex(start, 1), groups: {}, settlements: {}, events: [], proposals: [], player: { groupId: null }, ...emptyLayers() };
+  const civ = { version: CIV_STATE_VERSION, names2: true, historySeed: historySeed ?? hashSeed(config.worldSeed, "history"), seq: {}, date: fromMonthIndex(monthIndex(start, 1)), monthIndex: monthIndex(start, 1), groups: {}, settlements: {}, events: [], proposals: [], player: { groupId: null }, ...emptyLayers() };
   civ.options = { aiInterval: 6, wcde: true, magic: false, growthScale: config.laws.fertilityScale, disasterRate: config.laws.disasterRate, climateVolatility: config.laws.climateVolatility };
   civ.wcde = { v: 1, phase: "prehistory", config, seeds, startMonth: civ.monthIndex, prehistory: null, candidates: [], control: { stateId: null }, cmdIds: [], diagnostics: [], edits: [] };
   return civ;

@@ -85,6 +85,7 @@ function shortcuts() {
 function about() {
   const cur = CHANGELOG[0];
   return h("div", { class: "v-about" }, H3("AlterHistory"), Mut(APP_VERSION_LABEL), H3(`変更履歴（${CHANGELOG.length} 版）`),
-    ...CHANGELOG.map((e, i) => h("details", { class: "v-ver", ...(i === 0 ? { open: "" } : {}) }, h("summary", {}, h("b", {}, `v${e.v}`), ` ${e.name}`), e.sum ? h("p", { class: "n" }, e.sum) : null, e.items.length ? h("ul", {}, ...e.items.map((t) => h("li", {}, t))) : null)),
+    ...CHANGELOG.slice(0, 3).map((e, i) => h("details", { class: "v-ver", ...(i === 0 ? { open: "" } : {}) }, h("summary", {}, h("b", {}, `v${e.v}`), ` ${e.name}`), e.sum ? h("p", { class: "n" }, e.sum) : null, e.items.length ? h("ul", {}, ...e.items.map((t) => h("li", {}, t))) : null)),
+    h("details", {}, h("summary", {}, "以前の版"), ...CHANGELOG.slice(3).map((e) => h("p", {}, `v${e.v} ${e.name}`))),
     Mut("v1.x は、git の履歴（2026-09-22 の開発開始〜）から、あとから推定して付けた版番号です。"));
 }

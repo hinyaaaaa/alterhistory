@@ -220,6 +220,7 @@ function renderPanel() {
   S.paintedMonth = S.w?.civ.monthIndex ?? null;
   $("#prefresh")?.classList.remove("on");
   S.hub = entryOf();
+  if (S.map?.hl) { S.map.hl = null; S.map.draw(); } // 描き直しで離れた行の強調を残さない
   const keep = $("#lp").scrollTop;
   sample(S.w.civ, S.w.civ.states[controlled()]);
   $("#lpin").replaceChildren(PANEL[modeOf()][S.hub]());
@@ -469,6 +470,7 @@ function eventToasts() {
 }
 function afterRun() {
   const c = S.w.civ;
+  try { const id = c.wcde?.control?.stateId; if (id && c.states[id]) sample(c, c.states[id]); } catch { /* 推移の記録 */ }
   try { eventToasts(); } catch { /* 通知は世界に関わらない */ }
   scheduleFlush();
   if (c.monthIndex - (S.perfAt ?? -1e9) >= 12) {

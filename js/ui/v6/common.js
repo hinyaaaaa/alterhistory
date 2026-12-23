@@ -159,6 +159,7 @@ export function holdBtn(label, onDone, cls = "", props = {}, ms = 1100) {
   });
   return b;
 }
+export const ppl = (n) => (n >= 10000 ? `${Math.round(n / 10000).toLocaleString("ja-JP")}万人` : `${Math.round(n).toLocaleString("ja-JP")}人`);
 export const table = (head, rows, cls = "") =>
   h(
     "table",

@@ -274,7 +274,7 @@ export function stateDetail(st) {
     "div",
     { class: "rs" },
     nationHero(c.states[st.id], mine),
-    h("div", { class: "nav-go" }, h("small", {}, "ほかの画面へ"), ...(mine ? [go("内政（財政・国家行動・役職）", hub("domestic"), "go-domestic"), go("軍と戦争", hub("war"), "go-war"), go("外交", hub("diplo"), "go-diplo")] : []), go("技術ツリー", () => S.hooks.openTech?.(st.id), "go-tech"), go("軍事ドクトリン", () => S.hooks.openDoctrine?.(st.id), "go-doctrine")),
+    mine ? null : h("div", { class: "nav-go" }, go("技術ツリー", () => S.hooks.openTech?.(st.id), "go-tech"), go("軍事ドクトリン", () => S.hooks.openDoctrine?.(st.id), "go-doctrine")),
     S.notice ? why(S.notice) : null,
     tInfoV(st, mine),
   );
@@ -305,13 +305,13 @@ export function officesBox(st, mine, opts = {}) {
             h(
               "div",
               { class: "off" },
-              face(o.holder.name, st.id, o.holder.look),
+              face(o.id === R.ruler && st.leader ? st.leader.name : o.holder.name, st.id, o.id === R.ruler && st.leader ? st.leader.look : o.holder.look),
               h(
                 "div",
                 {},
                 h("b", {}, officeJa(o.id)),
-                h("small", {}, o.holder.name),
-                h("div", { class: "chips sm" }, ...officeChips(o.id)),
+                h("small", {}, o.id === R.ruler && st.leader ? st.leader.name : o.holder.name),
+                h("div", { class: "chips sm" }, ...[officeChips(o.id)].flat().filter((e) => !/[+＋\-−]0%/.test(e?.textContent ?? ""))),
               ),
             ),
           ),
@@ -507,7 +507,7 @@ export function creatorBox(st) {
     info.textContent =
       nm == null
         ? "まだ算出されていません"
-        : `通常の値 ${fmtIv(nm)}、いまの値 ${fmtIv(effective(c, st, k, o))}。指定できる範囲は ${fmtIv(FIELDS[k].min)} 〜 ${fmtIv(FIELDS[k].max)}。補正は ${FIELDS[k].half} か月で半分に薄れます。`;
+        : `現在 ${fmtIv(effective(c, st, k, o))}${fmtIv(nm) !== fmtIv(effective(c, st, k, o)) ? `（通常 ${fmtIv(nm)}）` : ""}。${Number.isFinite(FIELDS[k].max) ? `範囲は ${fmtIv(FIELDS[k].min)}〜${fmtIv(FIELDS[k].max)}。` : ""}補正は ${FIELDS[k].half} か月で半分になります。`;
   };
   field.addEventListener("change", upd);
   other.addEventListener("change", upd);

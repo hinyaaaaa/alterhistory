@@ -1,3 +1,4 @@
+import { ppl } from "./common.js";
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
 import { openPerson } from "../v7/person-view.js";
 import { assistBox } from "../v7/assist.js";
@@ -71,20 +72,7 @@ export function pEntity(kind) {
   for (const g of Object.values(c.groups))
     for (const co of g.cohorts ?? []) if (co[fk]) use.set(co[fk], (use.get(co[fk]) ?? 0) + g.pop * co.share);
   if (cur) {
-    box.append(
-      back(`${ja}一覧`, () => {
-        S.entity[kind] = null;
-        S.hooks.panel();
-      }),
-      miniLineage(items, cur.id, {
-        onPick: (x) => {
-          S.entity[kind] = x.id;
-          S.hooks.panel();
-        },
-      }),
-      entityDetail(kind, cur, use),
-    );
-    return box;
+    S.full = { key: "entity", title: cur.name, build: () => h("div", { class: "v-entity" }, miniLineage(items, cur.id, { onPick: (x) => { S.entity[kind] = x.id; S.hooks.panel(); } }), entityDetail(kind, cur, use)), onClose: () => { S.entity[kind] = null; } };
   }
   const mine = controlled(),
     ms = mine ? c.states[mine] : null,
@@ -107,7 +95,6 @@ export function pEntity(kind) {
       h("b", { class: view === "list" ? "on" : "", "data-view": "list", onclick: () => setView("list") }, "一覧"),
       h("b", { class: view === "tree" ? "on" : "", "data-view": "tree", onclick: () => setView("tree") }, "系統"),
     ),
-    h("p", { class: "n" }, `${items.length} 件（存続 ${alive.length}）`),
   );
   if (view === "tree")
     return (
@@ -142,7 +129,7 @@ export function pEntity(kind) {
           [
             h("span", { class: "sw", style: `background:${colorOf(x.id)}` }),
             x.name,
-            h("small", {}, (use.get(x.id) ?? 0) > 0.5 ? `人口 ${n0(use.get(x.id))}` : "消滅"),
+            h("small", {}, (use.get(x.id) ?? 0) > 0.5 ? ppl(use.get(x.id)) : "消滅"),
           ],
           () => {
             S.entity[kind] = x.id;
@@ -154,6 +141,7 @@ export function pEntity(kind) {
   );
   return box;
 }
+const noHead = (t) => { t.querySelector("thead")?.remove(); return t; };
 function entityDetail(kind, x, use) {
   const c = civ(),
     nm = h("input", { id: "ent-name", value: x.name }),
@@ -164,14 +152,13 @@ function entityDetail(kind, x, use) {
       ["系統（親）", par],
       ["派生した先", kids.length ? kids.map((k) => k.name).join("・") : "なし"],
       ["成立", date(Math.max(0, x.bornAt))],
-      ["現在の人口", n0(use.get(x.id) ?? 0)],
+      ["現在の人口", ppl(use.get(x.id) ?? 0)],
     ];
   if (kind === "religion")
     rows.push(
-      ["最高神", x.deity ?? "—"],
-      ["信仰形態", x.kind ?? "—"],
-      ["聖地", x.holyCell != null ? `区画 ${x.holyCell}` : "—"],
-      ["創始者", x.founderId ? (c.figures?.[x.founderId]?.name ?? x.founderId) : "—"],
+      ...(x.deity ? [["最高神", x.deity]] : []),
+      ...(x.doctrine ? [] : [["信仰形態", x.kind ?? "—"]]),
+      ...(x.founderId && c.figures?.[x.founderId] ? [["創始者", c.figures[x.founderId].name]] : []),
     );
   if (kind === "language" && x.phon)
     rows.push(
@@ -191,19 +178,19 @@ function entityDetail(kind, x, use) {
     "div",
     { class: "dt rs" },
     h("b", {}, x.name),
-    table(["項目", "内容"], rows),
+    noHead(table(["項目", "内容"], rows)),
     ...(doc ?? (kind === "religion" ? [h("div", { class: "n" }, "教義は、時間が進むと自動で決まります。")] : [])),
     ...(ed && !controlled() ? [ed] : []),
-    h(
+    controlled() ? null : h(
       "div",
       { class: "rowb" },
       nm,
-      btn("名前を編集（創造主）", () => creator({ type: "creator.rename", kind, id: x.id, name: nm.value }), "", {
+      btn("名前を変える", () => creator({ type: "creator.rename", kind, id: x.id, name: nm.value }), "", {
         id: "ent-rename",
       }),
     ),
     note(
-      "定義の編集は創造主の介入として記録され、過去の客観イベントは書き換えません。定義と、集団で実際に使われている状態は別です。",
+      "編集は創造主の介入として記録されます。過去の出来事は変わりません。",
     ),
   );
 }
@@ -356,8 +343,9 @@ export function catastropheBox() {
     rec = h("input", { id: "cat-rec", type: "number", value: 100, min: 1, style: "width:80px" });
   // v7.12: 災厄の「壊れ方」（制度・記憶・都市・土地）と、生まれる宗教の数。指定しなければ、損失から自動で決まる
   const sevAuto = h("input", { id: "cat-sev-auto", type: "checkbox", checked: "" }), sev = Object.fromEntries(SEVERITY_KEYS.map((k) => [k, h("input", { id: `cat-sev-${k}`, type: "number", min: 0, max: 100, step: 5, value: 50, disabled: "", style: "width:60px", "aria-label": `壊れ方 ${SEVERITY_JA[k]} %` })]));
-  sevAuto.onchange = () => { for (const k of SEVERITY_KEYS) sev[k].disabled = sevAuto.checked; };
-  const relCount = h("select", { id: "cat-rel", "aria-label": "災厄から生まれる宗教の数" }, h("option", { value: "" }, "自動（損失で決まる）"), ...[1, 2, 3].map((k) => h("option", { value: String(k) }, `${k} つ（エンゲル教を含む）`)));
+  const sevRow = h("div", { class: "rowb", hidden: "" }, ...SEVERITY_KEYS.flatMap((k) => [h("small", {}, `${SEVERITY_JA[k]} %`), sev[k]]));
+  sevAuto.onchange = () => { sevRow.hidden = sevAuto.checked; for (const k of SEVERITY_KEYS) sev[k].disabled = sevAuto.checked; };
+  const relCount = h("select", { id: "cat-rel", "aria-label": "災厄から生まれる宗教の数" }, h("option", { value: "" }, "自動（損失で決まる）"), ...[1, 2, 3].map((k) => h("option", { value: String(k) }, `${k} つ（均分の教えを含む）`)));
   const warn = h("small", { id: "cat-warn", class: "g" }, ""),
     sync = (from) => {
       const v = Math.max(1, Math.min(100, Number(from.value) || 1));
@@ -385,14 +373,14 @@ export function catastropheBox() {
     lb("創造主の災厄"),
     nm,
     why,
-    h("div", { class: "rowb" }, h("small", {}, "人口の損失 %"), mor, sl),
+    h("div", { class: "rowb" }, h("small", {}, "人口の損失（%）"), mor, sl),
     h("div", { class: "rowb" }, h("small", {}, "復活までの年数"), rec),
     h("div", { class: "rowb" }, h("small", {}, "壊れ方を自動にする"), sevAuto),
-    h("div", { class: "rowb" }, ...SEVERITY_KEYS.flatMap((k) => [h("small", {}, `${SEVERITY_JA[k]} %`), sev[k]])),
+    sevRow,
     h("div", { class: "rowb" }, h("small", {}, "生まれる宗教"), relCount),
-    h("div", { class: "n" }, "災厄のあとは、エンゲル教が必ず生まれ、損失に応じて最大 2 つの新しい教えが加わります。"),
+    h("div", { class: "n" }, "災厄のあとは、均分の教えが必ず生まれ、損失に応じて最大 2 つの新しい教えが加わります。"),
     warn,
-    h("div", { class: "rowb" }, holdBtn("災厄を起こす", go, "p", { id: "cat-go" })),
+    h("div", { class: "rowb" }, holdBtn("災厄を起こす（長押し）", go, "p", { id: "cat-go" })),
     ...log.map((r) =>
       h(
         "div",
@@ -484,30 +472,28 @@ function pSettingsBase() {
       btn("消す", () => {
         run({ type: "calendar.edit", edit: { removeEra: e.id } });
         S.hooks.render();
-      }),
+      }, "d"),
     );
   });
   return h(
     "div",
     {},
     ...head("SETTINGS", "世界・保存"),
-    table(
+    noHead(table(
       ["項目", "値"],
       [
         ["世界の名前", cf.name ?? "—"],
-        ["現在", formatWorldDate(S.w)],
         ["先史の長さ", `${n0(cf.prehistory?.years ?? 0)} 年`],
-        ["時間の速度", SPEEDS.find((s) => s.id === T.speed)?.label],
         ...(errs.length ? [["整合性の検査", `${errs.length} 件の問題`]] : []),
       ],
-    ),
+    )),
     lb("時代"),
     ...eraRows,
     h(
       "div",
       { class: "rowb" },
-      eraY,
-      eraN,
+      h("label", {}, h("small", {}, "開始年"), eraY),
+      h("label", {}, h("small", {}, "名前"), eraN),
       btn(
         "時代を足す",
         () => {
@@ -571,7 +557,7 @@ export function fileLoader(done) {
 
 /** 設定（v7.12: 担当国の補助の欄を末尾に足す） */
 export function pSettings() {
-  const box = pSettingsBase();
-  box.append(assistBox());
-  return box;
+  const world = pSettingsBase(), help = assistBox(), tab = S.setTab === "help" ? "help" : "world";
+  const pick = (k, ja) => h("button", { class: tab === k ? "on" : "", onclick: () => { S.setTab = k; S.hooks.panel(); } }, ja);
+  return h("div", {}, h("nav", { class: "v-toc" }, pick("world", "世界・保存"), pick("help", "決断の補助")), tab === "help" ? help : world);
 }

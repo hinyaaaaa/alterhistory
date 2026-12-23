@@ -1,11 +1,11 @@
 {
-  "version": "7.12.1",
-  "buildId": "1a00cf3bce4d",
-  "sourceSha256": "1a00cf3bce4da54c4c79b6022fcec9a0805c6c0af54f153bdc3729aec13a499c",
+  "version": "7.18.0",
+  "buildId": "7137f5355b9a",
+  "sourceSha256": "7137f5355b9a26ff2ad9e14e7552639e49c2b3b27e92bfd91d82ee11f0a94a06",
   "files": {
-    "app.css": "ba48eeb110469260699adbc7c862da0fb21a301126afd6f502fd28d88366a5f8",
+    "app.css": "00f2687dce2b1c316d5876f07d086434143f868ba8b86769ed3e583df6b715ea",
     "worldgen-preview.js": "7bbd20b95c4a6e3ca5d0d6c57018c12402936517facc2d9d50d92648dda73344",
-    "v6.js": "ec25fd9176559717e75f72e30e82b7fa3601c788eccf31574f971be75e4a5e22",
+    "v6.js": "04e4a1ae1f6dd0824dccc07f50427ca611359bb698c7b003caba28af857aaed8",
     "history-worker.js": "9676c1c51e615acd68503c63ce1007602095d8f27b9314601b2f0b95268662fa"
   }
 }

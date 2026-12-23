@@ -429,3 +429,40 @@
 
 /* 国の記事（v7.12）: 読む文章の行間と幅 */
 .v-art-p { line-height: var(--lh-body); margin: 0 0 1em; max-width: 46em; font: 500 15px/var(--lh-body) var(--go); }
+
+/* UI監査の修正 */
+body:has(#fs.on:not(.side)) :is(#lp, #pe, #cc, #tools, #lay, #srch) { visibility: hidden; }
+.v-kvr { gap: 8px; }
+.rowb[hidden] { display: none; }
+#cat-go { color: var(--dn); border-color: var(--dn); }
+.ogc-chip { border-radius: 0; clip-path: var(--cut-s); }
+.wardetail.ended :is(.wm, .wmid) { display: none; }
+
+.v-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin: 4px 0 12px; }
+.v-legend button { font-size: 12px; color: var(--tx); }
+.v-stack { display: flex; height: 12px; gap: 1px; margin: 4px 0; }
+.v-toc { display: flex; gap: 8px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; }
+.v-toc button { padding: 4px 12px; border: 1px solid var(--lh); clip-path: var(--cut-s); }
+.v-entity, .v-ndata, .v-situ { max-width: 960px; margin: 0 auto; }
+.v-kv2 .v-kvr { display: grid; grid-template-columns: 9em 1fr; }
+.v-stats .hbars .hb .nm { white-space: normal; overflow: visible; min-width: 8em; }
+.v-tbl td:not(:first-child), .v-tbl th { white-space: nowrap; }
+.v-ev .why { color: var(--tx); font-size: 12px; }
+.wardetail .whead .sub { font: 700 18px var(--mi); color: var(--tx); }
+.cbadge, .chip, .tv-fam button, .tv-chip, .tv-back { border-radius: 0; }
+.axes span { border: 1px solid var(--lh); padding: 0 8px; }
+.v-milst { margin-bottom: 8px; }
+.milhead { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.corpsrow, .corpslist { max-width: 100%; min-width: 0; }
+#lp { overflow-x: hidden; }
+#lp .vlist, #lp .nested { max-height: none; }
+.v-me small { display: block !important; }
+.ogc-tool.ok { background: var(--br); color: var(--on-br); }
+.ogc-tidy { position: relative; }
+.ogc-tidy button { display: block; width: 100%; }
+
+.ogc { top: var(--top-h); }
+.ogc-tool { border-radius: 0; clip-path: var(--cut-s); }
+.ogc-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--lh); }
+.v-toc button.on { border-color: var(--br); color: var(--br); }
+.fl.t-battle .ft { display: none; }

@@ -43,10 +43,10 @@ function runningRow(st, mine, a) {
 /** 内政の左パネルに出す要約 */
 export function actionsSummary(st, mine, openScreen) {
   const box = h("div", { id: "actionbox" }), run = (st.act ?? []).map((a) => runningRow(st, mine, a)).filter(Boolean);
-  box.append(H3("国家行動", `${run.length}／${MAX_ACT} 件を進行中`), ruleChips(st, 6));
-  if (run.length) box.append(...run); else box.append(Mut("進めている行動はありません。"));
+  box.append(H3("国家行動", `${run.length}／${MAX_ACT} 件を進行中`), H3("定めた法・制度"), ruleChips(st, 6));
+  if (run.length) box.append(...run);
   const p = pressureOf(ctxOf(), st), top = PRESS_KEYS.map((k) => [k, p[k]]).filter(([, v]) => v >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  if (top.length) box.append(h("div", { class: "v-card v-press", title: "国の状態から導く 0〜100。高いほど、その分野の法や決断が求められている" }, ...top.map(([k, v]) => h("div", { class: "v-sr" }, h("span", {}, PRESS_JA[k]), Gauge(v, v >= 0.5 ? "var(--dn)" : "var(--wa)"), h("b", {}, Math.round(v * 100))))));
+  if (top.length) box.append(H3("国内の求め"), h("div", { class: "v-card v-press", title: "国の状態から導く 0〜100。高いほど、その分野の法や決断が求められている" }, ...top.map(([k, v]) => h("div", { class: "v-sr" }, h("span", {}, PRESS_JA[k]), Gauge(v, v >= 0.5 ? "var(--dn)" : "var(--wa)"), h("b", {}, Math.round(v * 100))))));
   box.append(h("div", { class: "v-acts" }, Btn("国家行動を開く", () => openScreen(st.id), "", { id: "open-actions" })));
   return box;
 }

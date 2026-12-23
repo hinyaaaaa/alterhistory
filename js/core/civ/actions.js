@@ -139,7 +139,7 @@ const ACTION_WHY = { move_capital: "国内に、首都の2倍を超える人口�
 export function runAction(ctx, st, def, c, { decisionId = null, provenance = "ai" } = {}) {
   const cc = { ...c, decisionId, provenance }, r = def.execute(ctx, st, cc), { civ, ids } = ctx;
   if (!r.ok) { // 失敗した外交（不成立・発覚）は、意味のある結果として個別のイベントに残す（指示書 §7.5・§11.3）
-    if (r.diplomacyFailure) { const ev = makeEvent(civ, ids, { kind: "diplomacy_failed", title: `${st.name}の「${def.label}」は不成立（${r.error}）`, participants: [{ entityId: st.id, role: "actor" }, ...(r.targetId ? [{ entityId: r.targetId, role: "target" }] : [])], location: null, effects: [], decisionId, provenance }); return { ok: false, error: r.error, eventIds: [ev.eventId] }; }
+    if (r.diplomacyFailure && !/切れて間もない|すでに多く/.test(r.error)) { const ev = makeEvent(civ, ids, { kind: "diplomacy_failed", title: `${st.name}の「${def.label}」は不成立（${r.error}）`, participants: [{ entityId: st.id, role: "actor" }, ...(r.targetId ? [{ entityId: r.targetId, role: "target" }] : [])], location: null, effects: [], decisionId, provenance }); return { ok: false, error: r.error, eventIds: [ev.eventId] }; }
     return { ok: false, error: r.error, eventIds: [] };
   }
   let eventId = civ.events.length ? civ.events[civ.events.length - 1].eventId : null;

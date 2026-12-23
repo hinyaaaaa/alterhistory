@@ -241,7 +241,7 @@ function fight(ctx, w, { kind, A, D, camp, g, garrison = 0, bias = 1, lossA = 1,
   const rec = { id: nid(ops, "b"), at: mi, kind, name, theater: camp.theaterId, cell: g.cell, a: A.stateId, d: sD.id, winner: winSt.id, deadA: Math.round(deadA), deadD: Math.round(deadD), win, domain: naval ? "sea" : "land", civ: Math.round(civDead) };
   ops.battles.push(rec); if (ops.battles.length > 60) ops.battles.splice(0, ops.battles.length - 60); ops.stats.battles++; ops.stats.won[winSt.id] = (ops.stats.won[winSt.id] ?? 0) + 1; if (kind === "naval") ops.stats.naval++;
   const total = deadA + deadD, notable = total >= Math.max(300, 0.02 * (sA.army + sD.army + total)) || (kind === "siege" && (stage === "city" || sD.capitalGroupId === g.id)) || kind === "landing"; rec.notable = notable; if (notable) ops.stats.big++;
-  if (notable && evBudget(ops, mi)) makeEvent(civ, ctx.ids, { kind: "battle_fought", title: `${name}（${sA.name}対${sD.name}、${winSt.name}が制した）`, participants: [{ entityId: w.id, role: "war" }, { entityId: sA.id, role: "attacker" }, { entityId: sD.id, role: "defender" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], effects: [{ targetId: w.id, property: "score", before: null, after: Math.round(w.score) }], facts: { warId: w.id, name, kind, cell: g.cell, winnerStateId: winSt.id, loserStateId: loseSt.id, dead: Math.round(total) }, provenance: "simulation", why: docNote(sA, sD, kind) });
+  if (notable && evBudget(ops, mi)) makeEvent(civ, ctx.ids, { kind: "battle_fought", title: `${name}（${sA.name}対${sD.name}、${winSt.name}の勝ち）`, participants: [{ entityId: w.id, role: "war" }, { entityId: sA.id, role: "attacker" }, { entityId: sD.id, role: "defender" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], effects: [{ targetId: w.id, property: "score", before: null, after: Math.round(w.score) }], facts: { warId: w.id, name, kind, cell: g.cell, winnerStateId: winSt.id, loserStateId: loseSt.id, dead: Math.round(total) }, provenance: "simulation", why: docNote(sA, sD, kind) });
   return { win, rec, loserLoss };
 }
 
@@ -344,7 +344,7 @@ function advance(ctx, w, camp) {
 
 /** 国家ごとの毎月の処理（戦争とは独立）: 損耗した兵力は少しずつ補充される・封鎖の期限 */
 export function monthly(ctx) {
-  const { civ } = ctx; stepAftermath(ctx); // v7.0.0: 敗戦後（抵抗・恨み・自治度） for (const id in civ.states) { const s = civ.states[id]; if (!s.alive) continue; if (s.warLoss > 0) { s.warLoss = s.warLoss < 0.004 ? 0 : r3(s.warLoss * 0.97); } if (s.blockade != null && s.blockade <= civ.monthIndex) delete s.blockade; }
+  const { civ } = ctx; stepAftermath(ctx); /* v7.0.0: 敗戦後（抵抗・恨み・自治度） */ for (const id in civ.states) { const s = civ.states[id]; if (!s.alive) continue; if (s.warLoss > 0) { s.warLoss = s.warLoss < 0.004 ? 0 : r3(s.warLoss * 0.97); } if (s.blockade != null && s.blockade <= civ.monthIndex) delete s.blockade; }
 }
 
 /** 戦争 1 件の月次（stepWars から。WCDE の世界だけ）。部隊の同期 → 作戦の立案・進行 → 戦況の集約 → 終結の判定 */
