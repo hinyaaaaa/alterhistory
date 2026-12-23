@@ -1,6 +1,6 @@
 /* 名前の文法（3章）。言語ごとに保存し、分かれた言語は親の文法の一軸だけが変わる */
 const AXES = {
-  mark: ["place", "father", "house", "clan", "generation"], // 家の示し方
+  mark: ["place", "father", "house", "clan"], // 家の示し方
   order: ["given-first", "mark-first"],                      // 語順
   join: ["・", "＝", "　"],                                  // つなぎ方
   disamb: ["ordinal", "place"],                              // 同名の区別
@@ -27,10 +27,9 @@ export function displayName(parts, g) {
   return (g.order === "mark-first" ? `${mark}${g.join}${given}` : `${given}${g.join}${mark}`) + tail;
 }
 
-export function markFor(g, { place, father, house, generation }) {
+export function markFor(g, { place, father, house }) {
   if (g.mark === "father" && father) return `${father}の子`;
   if (g.mark === "house" && house) return house;
   if (g.mark === "clan" && place) return `${place}氏`;
-  if (g.mark === "generation" && generation) return `第${generation}代`;
-  return place ?? null;
+  return place ?? house ?? null;
 }

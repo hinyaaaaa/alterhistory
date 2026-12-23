@@ -21,7 +21,7 @@ import { stateStability as officeStability } from "../wcde/statefx.js"; // v6.12
 import { enqueue } from "./compaction-queue.js";
 import { ensureCapital } from "./settlements.js";
 import { postCollapseNameParts } from "./state-titles.js";
-import { noteReign } from "./reigns.js";
+import { noteReign, setRuler } from "./reigns.js";
 const OFFICE_RULER = (st) => REG15[regimeOf15(st)].ruler;
 
 export const POLITY = Object.freeze({ tribal: "部族", chiefdom: "首長制", kingdom: "王国", empire: "帝国", republic: "共和制", theocracy: "神権制" });
@@ -133,7 +133,9 @@ export function stepUnification(ctx, groupsByState) {
 export function enthrone(ctx, st, o = {}) {
   const { civ, ids, rng } = ctx, mi = civ.monthIndex, ls = lifeScale(civ, st), cap = civ.groups[st.capitalGroupId], heir = st.leader.heir; st.interpDirty = true;
   const nm = o.name ?? (ctx.nameGen?.person(civ, cap, rng) ?? makeNameJa(rng));
-  const rg = regnalOf(st, nm, leaderRng(civ, st, "succ"), epithetGen(ctx, st, cap)); st.leader = { name: rg.name, birthName: rg.birth, bornAt: o.bornAt ?? mi - Math.round((300 + Math.floor(rng() * 100)) * ls), heir: false, kin: o.kin ?? (heir || rng() < 0.8), ...(st.leader.title ? { title: st.leader.title } : {}) }; /* v6.9.0: 継承者がいなくても、多くは同じ家系の親族が立つ（王朝交代は少数） */ noteReign(civ, st, "継承");
+  // 継承者がいれば、即位名はこのあと継承者に付く（people.js）。ここで付けると同じ代の番号を 2 回数えてしまう
+  const waiting = st.names2 && o.name == null && civ.figures?.[st.heirFigureId]?.diedAt === null;
+  const rg = waiting ? { name: nm, birth: nm } : regnalOf(st, nm, leaderRng(civ, st, "succ"), epithetGen(ctx, st, cap)); setRuler(civ, st, { name: rg.name, birthName: rg.birth, bornAt: o.bornAt ?? mi - Math.round((300 + Math.floor(rng() * 100)) * ls), heir: false, kin: o.kin ?? (heir || rng() < 0.8), ...(st.leader.title ? { title: st.leader.title } : {}) }, "継承"); /* v6.9.0: 継承者がいなくても、多くは同じ家系の親族が立つ（王朝交代は少数） */
   if (st.offices) { const ro = st.offices.find((x) => x.id === OFFICE_RULER(st)); if (ro) ro.holder = { name: st.leader.name, look: null }; /* v6.4.0: 元首の役職の担当者は為政者と同じ人 */ }
   st.stability = Math.max(0, st.stability - (o.hit ?? (heir ? 0.03 : 0.12)));
   makeEvent(civ, ids, { kind: "leader_succession", title: `${st.name}の指導者が代わった${o.how ? `（${o.how}）` : heir ? "（継承者が決まっていた）" : "（継承の混乱）"}`, participants: [{ entityId: st.id, role: "state" }], location: cap ? { cell: cap.cell } : null, why: o.how ? `交代の理由: ${o.how}` : heir ? "先の指導者が退き、継承者が決まっていた" : "先の指導者が退き、継承者が決まっていなかった", ...(o.how ? { provenance: "player" } : {}) });

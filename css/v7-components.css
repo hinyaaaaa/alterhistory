@@ -466,3 +466,10 @@ body:has(#fs.on:not(.side)) :is(#lp, #pe, #cc, #tools, #lay, #srch) { visibility
 .ogc-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--lh); }
 .v-toc button.on { border-color: var(--br); color: var(--br); }
 .fl.t-battle .ft { display: none; }
+/* v7.19.1 国家ページ: 書体は本文ゴシック・見出し明朝の 2 つ。頁タブは指で押せる大きさ */
+.v-pages, .v-pages * { font-family: var(--go) !important; font-variant-numeric: tabular-nums; }
+.v-pages h2, .v-pages h3, .v-pages h4 { font-family: var(--mi) !important; }
+.v-pages > .v-toc { flex-wrap: wrap; }
+.v-pages > .v-toc button, .v-pgfoot button { min-height: 40px; }
+.v-pages > .v-toc button[aria-selected="true"] { border-bottom: 3px solid currentColor; font-weight: 700; }
+.v-pgfoot { display: flex; justify-content: space-between; gap: 8px; max-width: 960px; margin: 16px auto; }

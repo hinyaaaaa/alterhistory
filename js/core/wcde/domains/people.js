@@ -14,14 +14,21 @@ import { makePersona, ensurePersonas } from "../persona.js"; // v7.10: 人物の
 import { stepLore } from "../../civ/lore.js";
 import { rankOf, titlesOf, RANK_NAME } from "../../civ/titles.js";
 import { noteReign, closeReign } from "../../civ/reigns.js";
+import { grammarOf, displayName, markFor } from "../../civ/name-grammar.js";
+import { stepChron } from "../../civ/chron.js";
 
 const AGE_MIN = 14 * 12;
 /** 人物を作る（civ.figures）。parents は既知の親の人物ID（なければ null＝未知） */
 export function createFigure(ctx, st, { name, birthName = null, bornAt, houseId, parents = null, role = "leader", cause = null }) {
   const { civ, ids } = ctx, id = ids.next("person"), f = { id, name, ...(birthName ? { birthName } : {}), bornAt, diedAt: null, role, stateId: st.id, houseId, parents, children: [], speciesId: civ.groups[st.capitalGroupId]?.speciesId ?? "human", history: [{ at: civ.monthIndex, kind: "appeared", stateId: st.id }] };
+  if (st.names2 && role !== "leader" && !/[ 　・＝]/.test(name)) {
+    const cap = civ.groups[st.capitalGroupId], g = grammarOf(civ, cap?.languageId ?? st.id);
+    const mark = markFor(g, { place: civ.settlements?.[cap?.settlementId]?.name ?? null, father: parents ? civ.figures?.[parents[0]]?.parts?.given : null, house: civ.houses?.[houseId]?.name });
+    if (mark && mark !== name) { f.parts = { given: name, mark, ordinal: "" }; f.name = displayName(f.parts, g); }
+  }
   (civ.figures ??= {})[id] = f; return f;
 }
-const newHouse = (ctx, st, founder) => { const { civ, ids } = ctx; const id = ids.next("house"); const fam = ctx.nameGen?.family?.(civ, civ.groups[st.capitalGroupId], rngOf(hashSeed(civ.historySeed, "house", st.id, civ.monthIndex))) ?? ""; if (restartsOnDynasty(st)) st.regnal = {}; (civ.houses ??= {})[id] = { id, name: dynastyName(st.polity, Object.values(civ.houses).filter((x) => x.stateId === st.id).length + 1, founder.name, fam, st.regime ?? ""), foundedAt: civ.monthIndex, stateId: st.id, founderId: founder.id }; return id; };
+const newHouse = (ctx, st, founder) => { const { civ, ids } = ctx; const id = ids.next("house"); const fam = ctx.nameGen?.family?.(civ, civ.groups[st.capitalGroupId], rngOf(hashSeed(civ.historySeed, "house", st.id, civ.monthIndex))) ?? ""; if (restartsOnDynasty(st)) st.regnal = {}; (civ.houses ??= {})[id] = { id, name: dynastyName(st.polity, Object.values(civ.houses).filter((x) => x.stateId === st.id).length + 1, founder.parts?.given ?? (st.leaderFigureId ? founder.name : st.leader?.parts?.given ?? founder.name), fam, st.regime ?? ""), foundedAt: civ.monthIndex, stateId: st.id, founderId: founder.id }; return id; };
 
 /** 国家の現在の指導者に人物を結びつける。後継の手順（継承者の誕生・登位・簒奪）をここで事実として残す */
 export function stepPeople(ctx) {
@@ -29,6 +36,7 @@ export function stepPeople(ctx) {
   for (const st of Object.values(civ.states)) {
     if (!st.alive) { closeReign(civ, st); continue; } noteReign(civ, st);
     stepLore(ctx, st);
+    stepChron(ctx, st);
     if (st.names2) { const rank = rankOf(civ, st); st.rank ??= 1;
       if (rank > st.rank) { st.rank = rank; makeEvent(civ, ctx.ids, { kind: "rank_raised", title: `${st.name}の君主が「${titlesOf(civ, st, rank).ruler}」（${RANK_NAME[rank]}）を名乗る`, participants: [{ entityId: st.id, role: "state" }], why: rank === 3 ? "二つ以上の国を従えた" : "治める町が増えた、または国を従えた" }); } } const L = st.leader; let cur = st.leaderFigureId ? civ.figures[st.leaderFigureId] : null;
     const heirFig = st.heirFigureId ? civ.figures[st.heirFigureId] : null;
@@ -41,7 +49,8 @@ export function stepPeople(ctx) {
       if (L.deposed) { cur.leftOfficeAt = mi; cur.history.push({ at: mi, kind: "deposed" }); }
       else { cur.diedAt = mi; cur.history.push({ at: mi, kind: "left_office" }); enqueue(ctx, "hist", cur.id, mi); enqueue(ctx, "fig", cur.id, mi); }
       if (heirFig && heirFig.diedAt == null && !L.deposed) { // 継承者が登位する: 指導者の名前・生年を継承者に合わせる（実際に生まれていた人物）
-        { const rg = regnalOf(st, heirFig.birthName ?? heirFig.name, leaderRng(civ, st, "enthrone"), epithetGen(ctx, st, civ.groups[st.capitalGroupId])); heirFig.birthName = rg.birth; heirFig.name = rg.name; } L.name = heirFig.name; L.birthName = heirFig.birthName; L.bornAt = heirFig.bornAt; cur = heirFig; st.leaderFigureId = heirFig.id; cur.history.push({ at: mi, kind: "enthroned", stateId: st.id }); st.heirFigureId = null; L.heir = false;
+        { const rg = regnalOf(st, heirFig.birthName ?? heirFig.parts?.given ?? heirFig.name, leaderRng(civ, st, "enthrone"), epithetGen(ctx, st, civ.groups[st.capitalGroupId])); heirFig.birthName = rg.birth; heirFig.name = rg.name; } L.name = heirFig.name; L.birthName = heirFig.birthName; L.bornAt = heirFig.bornAt; cur = heirFig; st.leaderFigureId = heirFig.id; cur.history.push({ at: mi, kind: "enthroned", stateId: st.id }); st.heirFigureId = null; L.heir = false;
+        noteReign(civ, st, "継承"); // 出来事の題より先に、名乗りを定める
         makeEvent(civ, ids, { kind: "succession_by_heir", title: `${st.name}で、${cur.name}が父祖${civ.figures[cur.parents?.[0]]?.name ?? ""}の跡を継いだ`, participants: [{ entityId: st.id, role: "state" }, { entityId: cur.id, role: "successor" }, ...(cur.parents ? [{ entityId: cur.parents[0], role: "predecessor" }] : [])], provenance: "simulation", why: "先の指導者が退き、定められていた継承者が立った" });
         continue;
       }
@@ -62,7 +71,7 @@ export function stepPeople(ctx) {
     if (!L.heir && !st.heirFigureId && cur.diedAt == null && mi % 12 === 0 && ["chiefdom", "kingdom", "empire", "theocracy"].includes(st.polity)) { const ag = (mi - cur.bornAt) / 12; if (ag >= 20 && ag <= 45 && hashSeed(civ.historySeed, "heir", st.id, mi) % 100 < 22) L.heir = true; }
     if (L.heir && !st.heirFigureId && cur.diedAt == null) {
       const grp = civ.groups[st.capitalGroupId], lang = languageOfGroup(grp), r = ctx.rng, ageGap = Math.max(AGE_MIN, 20 * 12 + Math.floor(r() * 120)), born = Math.min(mi - 12, cur.bornAt + ageGap);
-      const fresh = (lang && civ.languages[lang] ? nameFor(civ, r, lang, "person") : null) ?? `${baseOfLeader(L.name)}の子`, kin = leaderRng(civ, st, "heirname"), anc = kin() < 0.35 ? baseOfLeader(L.name) : fresh;
+      const fresh = (lang && civ.languages[lang] ? nameFor(civ, r, lang, "person") : null) ?? `${L.parts?.given ?? baseOfLeader(L.name)}の子`, kin = leaderRng(civ, st, "heirname"), roll = kin(), elder = st.names2 ? civ.figures[cur.parents?.[0]] : null, own = L.parts?.given ?? baseOfLeader(L.name), anc = roll < 0.35 ? own : elder && roll < 0.55 ? elder.parts?.given ?? baseOfLeader(elder.name) : fresh; // 親や祖父母の名を受け継ぐことがある
       const child = createFigure(ctx, st, { name: anc, bornAt: born, houseId: cur.houseId, parents: [cur.id], role: "heir" });
       cur.children.push(child.id); st.heirFigureId = child.id;
       makeEvent(civ, ids, { kind: "heir_named", title: `${st.name}の${cur.name}が継承者${child.name}を定めた`, participants: [{ entityId: st.id, role: "state" }, { entityId: cur.id, role: "parent" }, { entityId: child.id, role: "heir" }], provenance: "simulation", why: "指導者に子が生まれ、継承者に定められた" });
@@ -71,6 +80,7 @@ export function stepPeople(ctx) {
     if (cur && !cur.persona) cur.persona = makePersona(ctx, st, cur);
     { const hf = st.heirFigureId ? civ.figures[st.heirFigureId] : null; if (hf && !hf.persona) hf.persona = makePersona(ctx, st, hf); }
   }
+  for (const st of Object.values(civ.states)) if (st.alive) noteReign(civ, st); // このステップで立った為政者を、同じ月の台帳に載せる
   if (mi % 12 === 0) stepMortality(ctx);
   if (mi % 12 === 0) ensurePersonas(ctx, { cap: 120 }); // 旧セーブの人物・没した人物の没後の事実を、年に 1 度ずつ補う
 }

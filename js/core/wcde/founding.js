@@ -173,7 +173,7 @@ export function foundNation(w, spec0, { mode = "player", predecessor = null, cau
   const st = formState(ctx, { via, groupIds: realm, player: mode === "player", forced: mode !== "rebel", name: nm || null, polity: REGIMES[spec.regime].core, predecessor, cause, capitalGroupId: cap.id }); if (!st) return fail("国家の形成に失敗しました");
   st.regime = spec.regime; if (np) { st.nameBase = np.base; st.nameSfx = np.sfx ?? ""; st.titleYear = civ.date.year; }
   st.nameLang ??= ctx.nameLangOf?.(cap) ?? null; st.regnal = {}; delete st.throneNames; delete st.epithets; // 国の言語が決まったので、名乗りの型を決め直す
-  if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; } noteReign(civ, st, "建国");
+  if (c.leaderName) { const rg = regnalOf(st, c.leaderName, leaderRng(civ, st, "found2"), epithetGen(ctx, st, cap)); st.leader.name = rg.name; st.leader.birthName = rg.birth; st.leader.keepName = true; delete st.leader.parts; } noteReign(civ, st, "建国");
   const ld = spec.leader ?? {}; if (Number.isFinite(ld.age) && ld.age >= 14 && ld.age <= 90) st.leader.bornAt = civ.monthIndex - Math.round(ld.age * 12 * lifeScale(civ, st)); if (Array.isArray(ld.traits)) st.leader.traits = ld.traits.filter((k) => LEADER_TRAITS[k]).slice(0, 3); { const cr = careerFromOrigin(ld.origin); if (cr) st.leader.career = cr; st.leader.origin = ld.origin ?? null; }
   if (spec.flag) st.flag = normalizeFlag(spec.flag);
   st.leader.look = spec.leader?.look ?? Math.floor(leaderRng(civ, st, "look")() * LOOKS); st.leader.title = nameOf(spec.org, headOf(spec.org), officeJa(headOf(spec.org) ?? REGIMES[spec.regime].ruler));

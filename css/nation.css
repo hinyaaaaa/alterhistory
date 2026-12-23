@@ -945,3 +945,15 @@ button.ed:hover {
 .abox .astory { border: 1px solid var(--line); padding: 4px 8px; } .abox .astory > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; } .abox .astory summary small { color: var(--dim); }
 .abox .astory p { margin: 6px 0; line-height: var(--lh-body); font-size: 13px; } .abox .astory p em { font-style: normal; color: var(--yellow); }
 .abox .amem { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+
+/* 歴代為政者の表 */
+.v-reigns { overflow-x: auto; container-type: inline-size; }
+.v-reigns table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.v-reigns th, .v-reigns td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }
+@container (max-width: 560px) {
+  .v-reigns thead { display: none; }
+  .v-reigns table, .v-reigns tbody, .v-reigns tr, .v-reigns td { display: block; }
+  .v-reigns tr { border: 1px solid var(--line); padding: 4px 8px; margin: 6px 0; }
+  .v-reigns td { border: 0; white-space: normal; display: flex; justify-content: space-between; gap: 8px; }
+  .v-reigns td::before { content: attr(data-label); color: var(--dim); }
+}

@@ -68,18 +68,37 @@ export function nationData(st) {
     kv("公用語（最も多い言語）", F.lang ? civName(F.lang[0]) : "—"), kv("主な宗教", F.rel ? relName(F.rel[0]) : "—"),
     kv("建国", yr(st.formedAt)), kv("兵力", n0(st.army)), kv("領域の区画数", n0(F.cells.size)),
   ];
-  let nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
+  const nbEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "隣国"), h("b", {}, ...(F.nb.length ? F.nb.flatMap((id, i) => [i ? "・" : "", link(id)]) : ["—"]))),
     alEl = h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "同盟"), h("b", {}, ...(F.allies.length || F.blocs.length ? [...F.blocs, ...F.allies.map((id) => F.nameOf(id))].join("・") : "—"))),
-    ldEl = st.reigns?.length ? h("div", { style: "overflow-x:auto" }, h("div", { class: "v-mut" }, "歴代為政者"), h("table", {}, h("tr", {}, ...["代", "添え名", "名前", "家", "続柄", "生年", "在位", "即位の経緯", "終わり方"].map((t) => h("th", {}, t))), ...st.reigns.map((r) => { const f = F.leaders.find((x) => x.name === r.name); return h("tr", {}, h("td", {}, String(r.seq)), h("td", {}, epithetOf(r, S.w.civ.monthIndex) || "—"), h("td", {}, f ? personLinkEl(f) : r.name), h("td", {}, r.house ?? "—"), h("td", {}, kinOf(r, st.reigns[r.seq - 2])), h("td", {}, r.bornAt == null ? "—" : yr(r.bornAt)), h("td", {}, `${yr(r.from)}〜${r.to != null ? yr(r.to) : st.alive === false ? "滅亡" : "現在"}`), h("td", {}, r.how), h("td", {}, r.end ?? "—")); })))
+    ldEl = st.reigns?.length ? reignTable(st)
       : h("div", { class: "v-kvr" }, h("span", { class: "v-mut" }, "歴代の元首"), h("b", {}, ...(F.leaders.length ? F.leaders.slice(-12).flatMap((f, i) => [i ? "・" : "", personLinkEl(f)]) : ["—"])));
-    ldEl = linkArticles(h("div", {}, ldEl, royalEl(st, S.w.civ, yr, h), nationExtrasEl(st, S.w.civ, yr, h)));
-    ldEl = h("div", {}, ldEl, encyclopediaEl(S.w.civ, st.id, yr, h));
+  const reigns = ldEl;
+  const royal = linkArticles(h("div", {}, royalEl(st, S.w.civ, yr, h), nationExtrasEl(st, S.w.civ, yr, h, (i) => [S.w.world.cell.lon[i], -S.w.world.cell.lat[i]])));
+  const book = encyclopediaEl(S.w.civ, st.id, yr, h, S.w.world);
   // 同じ日付・同じ題の出来事は 1 件にまとめる（同じ文が何行も並ばないように）
   const uniq = (xs) => { const seen = new Set(); return xs.filter((e) => { const k = `${e.date?.year}.${e.date?.month}|${e.title}`; if (seen.has(k)) return false; seen.add(k); return true; }); };
   const aff = uniq(stateEvents(c, st.id, "affairs", { years: 25, limit: 40 })).slice(0, 20), amb = uniq(stateEvents(c, st.id, "ambient", { years: 25, limit: 30 })).slice(0, 15);
-  return h("div", { class: "v-ndata", id: "nv-data" }, ...nationArticle(st, F).flatMap((sec) => [H3(sec.title), ...sec.paras.map((t) => h("p", { class: "v-art-p" }, t))]), H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl, ldEl),
-    H3("国家運営の出来事"), eventList(c, aff, "最近の出来事はありません（古い出来事は失われることがあります）"),
-    h("details", { class: "v-fold" }, h("summary", {}, `その他の出来事（${amb.length} 件・使節・天文・祭礼など）`), eventList(c, amb, "ありません")));
+  const page = (...n) => h("div", { class: "v-ndata" }, ...n);
+  const art = nationArticle(st, F).map((sec) => [["政治", "社会"].includes(sec.title) ? "政治と社会" : sec.title, [page(H3(sec.title), ...sec.paras.map((t) => h("p", { class: "v-art-p" }, t)))]]);
+  return [
+    ...art,
+    ["概要", [page(H3("国の基礎データ"), h("div", { class: "v-kv2" }, ...rows, nbEl, alEl))]],
+    ["元首と王家", [page(reigns, royal)]],
+    ["歴史", [page(book)]],
+    ["出来事", [page(H3("国家運営の出来事"), eventList(c, aff, "最近の出来事はありません（古い出来事は失われることがあります）"),
+      h("details", { class: "v-fold" }, h("summary", {}, `その他の出来事（${amb.length} 件・使節・天文・祭礼など）`), eventList(c, amb, "ありません")))]],
+  ];
+}
+/* 歴代為政者の表。行を押すと人物のページ。狭い画面では 1 人 1 枚のカードになる（css/nation.css） */
+function reignTable(st) {
+  const c = S.w.civ, cols = ["代", "添え名", "名前", "家", "続柄", "生年", "没年", "在位", "即位の経緯", "終わり方", "戦争", "元号・摂政"];
+  const rows = st.reigns.map((r, i) => {
+    const f = c.figures?.[r.figureId] ?? c.figArchive?.[r.figureId], until = r.to != null ? yr(r.to) : st.alive === false ? "滅亡" : "現在";
+    const cells = [String(r.seq), epithetOf(r, c.monthIndex) || "—", f ? personLinkEl({ id: r.figureId, name: r.name }) : r.name, r.house ?? "—", kinOf(r, st.reigns[i - 1]), r.bornAt == null ? "—" : yr(r.bornAt), f?.diedAt == null ? "—" : yr(f.diedAt),
+      `${yr(r.from)}〜${until}（${Math.floor(((r.to ?? c.monthIndex) - r.from) / 12)}年）`, r.how, r.end ?? "—", r.wars?.length ? `${r.wars.length}件` : "—", [r.era && `${r.era}元号`, r.regent && `${r.regent.title} ${r.regent.name}`].filter(Boolean).join("／") || "—"];
+    return h("tr", f ? { onclick: (e) => { if (e.target.tagName !== "A") openPerson(r.figureId); }, style: "cursor:pointer" } : {}, ...cells.map((v, k) => h("td", { "data-label": cols[k] }, v)));
+  });
+  return h("div", { class: "v-reigns" }, h("div", { class: "v-mut" }, "歴代為政者"), h("table", {}, h("thead", {}, h("tr", {}, ...cols.map((t) => h("th", {}, t)))), h("tbody", {}, ...rows)));
 }
 function personLinkEl(f) { const a = h("a", { href: "#", class: "lk", onclick: (e) => { e.preventDefault(); openPerson(f.id); } }, f.name); return a; }
 export { personLink };

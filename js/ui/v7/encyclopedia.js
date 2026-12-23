@@ -2,7 +2,7 @@
 import { buildLedger } from "../../core/civ/ledger.js";
 import { buildArticle } from "../../core/civ/article.js";
 
-export function encyclopediaEl(civ, startId, yr, h) {
+export function encyclopediaEl(civ, startId, yr, h, world = null) {
   const body = h("div", {}), hits = h("div", {}), history = [];
   let ledger = null;
   const link = (id) => { const a = h("a", { href: "#" }, ledger.get(id)?.name ?? "?"); a.addEventListener("click", (ev) => { ev.preventDefault(); open(id); }); return a; };
@@ -10,7 +10,7 @@ export function encyclopediaEl(civ, startId, yr, h) {
     if (!back) history.push(id);
     const prev = h("button", {}, "前の記事へ"); prev.addEventListener("click", () => { history.pop(); open(history.at(-1), true); });
     body.replaceChildren(h("h4", {}, ledger.get(id)?.name ?? ""), history.length > 1 ? prev : "",
-      ...buildArticle(civ, ledger, id, yr).map((s) => h("div", {}, h("div", { class: "v-mut" }, s.title), ...s.lines.map((l) => h("p", {}, ...l.map((part) => (part.ref ? link(part.ref) : part)))))));
+      ...buildArticle(civ, ledger, id, yr, world).map((s) => h("div", {}, h("div", { class: "v-mut" }, s.title), ...s.lines.map((l) => h("p", {}, ...l.map((part) => (part.ref ? link(part.ref) : part)))))));
   };
   const jump = (label, fn) => { const b = h("button", {}, label); b.addEventListener("click", fn); return b; };
   const marks = new Set(), list = (items) => hits.replaceChildren(...(items.length ? items.map((x) => h("div", {}, `${x.kind}: `, link(x.id))) : [h("p", {}, "該当なし")]));

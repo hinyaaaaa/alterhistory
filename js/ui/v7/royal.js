@@ -16,7 +16,8 @@ export function royalEl(st, civ, yr, h) {
   const warName = (w) => {
     if (w.endedAt == null) return `${foes(w)}との戦争`;
     const won = w.outcome === (w.sides.a.includes(st.id) ? "aggressor_victory" : "defender_victory");
-    return `${town(w.defender)}${w.endedAt - w.startedAt >= 60 ? "大戦" : "の役"}${w.outcome && !won ? "（こちらでは「受難の年」）" : ""}`;
+    const name = `${town(w.defender)}${w.endedAt - w.startedAt >= 60 ? "大戦" : "の役"}`;
+    return w.outcome && !won ? `${name}（こちらでは「${yr(w.endedAt)}の敗戦」）` : name;
   };
   const fold = (title, ...body) => h("details", {}, h("summary", {}, title), ...body);
   const during = (r, w) => w.startedAt <= (r.to ?? now) && (w.endedAt ?? now) >= r.from;
@@ -28,7 +29,7 @@ export function royalEl(st, civ, yr, h) {
     const depth = new Map();
     const members = Object.values(civ.figures ?? {}).filter((f) => f.diedAt == null && civ.houses?.[f.houseId]?.name === house);
     return fold(`${house}（${rs.length}代）`,
-      h("p", {}, `始祖: ${rs[0].name}／王位にあった期間: ${span(rs[0].from, rs.at(-1).to)}／存命の一族: ${members.map((f) => f.name).join("、") || "記録なし"}`),
+      h("p", {}, `最初に位についた人: ${rs[0].name}／王位にあった期間: ${span(rs[0].from, rs.at(-1).to)}／存命の一族: ${members.map((f) => f.name).join("、") || "記録なし"}`),
       ...rs.map((r) => {
       const d = Math.max(0, ...(r.parents ?? []).map((p) => (depth.has(p) ? depth.get(p) + 1 : 0)));
       if (r.figureId) depth.set(r.figureId, d);

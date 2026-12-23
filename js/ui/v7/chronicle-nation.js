@@ -1,8 +1,8 @@
 /* 国のページの人物伝・都市・出来事の原因・同時代の窓。記録にある事実だけを出す */
-import { folkOf } from "../../core/civ/folk.js";
+import { folkOf, keepFolk, folkTie } from "../../core/civ/folk.js";
 import { relationOf } from "../../core/civ/kinship.js";
 
-export function nationExtrasEl(st, civ, yr, h) {
+export function nationExtrasEl(st, civ, yr, h, geo = null) {
   const fold = (title, ...body) => h("details", {}, h("summary", {}, title), ...body);
   const miOf = (d) => civ.monthIndex - ((civ.date.year - d.year) * 12 + civ.date.month - d.month);
   const rulers = new Set((st.reigns ?? []).map((r) => r.figureId));
@@ -21,7 +21,9 @@ export function nationExtrasEl(st, civ, yr, h) {
     s.nameHistory?.length > 1 ? h("p", {}, `呼び名の移り変わり: ${s.nameHistory.map((n) => n.name ?? n).join(" → ")}`) : ""));
 
   const town = cities[0], folk = h("div", {});
-  if (town) folk.replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => { const p = folkOf(civ, town, st.id, i, yr); return h("p", {}, `${p.name}（${p.age}歳・${p.job}・${town.name}）${p.lived}。${p.note}`); }));
+  if (town) folk.replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => { const p = folkOf(civ, town, st.id, i, yr); const keep = h("button", {}, "記録に残す"); keep.addEventListener("click", () => { keepFolk(civ, p, st.id); keep.disabled = true; keep.textContent = "記録した"; });
+    const tie = folkTie(civ, p, st.id); return h("p", {}, `${p.name}（${p.age}歳・${p.job}・${town.name}）${p.lived}。${tie ? `${tie}。` : ""}残るもの: ${p.note} `, keep); }),
+    ...(civ.folk ?? []).filter((q) => q.stateId === st.id).map((q) => h("p", { class: "v-mut" }, `記録済み（${yr(q.at)}）: ${q.name}・${q.job}。${q.lived}`)));
 
   const byId = new Map(civ.events.map((e) => [e.eventId, e]));
   const causal = civ.events.filter((e) => JSON.stringify(e.participants ?? []).includes(`"${st.id}"`) && (e.why || e.causes?.some((c) => byId.has(c.targetId)))).slice(-40).reverse();
@@ -47,7 +49,23 @@ export function nationExtrasEl(st, civ, yr, h) {
   const slider = froms.length ? h("input", { type: "range", min: String(Math.min(...froms)), max: String(civ.monthIndex), step: "12", value: String(civ.monthIndex), style: "width:100%", "aria-label": "年" }) : null;
   if (slider) { slider.addEventListener("input", () => show(Number(slider.value))); show(civ.monthIndex); }
 
+  // 領土の移り変わり: 10 年ごとの記録を、年を動かして見る
+  let mapEl = null;
+  if (st.series?.length > 1 && geo) {
+    const NS = "http://www.w3.org/2000/svg", all = [...new Set(st.series.flatMap((s) => s.cells))], pts = new Map(all.map((c) => [c, geo(c)]));
+    const xs = [...pts.values()].map((p) => p[0]), ys = [...pts.values()].map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), wd = Math.max(1, Math.max(...xs) - x0), ht = Math.max(1, Math.max(...ys) - y0), dot = Math.max(wd, ht) / 40;
+    const svg = document.createElementNS(NS, "svg"), cap = h("p", {});
+    svg.setAttribute("viewBox", `${x0 - dot} ${y0 - dot} ${wd + dot * 2} ${ht + dot * 2}`); svg.setAttribute("style", "width:100%;max-height:260px");
+    const draw = (i) => { const s = st.series[i]; cap.textContent = `${yr(s.at)}: ${s.cells.length}区画`; svg.replaceChildren(...s.cells.map((c) => { const [x, y] = pts.get(c), el = document.createElementNS(NS, "circle"); el.setAttribute("cx", x); el.setAttribute("cy", y); el.setAttribute("r", dot); el.setAttribute("fill", "currentColor"); return el; })); };
+    const bar = h("input", { type: "range", min: "0", max: String(st.series.length - 1), value: String(st.series.length - 1), style: "width:100%", "aria-label": "領土の年" });
+    bar.addEventListener("input", () => draw(Number(bar.value))); draw(st.series.length - 1);
+    mapEl = fold("領土の移り変わり", bar, cap, svg);
+  }
+  const schools = Object.values(civ.lore ?? {}).filter((x) => x.stateId === st.id && x.type === "school");
+
   return h("div", {},
+    mapEl ?? "",
+    schools.length ? fold("師弟図", ...schools.map((s) => h("div", {}, h("div", {}, s.name), ...(s.heads ?? [{ name: s.founder }]).map((q, i) => h("div", { style: `padding-left:${Math.min(i, 8)}em` }, `${i ? "└ " : ""}${q.name}`))))) : "",
     town ? fold("町の人びと", folk) : "",
     lives.length ? fold(`人物伝（${lives.length}人）`, ...lives) : "",
     cityEls.length ? fold(`都市（${cityEls.length}）`, ...cityEls) : "",

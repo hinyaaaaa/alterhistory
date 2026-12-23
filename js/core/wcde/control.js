@@ -47,7 +47,7 @@ export const EDITABLE_STATE_FIELDS = Object.freeze(Object.keys(FIELDS));
 export function creatorEditState(w, { stateId, changes }) {
   const { civ } = w, st = civ.states[stateId]; if (!st?.alive) return fail("その国家は存在しません"); if (!changes || typeof changes !== "object" || !Object.keys(changes).length) return fail("変更がありません");
   const plan = []; for (const [k, raw] of Object.entries(changes)) { const f = FIELDS[k]; if (!f) return fail(`「${k}」は創造主の直接編集の対象ではありません（編集できる項目: ${EDITABLE_STATE_FIELDS.join("・")}）`); const v = f.check(raw); if (v == null) return fail(`「${k}」の値が不正です`); plan.push([k, f, v]); }
-  const done = []; for (const [k, f, v] of plan) { const before = f.get(st); f.set(st, v); if (k === "leader.name") { st.leader.name = v; st.leader.renamedByCreator = true; /* 別人への交代ではなく、同じ人物の名前の変更として人物の記録へ反映する（people.js） */ } done.push({ targetId: stateId, property: k, before, after: v }); }
+  const done = []; for (const [k, f, v] of plan) { const before = f.get(st); f.set(st, v); if (k === "leader.name") { st.leader.name = v; st.leader.renamedByCreator = true; st.leader.keepName = true; delete st.leader.parts; /* 別人への交代ではなく、同じ人物の名前の変更として人物の記録へ反映する（people.js） */ } done.push({ targetId: stateId, property: k, before, after: v }); }
   (civ.wcde.edits ??= []).push(...done.map((d) => ({ at: civ.monthIndex, authority: "creator_intervention", ...d }))); if (civ.wcde.edits.length > 2000) civ.wcde.edits.splice(0, civ.wcde.edits.length - 2000);
   // v6.1.0 M7: 創造主の直接編集は、介入の台帳（civ.wcde.edits）にだけ残す。世界の事実の出来事（civ.events）とは混ぜない
   w.sim.ctx._byState = null; return { ok: true, edited: done.map((d) => d.property) };

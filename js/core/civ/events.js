@@ -43,5 +43,9 @@ export function makeEvent(civ, ids, { kind, title, participants = [], location =
   if (war && war.endedAt != null) { ev.outcome = war.outcome ?? "ended"; if (war.casualties) ev.losses = { casualties: Math.round(war.casualties) }; }
   if (facts?.deaths > 0) ev.losses = { ...ev.losses, deaths: Math.round(facts.deaths) };
   if (why) ev.why = why; // v6.20.1: 先行する出来事がなくても、起きた理由（シミュレーションが知っている直接の条件）を一言で残す。推測ではなく、その処理が実際に使った条件だけを書く
+  if (civ.names2 && !ev.location) { // 場所の指定がない出来事は、当事国の都に置く
+    const s = participants.map((p) => civ.states?.[p.entityId]).find(Boolean), cell = civ.groups?.[s?.capitalGroupId]?.cell;
+    if (cell != null) ev.location = { cell };
+  }
   civ.events.push(ev); return ev;
 }
