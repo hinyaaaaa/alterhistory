@@ -833,15 +833,16 @@ export class MapView {
       for (const s of Object.values(civ.settlements)) {
         if (s.pop < 800) continue;
         // v7.7: 大きな集落ほど先に（遠くからでも）見え、小さな集落は拡大したときに現れる。丸の大きさも人口に応じて変える（均一に散らばって見えないように）
-        const kd = Math.min(2.8, Math.max(0.6, 2.8 - Math.log10(s.pop / 800) * 1.6)); if (k < kd - 0.1) continue;
+        const kd = Math.min(2.8, Math.max(0.6, 2.8 - Math.log10(s.pop / 800) * 1.6)); if (k < kd + 0.7) continue;
         const [x, y] = geo.proj(...sitePos(geo, s.cell)),
           big = s.stage === "city",
-          r = (1.6 + Math.min(2.4, Math.max(0, Math.log10(s.pop / 800) * 1.25)) + (big ? 0.6 : 0)) / sk;
+          r = (1 + Math.min(1.2, Math.max(0, Math.log10(s.pop / 800) * 0.6)) + (big ? 0.4 : 0)) / sk;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
+        ctx.globalAlpha = 0.75; ctx.lineWidth = 0.8 / sk;
         ctx.fillStyle = LABEL_LIGHT;
         ctx.fill();
-        ctx.strokeStyle = "#2a2018";
+        ctx.strokeStyle = "rgba(42,32,24,.6)";
         ctx.stroke();
         if (big) {
           ctx.beginPath();
@@ -849,13 +850,14 @@ export class MapView {
           ctx.fillStyle = "#2a2018";
           ctx.fill();
         }
+        ctx.globalAlpha = 1;
       }
     }
     if (L.has("cities")) { // v7.5 A: 首都は拡大率が低くても必ず見分けられる（二重の輪と星。担当国は大きく・金色。国名を添える）
       const me = this.me ?? null; ctx.lineJoin = "round";
       for (const st of Object.values(civ.states)) {
         if (!st.alive) continue; const g = civ.groups[st.capitalGroupId], c = g ? (civ.settlements[g.settlementId]?.cell ?? g.cell) : null; if (c == null) continue;
-        const [x, y] = geo.proj(...sitePos(geo, c)), mine = st.id === me || st.player, r = (mine ? 6.2 : 4.6) / sk, col = colorOf(st.id);
+        const [x, y] = geo.proj(...sitePos(geo, c)), mine = st.id === me || st.player, r = (mine ? 5.4 : 3.4) / sk, col = colorOf(st.id);
         ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, TAU); ctx.lineWidth = 2.2 / sk; ctx.strokeStyle = "rgba(20,16,10,.9)"; ctx.stroke(); ctx.lineWidth = 1.2 / sk; ctx.strokeStyle = mine ? "#e8c76a" : col; ctx.stroke();
         ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = mine ? "#ffe9a0" : LABEL_LIGHT; ctx.fill(); ctx.lineWidth = 1 / sk; ctx.strokeStyle = "#2a2018"; ctx.stroke();
       }

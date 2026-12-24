@@ -89,7 +89,7 @@ export function actionsScreen(st, mine) {
   const rows = list.filter((x) => x.def.kind === kind).sort((a, b) => (!!a.reason - !!b.reason) || (!!b.near - !!a.near) * (a.missing?.length && b.missing?.length ? 1 : 0) || b.relevance - a.relevance || (a.def.id < b.def.id ? -1 : 1));
   if (!rows.length) { root.append(Mut(`この時代に${kindLabel[kind]}ことは、まだできません。技術ツリーの技術を採用すると増えます。`)); return root; }
   if (kind === "law") {
-    for (const c of [...new Set(rows.map((x) => x.def.cat))]) root.append(H3(LAW_CATS[c] ?? c, st.laws?.[c] ? `いま: ${LAWS[c][st.laws[c].id]?.ja}` : "未制定"), h("div", { class: "v-agrid2" }, ...rows.filter((x) => x.def.cat === c).map((x) => card(st, mine, x))));
+    for (const c of [...new Set(rows.map((x) => x.def.cat))]) root.append(H3(LAW_CATS[c] ?? c, `どれか1つ・${st.laws?.[c] ? `いま: ${LAWS[c][st.laws[c].id]?.ja}` : "未制定"}`), h("div", { class: "v-agrid2" }, ...rows.filter((x) => x.def.cat === c).map((x) => card(st, mine, x))));
   } else root.append(h("div", { class: "v-agrid2" }, ...rows.map((x) => card(st, mine, x))));
   return root;
 }

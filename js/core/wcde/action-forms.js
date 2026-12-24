@@ -9,6 +9,7 @@ import { addCohort, dominant } from "../civ/cohorts.js";
 import { RELIGION_KINDS, makeNameJa } from "../civ/culture.js";
 import { provinceNameOf } from "./domains/regions.js";
 import { INST } from "./laws.js";
+import { ERA_ACTIONS } from "./nation-actions-era.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const clean = (v, max = 24) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
@@ -65,6 +66,23 @@ const S = (id, ...f) => ({ fields: f, intro: null, id });
 const opt = (s) => s.split("/").map((x) => [x, x]);
 
 // ---- 行動ごとの中身。キーは行動 ID。無い行動は、決める中身がなく、押すだけで着手する
+// 憲法の条文。選択肢ごとに効果が違う（千分率: 安定 s・税収 t・技術 k・軍事 m）
+export const CONSTITUTION = {
+  type: ["憲法の型", { 欽定憲法: { s: 8, m: 6 }, 民定憲法: { s: 6, k: 6 }, 協約憲法: { s: 10 }, 連邦憲章: { t: 8, s: 4 }, 神権法典: { s: 12, k: -8 }, 人民憲法: { t: 6, m: 8, s: -2 } }],
+  head: ["元首の権限", { 親政: { m: 8, s: -4 }, 大臣の補佐が必要: { s: 4 }, 象徴にとどめる: { s: 6, m: -4 } }],
+  house: ["議会", { 置かない: { m: 4, s: -6 }, 一院制: { t: 4 }, 二院制: { s: 6, t: -2 }, 身分制の議会: { s: 3 } }],
+  vote: ["選ぶ人", { 世襲と任命: { m: 3 }, 納税者: { t: 6 }, 成人男子: { s: 4 }, すべての成人: { s: 8, k: 4 } }],
+  local: ["地方", { 中央が任命: { t: 8, s: -3 }, 地方が選ぶ: { s: 5, t: -3 }, 自治を保障: { s: 8, t: -6, m: -3 } }],
+  faith: ["信仰", { 国教を定める: { s: 6, k: -5 }, 政教分離: { k: 8 }, 信教の自由: { t: 5, s: 2 } }],
+  rights: ["民の権利", { 定めない: { m: 3, s: -3 }, 財産の保護: { t: 8 }, 言論と集会: { k: 8, s: -2 }, 生存の保障: { s: 9, t: -8 } }],
+  army: ["軍の統帥", { 元首が統帥: { m: 8 }, 内閣が統帥: { s: 3 }, 議会の承認が必要: { s: 6, m: -5 } }],
+  amend: ["改正の難しさ", { たやすい: { k: 4, s: -4 }, 特別な多数: { s: 4 }, 改正を禁じる: { s: 9, k: -8 } }],
+};
+function constitutionFx(p) {
+  const out = { stab: 0, tax: 0, tech: 0, mil: 0 }, K = { s: "stab", t: "tax", k: "tech", m: "mil" };
+  for (const [k, [, o]] of Object.entries(CONSTITUTION)) for (const [a, v] of Object.entries(o[p[k]] ?? {})) out[K[a]] += v / 1000;
+  return out;
+}
 export const FORMS = {
   // ===== 法・制度
   "law.religion.state": { intro: "どの宗教を国の宗教にするかを決めます。国民の宗教から選ぶか、新しい宗教を興します。", fields: [
@@ -80,7 +98,7 @@ export const FORMS = {
   "law.education.compulsory": { intro: "義務教育の年数と教える言葉を決めます。", fields: [RNG("years", "年数", 2, 10, 6, "年"), SEL("lang", "授業の言語", opt("公用の言語/各地の言語"))] },
   "law.suffrage.census": { intro: "選挙に参加できる条件を決めます。", fields: [SEL("by", "条件", opt("財産/納税額/身分")), RNG("age", "年齢", 18, 35, 25, "歳")] },
   "law.suffrage.universal": { intro: "普通選挙の範囲を決めます。", fields: [RNG("age", "年齢", 18, 25, 20, "歳"), SEL("women", "女性の参政", opt("認める/認めない"))] },
-  "law.constitution.written": { intro: "憲法の名と、盛り込む条項を決めます。", fields: [T("name", "憲法の名", (c, s) => `${s.name}憲法`, { max: 24 }), MUL("articles", "条項", opt("君主の権限の制限/基本的人権/議会の権限/司法の独立/地方の権利/改正の手続き"), opt("君主の権限の制限/基本的人権/議会の権限/改正の手続き").map((x) => x[0]))] },
+  "law.constitution.written": { intro: "憲法の名と、盛り込む条項を決めます。", fields: [T("name", "憲法の名", (c, s) => `${s.name}憲法`, { max: 24 }), ...Object.entries(CONSTITUTION).map(([k, [ja, o]]) => SEL(k, ja, Object.keys(o).map((x) => [x, x]))), MUL("articles", "条項", opt("君主の権限の制限/基本的人権/議会の権限/司法の独立/地方の権利/改正の手続き"), opt("君主の権限の制限/基本的人権/議会の権限/改正の手続き").map((x) => x[0]))] },
   "law.structure.centralized": { intro: "中央集権化の仕組みを決めます。", fields: [SEL("gov", "地方の長", opt("中央が任命する/軍人を任命する/世襲を残す")), SEL("council", "地方の議会", opt("廃止する/諮問のみ残す"))] },
   "law.structure.devolved": { intro: "自治を認める地域の区切りと、委ねる権限を決めます。", fields: [{ k: "divisions", label: "自治地域", t: "divisions", kind: "devolved", powers: true }] },
   "law.structure.federal": { intro: "連邦を構成する地域の区切りと、中央と構成単位の権限を決めます。", fields: [{ k: "divisions", label: "連邦の構成", t: "divisions", kind: "federal", powers: true }] },
@@ -153,6 +171,9 @@ const PLAN = { "plan.railway": ["首都と港/炭鉱と工業地帯/国境の要
   "plan.sewerage": ["首都/大都市/全都市", "下水道"], "plan.telecom": ["首都と主要都市/国境へ/全国", "通信網"], "plan.fortress_line": ["最も脅かされる国境/全国境/要地の都市", "国境要塞線"] };
 for (const [id, [s, nmj]] of Object.entries(PLAN)) FORMS[id] = { intro: "事業を進める順序と名前を決めます。", fields: [T("name", "事業の名", nmj), SEL("first", "着手の順", opt(s))] };
 
+// 時代の行動は「どこまで徹底するか」を決める。効果の大きさが変わる（laws.js の lawFxOf）
+export const ERA_SCALE = Object.freeze({ 緩やかに: 0.5, 標準: 1, 徹底する: 1.5 });
+for (const [id] of ERA_ACTIONS) FORMS[`era.${id}`] = { intro: "どこまで徹底するかを決めます。", fields: [SEL("scale", "徹底の度合い", Object.keys(ERA_SCALE).map((x) => [x, x]), "標準")] };
 export const formOf = (id) => FORMS[id] ?? null;
 export const hasForm = (id) => !!FORMS[id];
 
@@ -277,7 +298,8 @@ export function applyDetail(ctx, st, d, payload) {
     case "law.language.official": st.officialLanguages = [p.language]; break;
     case "law.language.plural": st.officialLanguages = [...p.languages]; break;
     case "law.nationality.plural": case "law.culture.protection": st.protectedCultures = [...new Set([...(st.protectedCultures ?? []), ...p.cultures])]; break;
-    case "law.constitution.written": st.constitution = { name: p.name, articles: [...p.articles], since: mi }; break;
+    case d.id.startsWith("era.") && d.id: (st.instScale ??= {})[d.id.slice(4)] = ERA_SCALE[p.scale] ?? 1; break;
+    case "law.constitution.written": st.constitution = { name: p.name, articles: [...p.articles], clauses: Object.fromEntries(Object.keys(CONSTITUTION).map((k) => [k, p[k]])), fx: constitutionFx(p), since: mi }; break;
     case "law.structure.centralized": if (st.divisions) { st.formerDivisions = st.divisions; st.divisions = null; } break;
     case "law.structure.federal": case "law.structure.devolved": case "law.admin.districts": applyDivisions(ctx, st, d, p.divisions); break;
     case "dec.sacred_kingship": st.sacredKingship = { religionId: p.religion.id, title: p.title, since: mi }; break;

@@ -1,3 +1,4 @@
+import { watchFall } from "../v7/fall.js";
 // AlterHistory v6 UI。モック（alterhistory-v6-ui-mock.html）の意匠と構成（左ハブ・開閉パネル・地図・コールアウト・右のニュースと時間）に、実データと実コマンドを接続したもの。
 //   ・左: ハブ（地理・国家・戦争・外交・文化・言語・宗教・統計・創造主・世界設定）／中央: 地図（上部中央に時計）。ニュースはコールアウトとトーストで出す（v6.3.0 で右のニュース欄・年表・検索・凡例を廃止）。
 //   ・UI は WorldState を直接変えない。成功した Command の結果を、読み取りモデルへ反映するだけ。
@@ -204,6 +205,7 @@ function closeAny() {
   render();
 }
 function render() {
+  queueMicrotask(watchFall);
   if (!$("#v7")) return;
   renderTop();
   renderRail();

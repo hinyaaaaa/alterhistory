@@ -23,7 +23,7 @@ import { TRIGGERS } from "./arcs-data.js"; // v7.5.0: 因果の連鎖
 import { eraOf } from "./era.js";
 import { modelProb } from "./covert.js";
 import { stepSituations } from "./situations.js";
-import { stepActions } from "./nation-actions.js"; // v7.6.1: 国家行動（法・決断・交渉・行政命令・国家計画） // v7.6.1: 局面（段階を持って進み、世界に状態を残す出来事）
+import { stepActions, stepAiInitiative } from "./nation-actions.js"; // v7.6.1: 国家行動（法・決断・交渉・行政命令・国家計画） // v7.6.1: 局面（段階を持って進み、世界に状態を残す出来事）
 export { eraOf };
 /** v7.5 A: 出来事の分類。"affairs"（国家運営に関わる。既定）／"ambient"（直接関わらない: 使節の到着・日食・祭礼など）。
  *  引数は civ.events の記録（kind と facts.eventId で判定）・種類の文字列・カタログの id のどれでもよい */
@@ -202,7 +202,7 @@ function arcTriggers(ctx, st) {
 export function stepEvents(ctx) {
   const { civ } = ctx; if (!civ.options.wcde) return; const mi = civ.monthIndex, live = isLive(civ), pend = pendingOf(civ).length > 0;
   for (const id of Object.keys(civ.states)) {
-    const st = civ.states[id]; if (!st.alive) continue; if (st.scar) decayScars(st); arcTriggers(ctx, st); stepSituations(ctx, st); stepActions(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
+    const st = civ.states[id]; if (!st.alive) continue; if (st.scar) decayScars(st); arcTriggers(ctx, st); stepSituations(ctx, st); stepAiInitiative(ctx, st); stepActions(ctx, st); const q = st.evq?.find((x) => x.at <= mi);
     if (q) { if (st.player && live && pend) continue; st.evq = st.evq.filter((x) => x !== q); const ev = EVENT_BY_ID[q.id]; if (ev) { const cx = contextOf(ctx, st); if (eligible(ev, st, cx, true)) fire(ctx, st, ev, cx, q.par ?? null); } continue; }
     let go = false;
     if (st.player) { if (pend && live) continue; if (mi - (st.evLast ?? -99) < 12) continue; go = U(civ, st.id, mi, "roll") < annualRate(st, 2) / 12; }

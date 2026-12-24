@@ -3,6 +3,7 @@ import { ppl } from "./common.js";
 //   情報: 旗・国名・成立年・政体・指導者・主要指標・文化／宗教／言語の構成・支持勢力。国名・政体・指導者・国旗はいつでも変えられ、代償が出る（identity.js）。
 import { regimePreview } from "../../core/wcde/org.js";
 import { nationData } from "../v7/nation-data.js";
+import { guardButton } from "../v7/fall.js";
 import { pager } from "../v7/pager.js";
 import { situationPanel } from "../v7/situation.js";
 import { personLink } from "../v7/person-view.js";
@@ -334,7 +335,7 @@ export function tInfoV(st, mine) {
   out.append(
     pager([
       ["概要", []],
-      ["状況", [...head, safe(() => situationPanel(st), null)]],
+      ["状況", [...head, st.player ? guardButton(st) : null, safe(() => situationPanel(st), null)]],
       ["政治と社会", [comps, factionsView(st)]],
       ...safe(() => nationData(st), []),
     ]),

@@ -15,6 +15,7 @@ import { applyToken, readyFor } from "./situations.js";
 import { migrateFocus } from "./policy-migration.js";
 import { negotiateTreaty, treatyFeasible } from "./negotiation.js";
 import { NODE } from "../civ/techtree.js";
+import { RETIRED_ACTIONS } from "./nation-actions-era.js";
 import { FORMS, defaultPayload, sanitizePayload, applyDetail } from "./action-forms.js"; // v7.11: 行動の中身
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -78,8 +79,10 @@ export function blockReason(ctx, st, d, comp = null) {
 export function listActions(ctx, st) {
   const era = eraOf(st), comp = compositionOf(ctx, st), pr = pressureOf(ctx, st), out = [];
   for (const d of NATION_ACTIONS) {
-    if (era > d.e[1]) continue; const miss = missingTech(st, d); if (miss.length && d.e[0] - era > 1 && !isNear(st, d)) continue; // 先の行動は、時代が近いか、あと一歩の技術で解禁できるものだけ予告に出す
-    const reason = blockReason(ctx, st, d, comp), m = marginOf(st, d), rel = d.press.length ? Math.max(...d.press.map((k) => pr[k] ?? 0)) : 0;
+    if (era > d.e[1] || RETIRED_ACTIONS.has(d.id) || (!d.tech?.length && era < d.e[0])) continue; const miss = missingTech(st, d); if (miss.length && d.e[0] - era > 1 && !isNear(st, d)) continue; // 先の行動は、時代が近いか、あと一歩の技術で解禁できるものだけ予告に出す
+    if (miss.length || (d.id.startsWith("era.") && era < d.e[0])) continue; // v7.19.5: 今の技術で選べないものは出さない
+    const reason = blockReason(ctx, st, d, comp); if (reason === "すでに敷かれている" || reason === "すでに設けている") continue;
+    const m = marginOf(st, d), rel = d.press.length ? Math.max(...d.press.map((k) => pr[k] ?? 0)) : 0;
     out.push({ def: d, reason, margin: m, p: successRate(m), months: monthsFor(d, m), cost: costOf(st, d), mcost: mcostOf(st, d), relevance: Math.round(rel * 100) / 100, stance: stanceOf(d), missing: miss, near: miss.length ? isNear(st, d) : false });
   }
   return out;
@@ -140,6 +143,16 @@ function complete(ctx, st, act) {
 }
 
 /** 月次（国ごとに 1 回）。毎月の費用・成就・停滞 */
+/** 毎月の本番処理からだけ呼ぶ（stepActions は進行中の行動を進めるだけ） */
+export function stepAiInitiative(ctx, st) {
+  // v7.19.6: アルゴリズム国家は、手が空いていれば年に一度、国ごとの好みで行動を起こすことを考える
+  if (!st.player && st.alive && !st.act?.length && ctx.civ.monthIndex % 12 === hashSeed(st.id) % 12 && U(ctx.civ, "yearly", st.id, ctx.civ.monthIndex) < 0.6) {
+    const taste = (d) => U(ctx.civ, "taste", st.id, d.id);
+    const pick = listActions(ctx, st).filter((x) => x.def.ai && !x.reason && x.def.kind !== "talks" && x.margin >= -0.25 && st.treasury >= costOf(st, x.def) * 2 && !(x.def.kind === "law" && (st.catLock?.[x.def.cat] ?? 0) > ctx.civ.monthIndex))
+      .sort((a, b) => taste(b.def) + 0.5 * b.relevance - taste(a.def) - 0.5 * a.relevance)[0];
+    if (pick) startAction(ctx, st, pick.def.id, { via: "ai" });
+  }
+}
 export function stepActions(ctx, st) {
   if (st.focus) { const r = migrateFocus(st, ctx.civ.monthIndex); if (r) makeEvent(ctx.civ, ctx.ids, { kind: "national_action", title: `${st.name}の国策は廃され、${r.moved}件が国の法・制度に移された${r.dropped ? `（${r.dropped}件は取り下げ）` : ""}`, participants: [{ entityId: st.id, role: "state" }], causes: [], facts: { key: "policy_migration", stage: "done", moved: r.moved, dropped: r.dropped } }); } // v7.6.1: 国策の廃止。旧来のセーブの国策を、法・制度へ移す
   // v7.10: 技術の採用で新しく起こせるようになった行動を、操作する国（プレイヤー）へ知らせる。初回と旧セーブは黙って現状を記録する
@@ -178,7 +191,7 @@ function aiCandidates(ctx, st) {
   for (const x of listActions(ctx, st)) {
     const d = x.def; if (!d.ai || x.reason || d.kind === "talks" || x.relevance < AI_MIN_REL) continue;
     if (d.kind === "law" && (st.catLock?.[d.cat] ?? 0) > mi) continue; if (x.margin < -0.25) continue; if (st.treasury < (d.cost ? costOf(st, d) * 2 : mcostOf(st, d) * 12)) continue;
-    const k = x.relevance * (0.7 + 0.3 * x.margin), f = {}; for (const [a, v] of Object.entries(d.ai)) f[a] = Math.round(v * k * 1000) / 1000;
+    const k = x.relevance * (0.7 + 0.3 * x.margin) * (0.3 + 1.4 * U(ctx.civ, "taste", st.id, d.id)) /* 国ごとの好み */, f = {}; for (const [a, v] of Object.entries(d.ai)) f[a] = Math.round(v * k * 1000) / 1000;
     out.push({ key: "national_action", target: null, opt: d.id, factors: f, eligible: true, reason: null, label: d.ja, _s: Object.values(f).reduce((a, b) => a + b, 0) });
   }
   return out.sort((a, b) => b._s - a._s || (a.opt < b.opt ? -1 : 1)).slice(0, 2).map(({ _s, ...c }) => c);

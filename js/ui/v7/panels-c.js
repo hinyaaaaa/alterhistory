@@ -1,3 +1,4 @@
+import { openDialog } from "./frame.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import { ppl } from "../v6/common.js";
 import { creatorBlock } from "./situation.js";
@@ -37,7 +38,6 @@ export function pWorldC() {
 /** 国々: 全国を同じ扱いで並べる表（見出しを押して並べ替え）。担当国を先頭に置かない */
 export function pNationsC() {
   const c = civ(), box = h("div", {}, H2("03", "国家一覧")), al = aliveStates();
-  box.append(Btn("国をつくる", () => openWizard({ mode: "creator", onDone: (r) => { S.sel = r.stateId; notify("ok", "新しい国が生まれました"); S.hooks.render(); } }), "", { wide: true, id: "cr-found2" }));
   const rows = al.map((s) => ({ id: s.id, s, name: s.name, pop: s.pop, treasury: s.treasury, stab: s.stability * 100, power: (() => { try { return totalPower(c, s); } catch { return 0; } })(), leg: s.politics ? effective(c, s, "legitimacy") * 100 : 0, __enter: () => { if (S.map) { S.map.hl = { type: "states", id: s.id }; S.map.draw(); } }, __leave: () => { if (S.map) { S.map.hl = null; S.map.draw(); } } }));
   const sort = (S.natSort ??= { k: "pop", d: -1 });
   const cols = [
@@ -70,12 +70,13 @@ export function pOverviewC() {
   box.append(H3("同盟", blocs.length ? `${blocs.length} 件` : "なし"));
   for (const b of blocs.slice(0, 12)) {
     const warring = b.members.some((id) => c.states[id].warIds?.some((w) => c.wars[w]?.status === "active"));
-    box.append(h("div", { class: "v-card", style: "margin-bottom:8px" }, h("div", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, h("b", { style: "font:700 14px var(--mi)" }, blocName(c, b)), warring ? h("span", { class: "v-tag v-t-h" }, "交戦中") : null, h("small", { class: "v-mut", style: "margin-left:auto" }, `${b.members.length}か国`)), ...b.members.slice(0, 8).map((id) => Row({ color: colorOf(id), title: c.states[id].name, onclick: () => S.hooks.select(id) }))));
+    box.append(h("details", { class: "v-card", style: "margin-bottom:8px" }, h("summary", { style: "display:flex;align-items:center;gap:8px;margin-bottom:6px" }, h("b", { style: "font:700 14px var(--mi)" }, blocName(c, b)), warring ? h("span", { class: "v-tag v-t-h" }, "交戦中") : null, h("small", { class: "v-mut", style: "margin-left:auto" }, `${b.members.length}か国`)), ...b.members.slice(0, 8).map((id) => Row({ color: colorOf(id), title: c.states[id].name, onclick: () => S.hooks.select(id) }))));
   }
   const tr = Object.values(c.treaties ?? {}).filter((t) => t.status === "active" || t.active);
   box.append(H3("条約", tr.length ? `${tr.length} 件` : "なし"));
   const TJ = { alliance: "同盟", defensive: "防衛協定", nonaggression: "不可侵", trade: "通商", passage: "軍の通行", garrison: "駐留", tariff: "関税", unequal: "不平等条約", border: "国境画定", sphere: "勢力圏", marriage: "婚姻", union: "連合", succession_pact: "継承協定", tribute: "朝貢", feudal: "封臣", protectorate: "保護" };
-  for (const t of tr.slice(0, 30)) { const ids = [t.a, t.b].filter((i) => c.states[i]); if (ids.length) box.append(Row({ color: colorOf(ids[0]), title: ids.map((i) => c.states[i].name).join(" と "), sub: TJ[t.type] ?? "条約", onclick: () => S.hooks.select(ids[0]) })); }
+if (tr.length) box.append(Btn("条約を全画面で見る", () => openDialog({ title: "条約", wide: true, build: () => h("div", { class: "v-treaties" }, ...tr.map((t) => h("div", { class: "v-card" }, h("b", {}, [t.a, t.b].map((i) => c.states[i]?.name).filter(Boolean).join(" と ")), h("small", { class: "v-mut" }, `${TJ[t.type] ?? "条約"}${t.since != null ? `・${Math.floor(t.since / 12)}年から` : ""}`)))) })));
+    for (const [type, list] of Object.entries(Object.groupBy(tr, (t) => t.type))) box.append(h("details", { class: "v-fold" }, h("summary", {}, `${TJ[type] ?? "条約"}（${list.length} 件）`), ...list.slice(0, 30).map((t) => { const ids = [t.a, t.b].filter((i) => c.states[i]); return ids.length ? Row({ color: colorOf(ids[0]), title: ids.map((i) => c.states[i].name).join(" と "), sub: TJ[t.type] ?? "条約", onclick: () => S.hooks.select(ids[0]) }) : null; }).filter(Boolean)));
   const rel = []; for (const x of al) for (const y of al) { const v = x.relations?.[y.id]; if (x.id < y.id && v != null && (v >= 20 || v <= -40)) rel.push({ x, y, v }); }
   box.append(H3("友好・敵対", rel.length ? `${rel.length} 組` : "なし"));
   for (const { x, y, v } of rel.sort((p, q) => Math.abs(q.v) - Math.abs(p.v)).slice(0, 30)) box.append(Row({ color: v > 0 ? "var(--bl)" : "var(--dn)", title: `${x.name} と ${y.name}`, sub: v > 0 ? "友好" : "敵対", onclick: () => S.hooks.select(x.id), onenter: () => { if (S.map) { S.map.hl = { type: "states", id: y.id, from: x.id }; S.map.draw(); } }, onleave: () => { if (S.map) { S.map.hl = null; S.map.draw(); } } }));
@@ -90,12 +91,13 @@ export function pIntervene() {
   const c = civ(), box = h("div", {}, H2("01", "コマンド")), al = aliveStates().sort((x, y) => y.pop - x.pop), tab = S.crTab ?? "state";
   box.append(Tabs([["state", "国"], ["disaster", "災厄"]], tab, (k) => { S.crTab = k; S.hooks.panel(); }));
   if (tab === "state") {
+    box.append(Btn("国をつくる", () => openWizard({ mode: "creator", onDone: (r) => { S.sel = r.stateId; notify("ok", "新しい国が生まれました"); S.hooks.render(); } }), "", { wide: true, id: "cr-found2" }));
     const pick = h("select", { id: "cr-state", class: "v-in", onchange: (e) => { S.crSel = e.target.value; S.hooks.panel(); } }, ...al.slice(0, 160).map((s) => h("option", { value: s.id, selected: s.id === (S.crSel ?? S.sel) }, s.name)));
     const st = c.states[S.crSel ?? pick.value];
     box.append(H3("対象の国"), h("div", { class: "v-fd" }, pick));
     if (st?.alive) {
       box.append(Mut(`${regimeJa(st)}・人口 ${ppl(st.pop)}・安定 ${Math.round(st.stability * 100)}`), h("div", { class: "v-acts", style: "margin-bottom:12px" }, Btn("担当する", () => { run({ type: "control.take", stateId: st.id }); S.sel = st.id; S.hub = "status"; S.hooks.render(); }, "g", { size: "s", id: "take-pick" }), Btn("国の詳細", () => S.hooks.select(st.id), "g", { size: "s" })));
-      box.append(legacy(h("div", { class: "crtarget" }, creatorBox(st), uprisingBox(st))), h("details", { class: "v-fold" }, h("summary", {}, "直接命令"), creatorBlock(st)));
+      box.append(legacy(h("div", { class: "crtarget" }, creatorBox(st), uprisingBox(st))), H3("直接命令"), creatorBlock(st));
     } else box.append(Mut("対象の国がありません。"));
   } else box.append(legacy(catastropheBox()));
   return box;

@@ -19,7 +19,7 @@ import { materialOf } from "./material.js";
 export const SEVERITY_KEYS = Object.freeze(["institutions", "memory", "cities", "land"]);
 export const SEVERITY_JA = Object.freeze({ institutions: "制度", memory: "記憶", cities: "都市", land: "土地" });
 export const PHASES = Object.freeze([{ key: "shock", ja: "衝撃", to: 5 }, { key: "scatter", ja: "散逸", to: 50 }, { key: "scavenge", ja: "拾い集め", to: 300 }, { key: "rebuild", ja: "再編", to: 600 }]);
-export const ENGEL_NAME = "均分の教え";
+export const ENGEL_NAME = "エンゲル教";
 export const RUIN_USABLE_YEARS = 300;
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), r2 = (x) => Math.round(x * 100) / 100;
 const U = (civ, ...p) => hashSeed(civ.historySeed, "aftermath", ...p) / 4294967296;

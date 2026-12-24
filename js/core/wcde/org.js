@@ -12,7 +12,7 @@ import { POLITY_LIST } from "./polity30.js";
 export const STATUSES = Object.freeze([["head", "国家元首"], ["gov", "政府首班"], ["leg", "立法府代表"], ["jud", "司法府代表"], ["mil", "最高軍事指揮官"], ["rel", "最高神祇官"]]);
 export const STATUS_JA = Object.freeze(Object.fromEntries(STATUSES));
 const FLAG = { head: "H", gov: "G", leg: "L", jud: "J", mil: "M", rel: "R" };
-export const LINK_KINDS = Object.freeze({ command: "指揮", appoint: "任命", oversee: "監督", fund: "予算", advise: "助言" }); // v7.12: 5 種類。指揮・任命は従来どおり／監督: 下の役職の不正・暴走を抑える（維持費がかかる）／予算: 財源を握り、下の役職の効きを支える／助言: 強制力のない知恵の流れ
+export const LINK_KINDS = Object.freeze({ command: "指揮", appoint: "任命", oversee: "監査", fund: "予算", advise: "助言" }); // v7.12: 5 種類。指揮・任命は従来どおり／監督: 下の役職の不正・暴走を抑える（維持費がかかる）／予算: 財源を握り、下の役職の効きを支える／助言: 強制力のない知恵の流れ
 export const HERED = Object.freeze(Object.fromEntries(POLITY_LIST.map((r) => [r.id, !!r.heredity])));
 export const ORG_MIN = 3, NAME_MAX = 24;
 const pad = (n, w) => String(n).padStart(w, "0");

@@ -1,3 +1,4 @@
+import { isGuarded } from "./guard.js";
 // v6.4.0: 担当国内の反乱・革命と、役職の組み替え。
 //   ・反乱は 5 つの型（民衆蜂起・軍のクーデター・諸侯・貴族の反乱・宗教反乱・分離独立運動）から選び、中心地を地図で選ぶ。規模は WCDE が決める（不満・勢力の支持・首都からの距離・戦争中か）。
 //   ・国家をつくる反乱（分離独立は必ず／諸侯・宗教は選んで）は、建国と同じ流れ（国名→政体→役職→為政者→技術・ドクトリン）。首都は反乱の中心地。領域は中心地の周りから WCDE が決める。
@@ -53,6 +54,7 @@ export function planUprising(w, { stateId, kind, cell }) {
 /** 新しい体制（政体・役職・為政者）を国家に適用する（革命・クーデターの成功） */
 function applyReform(ctx, st, reform) {
   const { civ } = ctx, r = REGIMES[reform.regime], core = r.core, before = { polity: st.polity, regime: regimeOf(st) };
+  if (isGuarded(st, civ.monthIndex)) return before; // 政体は守られる（為政者も替わらない）
   st.regime = reform.regime; st.polity = core; st.interpDirty = true; const rt = retitle(st, core, civ.date.year); if (rt) { st.name = rt.name; st.nameBase = rt.base; st.titleYear = rt.year; }
   setRuler(civ, st, { name: String(reform.leader.name).trim(), bornAt: civ.monthIndex - Math.round(360 + leaderRng(civ, st, "reform")() * 120), heir: false, look: reform.leader.look ?? 0, title: nameOf(reform.org, headOf(reform.org), officeJa(headOf(reform.org) ?? r.ruler)) }, "蜂起");
   st.offices = null; st.org = null; assignOffices(ctx, st, reform.offices ?? orgToOffices(reform.org), { org: reform.org }); /* v7.5.0: 政体が変わったら、組織図は一から */ if (st.politics) st.politics.lastRegimeChange = civ.monthIndex;

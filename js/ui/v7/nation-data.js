@@ -91,10 +91,10 @@ export function nationData(st) {
 }
 /* 歴代為政者の表。行を押すと人物のページ。狭い画面では 1 人 1 枚のカードになる（css/nation.css） */
 function reignTable(st) {
-  const c = S.w.civ, cols = ["代", "添え名", "名前", "家", "続柄", "生年", "没年", "在位", "即位の経緯", "終わり方", "戦争", "元号・摂政"];
+  const c = S.w.civ, cols = ["代", "添え名", "名前", "家", "生年", "没年", "在位", "即位の経緯", "終わり方", "戦争", "元号・摂政"];
   const rows = st.reigns.map((r, i) => {
     const f = c.figures?.[r.figureId] ?? c.figArchive?.[r.figureId], until = r.to != null ? yr(r.to) : st.alive === false ? "滅亡" : "現在";
-    const cells = [String(r.seq), epithetOf(r, c.monthIndex) || "—", f ? personLinkEl({ id: r.figureId, name: r.name }) : r.name, r.house ?? "—", kinOf(r, st.reigns[i - 1]), r.bornAt == null ? "—" : yr(r.bornAt), f?.diedAt == null ? "—" : yr(f.diedAt),
+    const cells = [r.seq === 1 ? "初代" : `${r.seq}代`, epithetOf(r, c.monthIndex) || "—", f ? personLinkEl({ id: r.figureId, name: r.name }) : r.name, r.house ?? "—", r.bornAt == null ? "—" : yr(r.bornAt), f?.diedAt == null ? "—" : yr(f.diedAt),
       `${yr(r.from)}〜${until}（${Math.floor(((r.to ?? c.monthIndex) - r.from) / 12)}年）`, r.how, r.end ?? "—", r.wars?.length ? `${r.wars.length}件` : "—", [r.era && `${r.era}元号`, r.regent && `${r.regent.title} ${r.regent.name}`].filter(Boolean).join("／") || "—"];
     return h("tr", f ? { onclick: (e) => { if (e.target.tagName !== "A") openPerson(r.figureId); }, style: "cursor:pointer" } : {}, ...cells.map((v, k) => h("td", { "data-label": cols[k] }, v)));
   });

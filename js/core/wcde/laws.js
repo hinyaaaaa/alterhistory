@@ -1,3 +1,4 @@
+import { ERA_ACTIONS } from "./nation-actions-era.js";
 // v7.6.1: 法・制度（国家の規則）。st.laws = { カテゴリ: { id, since, prev } }（カテゴリごとに 1 つ）、st.inst = { 制度の名前: 設けた月 }。
 //   ・法は「状態」として保存する。制定の時点で、寛容度・同化度・自治（st.policy）を実際に動かし（既存の人口の緊張・同化の計算がそれを読む）、
 //     別の法に替えるときは、前の法が動かした分を戻してから新しい法を適用する。
@@ -58,7 +59,10 @@ export const LAWS = Object.freeze({
 });
 
 /** 制度（国の仕組み）。行動・局面の結果として st.inst に入る */
+const FAC_ID = { clans: "clans", military: "military", clergy: "clergy", commoners: "commoners", artisans: "artisans", merchants: "merchants", nobility: "nobility", bureaucrats: "bureaucrats" };
+const eraInst = Object.fromEntries(ERA_ACTIONS.map(([id, ja, , , , fx, pro, con]) => [id, L(ja.replace(/(を|に).*$/, "の制度"), ja, null, { ...Object.fromEntries(fx.split(",").map((t) => { const [k, v] = t.split(":"); return [k, v / 1000]; })), fac: { [FAC_ID[pro]]: 0.03, [FAC_ID[con]]: -0.02 } })]));
 export const INST = Object.freeze({
+  ...eraInst,
   synod: L("教会会議", "教義を定める会議の仕組み。", null, { fac: { clergy: 0.02 } }),
   religious_office: L("宗務の官庁", "宗教を役所の仕事として扱う。", null, { stab: 0.003, fac: { bureaucrats: 0.02 } }),
   pilgrim_road: L("巡礼路", "巡礼者を迎える道と宿。", null, { tax: 0.01, fac: { merchants: 0.01 } }),
@@ -110,8 +114,9 @@ export function setLaw(st, cat, id, mi) {
 export function lawFxOf(st) {
   const out = { stab: 0, tax: 0, tech: 0, mil: 0, dipl: 0, fac: {} }; let any = false;
   const add = (fx) => { if (!fx) return; any = true; out.stab += fx.stab ?? 0; out.tax += fx.tax ?? 0; out.tech += fx.tech ?? 0; out.mil += fx.mil ?? 0; out.dipl += fx.dipl ?? 0; if (fx.fac) for (const k in fx.fac) out.fac[k] = (out.fac[k] ?? 0) + fx.fac[k]; };
+  add(st.constitution?.fx); // 憲法の中身
   if (st.laws) for (const cat in st.laws) add(LAWS[cat]?.[st.laws[cat].id]?.fx);
-  if (st.inst) for (const id in st.inst) add(INST[id]?.fx);
+  if (st.inst) for (const id in st.inst) { const k = st.instScale?.[id] ?? 1, f = INST[id]?.fx; add(f && k !== 1 ? Object.fromEntries(Object.entries(f).map(([a, v]) => [a, a === "fac" ? v : v * k])) : f); } // 徹底の度合い
   if (st.act) for (const a of st.act) if (a.kind === "order") add(ORDER_FX[a.key]);
   return any ? out : null;
 }

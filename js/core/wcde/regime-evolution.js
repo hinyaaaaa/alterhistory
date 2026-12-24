@@ -1,3 +1,4 @@
+import { isGuarded } from "./guard.js";
 // v6.16.0: 政体の進化。技術の新しい側にある政体ほど選ばれやすくする。
 //   ・国は年に 1 回、自分の政体を見直す。選べるのは、首都の集団が技術・解禁を満たす政体だけ（regimeGate）。
 //   ・古い政体に留まる理由: 既得権層の抵抗・伝統（正統性と安定）・変える圧力がない間は動かない。
@@ -57,7 +58,7 @@ export function pressureOf(ctx, st) {
 }
 /** 政体を移す（記録つき）。how: reform／revolution／military_takeover／conquest／decline／imitation */
 export function switchRegime(ctx, st, to, how = "reform") {
-  const { civ, ids } = ctx, P = (st.politics ??= initPolitics(st)), from = regimeOf(st), R = REGIMES[to], mi = civ.monthIndex; if (!R || from === to) return null;
+  const { civ, ids } = ctx, P = (st.politics ??= initPolitics(st)), from = regimeOf(st), R = REGIMES[to], mi = civ.monthIndex; if (!R || from === to || (how !== "reform" && isGuarded(st, mi))) return null;
   const scale = changeScale(from, to), oldName = st.name, polityBefore = st.polity;
   if (R.core !== st.polity) { const hw = how === "imitation" || how === "conquest" ? "reform" : how; reformPolity(ctx, st, P, R.core, { reform: "reform", revolution: "revolution", military_takeover: "military_takeover", decline: "decline" }[hw] ?? "reform", true); }
   st.regime = to; P.lastRegimeChange = mi; st.regimeSince = mi; (st.regimeHistory ??= []).push({ at: mi, from, to, how }); if (st.regimeHistory.length > 8) st.regimeHistory.shift();

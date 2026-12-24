@@ -77,7 +77,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
     if (!n) { side.append(h("p", { class: "ogc-hint" }, "要素を選んで役職へ入れます。矢印は元→先の順に押すと引けます。")); return; }
     const c = byId.get(n.id), info = officeInfo(n.id), fx = info ? Object.entries(info.fx).filter(([, v]) => v).map(([k, v]) => `${BUFF_JA[{ stab: "s", tax: "t", mil: "m", cult: "c", tech: "h", scout: "k", dipl: "d" }[k]] ?? k}${v > 0 ? "＋" : "－"}`).join("・") : "";
     const inp = h("input", { value: nameOf(n), maxlength: NAME_MAX, class: "ogc-in", onchange: (e) => { const v = e.target.value.trim(); n.name = v && v !== c?.ja ? v.slice(0, NAME_MAX) : null; draw(); panel(); } });
-    side.append(h("hr", {}), h("b", {}, "役職"), inp, h("small", {}, `元の名前: ${c?.ja ?? n.id}／分野: ${c?.field ?? ""}`), h("small", {}, `由来: ${c?.origin ?? ""}`), c?.note ? h("small", {}, `条件・注意: ${c.note}`) : null, h("small", {}, fx ? `効果: ${fx}` : "効果: 軽微（分野の勢力の支持）"),
+    side.append(h("hr", {}), h("b", {}, "役職"), inp, h("small", {}, `由来: ${c?.origin ?? ""}`), c?.note ? h("small", {}, `条件・注意: ${c.note}`) : null, h("small", {}, fx ? `効果: ${fx}` : "効果: 軽微（分野の勢力の支持）"),
       h("b", {}, `入っている要素（${n.els.length}）`), n.els.length ? h("div", { class: "ogc-chips" }, ...n.els.map((e) => { const el = ELEMENT_BY_ID[e]; return h("button", { class: "ogc-chip on", title: "押すと、未配置に戻します", onclick: () => place(e, null) }, `${el?.ja ?? e} ×`); })) : h("small", { class: "ogc-hint" }, "要素がありません。左の一覧から入れてください"),
       ...liveBlock(seatOf(n.id)),
       h("div", { class: "ogc-chips" }, ...STATUSES.map(([s, ja]) => h("button", { class: "ogc-chip" + (n.status.includes(s) ? " on" : ""), onclick: () => toggleStatus(n, s) }, ja))),
@@ -114,6 +114,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
   svg.addEventListener("wheel", (e) => { e.preventDefault(); const [wx, wy] = toWorld(e), k = Math.min(2.5, Math.max(0.25, V.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12))); V.x = wx - (e.clientX - svg.getBoundingClientRect().left) / k; V.y = wy - (e.clientY - svg.getBoundingClientRect().top) / k; V.k = k; apply(); }, { passive: false });
   const tool = (k, ja) => h("button", { class: "ogc-tool" + (S.tool === k ? " on" : ""), "data-tool": k, onclick: () => { S.tool = k; S.from = null; bar.querySelectorAll(".ogc-tool").forEach((b) => b.classList.toggle("on", b.dataset.tool === k)); draw(); } }, ja);
   const search = h("input", { class: "ogc-in", placeholder: "検索（要素・役職名）", oninput: (e) => { S.q = e.target.value; list(); draw(); } });
+  search.hidden = true;
   const close = () => root.remove();
   const rebuild = (o) => { O.nodes = o.nodes; O.links = o.links; O.els2 = true; delete O.manual; S.sel = null; S.el = null; draw(); panel(); list(); center(); };
   const blank = () => { // 白紙から: 元首・政府・司法だけを置き、要素は 1 つも入れない。あとは自分で組む
@@ -121,7 +122,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
     for (const [k, s2] of [["gov", "gov"], ["justice", "jud"]]) { const c = pickCandidate(lib, k, used, seed); if (!c) continue; used.add(c.id); nodes.push({ id: c.id, k, name: null, x: 0, y: 0, status: [s2], els: [] }); links.push({ a: lib[0].id, b: c.id, k: "appoint" }); }
     const o = { nodes, links }; autoLayout(o); rebuild(o); O.manual = true;
   };
-  const kinds = Object.entries(LINK_KINDS).map(([k, ja]) => tool(k, `${ja}の矢印`));
+  const kinds = Object.entries(LINK_KINDS).filter(([k]) => k !== "fund").map(([k, ja]) => tool(k, `${ja}の矢印`));
   const tidy = h("details", { class: "ogc-tidy" }, h("summary", {}, "整える"));
   const bar = h("div", { class: "ogc-bar" }, h("b", {}, title), h("small", {}, `${ERA_JA[era] ?? ""}の時代`), tool("move", "移動"), ...kinds,
     tidy, h("button", { class: "ogc-tool", onclick: () => { autoLayout(O); draw(); center(); } }, "自動配置"), h("button", { class: "ogc-tool", onclick: () => center(true) }, "全体を表示"),

@@ -449,6 +449,7 @@ export function openWizard(opts) {
     // v7.5.0: 組織図。政体の候補（30〜100 件）から、必要な役職だけを置き、矢印（指揮・任命）と状態（元首・首班など）を決める。前の組織図は引き継がず、一から作る
     D.org ??= defaultOrg(D.regime);
     const open = () => openOrgChart({ regime: D.regime, org: D.org, title: `${REGIMES[D.regime].ja}の組織図`, onSave: (o) => { D.org = o; D.offices = orgToOffices(o); render(); } });
+    if (!D.orgShown) { D.orgShown = true; setTimeout(open, 0); }
     const st = D.org.nodes.flatMap((n) => n.status.map((x) => `${STATUS_JA[x]}: ${n.name ?? officeJa(n.id)}`));
     return h(
       "div",
@@ -458,6 +459,27 @@ export function openWizard(opts) {
       h("p", { class: "wlist" }, `置く役職: ${D.org.nodes.map((n) => n.name ?? officeJa(n.id)).join("・")}`),
       h("div", { class: "wcount" }, st.join("　")),
     );
+  };
+  // 為政者の基礎データは候補を土台に自分で変えられる（受け付ける範囲は founding.js と同じ: 年齢 14〜90・特性 3 つまで）
+  const leaderCustom = () => {
+    const L = D.leader, R = REGIMES[D.regime], g = langGroup();
+    let era = 0; try { era = eraOf({ techAdopted: g?.tech?.known ?? {} }); } catch { /* 既定は部族 */ }
+    const age = h("input", { id: "wz-age", type: "number", class: "v-in", min: 14, max: 90, value: L.age ?? 35, onchange: (e) => { L.age = Math.max(14, Math.min(90, Math.round(Number(e.target.value)) || 35)); render(); } });
+    const origin = h("input", { id: "wz-origin", class: "v-in", list: "wz-origins", maxlength: 20, value: L.origin ?? "", onchange: (e) => { L.origin = e.target.value.trim(); render(); } });
+    const chips = Object.entries(LEADER_TRAITS).map(([k, ja]) => {
+      const on = (L.traits ?? []).includes(k);
+      return h("button", { type: "button", class: "wchip" + (on ? " on" : ""), "aria-pressed": String(on), disabled: !on && (L.traits?.length ?? 0) >= 3 ? true : null,
+        onclick: () => { L.traits = on ? L.traits.filter((x) => x !== k) : [...(L.traits ?? []), k]; render(); } }, ja);
+    });
+    return h("div", { class: "wcustom" },
+      h("label", {}, "年齢", age),
+      h("label", {}, "出身・経歴（自由に書けます）", origin),
+      h("datalist", { id: "wz-origins" }, ...originsFor(R ? R.heredity : true, era, R?.rulerTitle ?? "").map((o) => h("option", { value: o }))),
+      h("label", {}, "血筋を引く", h("select", { class: "v-in", onchange: (e) => { const s = civ.states[e.target.value]; if (s) { L.name = s.leader.name; L.origin = `${s.name}の血筋`; L.look = s.leader.look ?? L.look; render(); } } },
+        h("option", { value: "" }, "選ばない"), ...Object.values(civ.states).filter((s) => s.leader && (s.alive || civ.monthIndex - (s.dissolvedAt ?? 0) < 1200)).map((s) => h("option", { value: s.id }, `${s.name}・${s.leader.name}${s.alive ? "" : "（滅亡）"}`)))),
+      h("button", { type: "button", class: "wchip", onclick: () => { L.look = Math.floor(rnd() * LOOKS); render(); } }, "顔を変える"),
+      h("div", { class: "wlabel" }, `性格（3 つまで・いま ${L.traits?.length ?? 0}）`),
+      h("div", { class: "wchips" }, ...chips));
   };
   const stepLeader = () => {
     if (!D.cands.length) {
@@ -518,6 +540,7 @@ export function openWizard(opts) {
         },
         "wz-dice-leader",
       ),
+      leaderCustom(),
     );
   };
   const stepCapital = () => {

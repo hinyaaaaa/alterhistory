@@ -1,3 +1,4 @@
+import { chooseEscape } from "../v7/fall.js";
 import { ppl } from "./common.js";
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
 import { openPerson } from "../v7/person-view.js";
@@ -345,7 +346,6 @@ export function catastropheBox() {
   const sevAuto = h("input", { id: "cat-sev-auto", type: "checkbox", checked: "" }), sev = Object.fromEntries(SEVERITY_KEYS.map((k) => [k, h("input", { id: `cat-sev-${k}`, type: "number", min: 0, max: 100, step: 5, value: 50, disabled: "", style: "width:60px", "aria-label": `壊れ方 ${SEVERITY_JA[k]} %` })]));
   const sevRow = h("div", { class: "rowb", hidden: "" }, ...SEVERITY_KEYS.flatMap((k) => [h("small", {}, `${SEVERITY_JA[k]} %`), sev[k]]));
   sevAuto.onchange = () => { sevRow.hidden = sevAuto.checked; for (const k of SEVERITY_KEYS) sev[k].disabled = sevAuto.checked; };
-  const relCount = h("select", { id: "cat-rel", "aria-label": "災厄から生まれる宗教の数" }, h("option", { value: "" }, "自動（損失で決まる）"), ...[1, 2, 3].map((k) => h("option", { value: String(k) }, `${k} つ（均分の教えを含む）`)));
   const warn = h("small", { id: "cat-warn", class: "g" }, ""),
     sync = (from) => {
       const v = Math.max(1, Math.min(100, Number(from.value) || 1));
@@ -354,17 +354,25 @@ export function catastropheBox() {
     };
   mor.addEventListener("input", () => sync(mor));
   sl.addEventListener("input", () => sync(sl));
+  const whenY = h("input", { type: "number", id: "cat-year", placeholder: "年", class: "v-in" }),
+    whenM = h("input", { type: "number", id: "cat-month", placeholder: "月", min: 1, max: 12, class: "v-in" });
   const go = () => {
-    const r = creator({
+    const civ = S.w.civ, cmd = {
       type: "creator.catastrophe",
       name: nm.value,
       reason: why.value,
       mortality: Number(mor.value) / 100,
       recoveryYears: Number(rec.value),
       severity: sevAuto.checked ? undefined : Object.fromEntries(SEVERITY_KEYS.map((k) => [k, Math.max(0, Math.min(100, Number(sev[k].value) || 0)) / 100])),
-      religionCount: relCount.value ? Number(relCount.value) : undefined,
-    });
+      religionCount: 1,
+    };
+    const Y = Number(whenY.value), at = civ.monthIndex + (Y - civ.date.year) * 12 + ((Number(whenM.value) || 1) - (civ.date.month ?? 1));
+    const fire = () => {
+    if (Y && at > civ.monthIndex) { civ.wcde.scheduled = { at, cmd }; S.hooks.render(); return; }
+    const r = creator(cmd);
     if (r.ok && S.w.civ.wcde.phase === "founding") S.hooks.founding?.();
+    };
+    if (cmd.mortality >= 1 && civ.wcde.control?.stateId) chooseEscape(fire); else fire();
   };
   const log = (c.wcde.catastrophes ?? []).slice(-4).reverse();
   return h(
@@ -377,10 +385,10 @@ export function catastropheBox() {
     h("div", { class: "rowb" }, h("small", {}, "復活までの年数"), rec),
     h("div", { class: "rowb" }, h("small", {}, "壊れ方を自動にする"), sevAuto),
     sevRow,
-    h("div", { class: "rowb" }, h("small", {}, "生まれる宗教"), relCount),
-    h("div", { class: "n" }, "災厄のあとは、均分の教えが必ず生まれ、損失に応じて最大 2 つの新しい教えが加わります。"),
+    h("div", { class: "n" }, "災厄のあとは、エンゲル教が生まれます。"),
     warn,
-    h("div", { class: "rowb" }, holdBtn("災厄を起こす（長押し）", go, "p", { id: "cat-go" })),
+    h("div", { class: "rowb" }, h("div", { class: "rowb" }, h("small", {}, "起こす時期（空欄なら今すぐ）"), whenY, whenM), S.w.civ.wcde.scheduled ? h("small", {}, "予約があります（指定の時期に起きます）") : null,
+    holdBtn("災厄を起こす（長押し）", go, "p", { id: "cat-go" })),
     ...log.map((r) =>
       h(
         "div",
@@ -531,6 +539,10 @@ export function fileLoader(done) {
     onchange: async (e) => {
       const f = e.target.files[0];
       if (!f) return;
+      const veil = h("div", { class: "v-loading", role: "status" }, h("b", {}, "セーブデータを読み込んでいます"), h("small", {}, f.name), h("i", {}));
+      document.body.append(veil);
+      try {
+        await new Promise((r) => setTimeout(r, 50)); // 読み込みで固まる前に画面を描かせる
       let r;
       try {
         r = await unpackSaveAsync(new Uint8Array(await f.arrayBuffer()), {}, { store: await ensureStore() });
@@ -545,6 +557,7 @@ export function fileLoader(done) {
         return;
       }
       (done ?? S.hooks.loaded)(r.w, r.warnings);
+      } finally { veil.remove(); }
     },
   });
   return h(

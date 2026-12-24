@@ -17,10 +17,12 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 export async function* zipParts(files, { root = "世界", maxBytes = PART_BYTES, maxFiles = PART_FILES, compress = true, onProgress = null, signal = null } = {}) {
   let cur = [], curBytes = 0, index = 0, total = 0, totalBytes = 0; const pad = (n) => String(n).padStart(3, "0");
   const flush = async (final) => { index++; const bytes = await zipFiles(cur, { compress }); const part = { index, name: `${root}_${pad(index)}.zip`, bytes, fileCount: cur.length, final }; cur = []; curBytes = 0; return part; };
+  let era = null; // 年表は 1000 年ごとに ZIP を分ける
   let held = null; // 最後のパートに final を付けるため、1 つ遅らせて渡す
   for await (const f of files) {
     if (signal?.aborted) { const e = new Error("中断しました"); e.name = "AbortError"; throw e; }
-    const raw = rawOf(f.data); if (cur.length && (curBytes + raw.length > maxBytes || cur.length >= maxFiles)) { if (held) yield held; held = await flush(false); await tick(); }
+    const raw = rawOf(f.data), y = /(\d+)〜\d+年/.exec(f.path), e = y ? Math.floor(Number(y[1]) / 1000) : era, turn = era !== null && e !== era; era = e;
+    if (cur.length && (turn || curBytes + raw.length > maxBytes || cur.length >= maxFiles)) { if (held) yield held; held = await flush(false); await tick(); }
     cur.push({ path: f.path, data: raw }); curBytes += raw.length; total++; totalBytes += raw.length;
     if (total % 200 === 0) { onProgress?.({ files: total, bytes: totalBytes, parts: index }); await tick(); }
   }
@@ -33,7 +35,7 @@ export async function exportVaultZip(world, civ, name, { onProgress = null, sign
   const root = rootName(name); let files = 0, rawBytes = 0, tooBig = false;
   async function* gen() { for await (const f of vaultFiles(world, civ, name, opts)) { if (signal?.aborted) { const e = new Error("中断しました"); e.name = "AbortError"; throw e; } const raw = rawOf(f.data); rawBytes += raw.length; files++; if (rawBytes > maxSingleBytes) { tooBig = true; return; } if (files % 100 === 0) { onProgress?.({ files, bytes: rawBytes }); await tick(); } yield { path: f.path, data: raw }; } }
   const bytes = await zipFiles(gen(), { compress: true });
-  if (!tooBig) { onProgress?.({ files, bytes: rawBytes }); return { root, parts: [{ name: `${root}.zip`, bytes, fileCount: files }], files, rawBytes }; }
+  if (!tooBig && civ.date.year < 1000) { onProgress?.({ files, bytes: rawBytes }); return { root, parts: [{ name: `${root}.zip`, bytes, fileCount: files }], files, rawBytes }; }
   const parts = []; let total = 0; for await (const p of zipParts(vaultFiles(world, civ, name, opts), { root, maxBytes: partBytes, onProgress, signal })) { parts.push({ name: p.name, bytes: p.bytes, fileCount: p.fileCount }); total += p.fileCount; }
   return { root, parts, files: total, rawBytes };
 }

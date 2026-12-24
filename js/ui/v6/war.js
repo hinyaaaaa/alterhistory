@@ -51,7 +51,7 @@ export function pWar() {
         clearHl();
       },
     };
-  (S.fold ??= {}).endedWars ??= true; // v7.5.0: 終結した戦争は、既定で畳む
+  (S.fold ??= {}).endedWars ??= false; // v7.5.0: 終結した戦争は、既定で畳む
   const inW = (x) => mine && [...x.sides.a, ...x.sides.d].includes(mine),
     live = all.filter((x) => x.status === "active");
   box.append(
