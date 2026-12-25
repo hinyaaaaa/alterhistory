@@ -4,12 +4,6 @@
 import { makeRng } from "./noise.js";
 
 export const LAYOUTS = Object.freeze({ uneven: "不均等分散型", cluster: "群島・クラスター型", super: "超大陸型", split: "分裂大陸型" });
-export const LAYOUT_HINTS = Object.freeze({
-  uneven: "大陸ごとに大きさと距離が異なる（標準）",
-  cluster: "近接する大陸群と、広い海洋",
-  super: "一つの巨大な陸塊と、複数の小大陸",
-  split: "内海・海峡・半島が多い、複雑な地形",
-});
 const D2R = Math.PI / 180, TAU = 2 * Math.PI;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));

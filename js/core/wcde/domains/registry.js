@@ -64,5 +64,3 @@ export function validateRegistry(phaseKeys = null, domains = DOMAINS) {
   for (const d of domains) for (const u of d.updates) if (u.includes(".") && d.owns.some((o) => pathsOverlap(o, u))) errs.push(`${d.id} が自分の所有経路を updates に書いている: ${u}`);
   return errs;
 }
-/** 経路の所有者（領域 ID）。無ければ null */
-export function ownerOf(path, domains = DOMAINS) { for (const d of domains) for (const o of d.owns) if (pathsOverlap(o, path)) return d.id; return null; }

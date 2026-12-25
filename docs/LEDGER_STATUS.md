@@ -21,7 +21,7 @@
 |---|---|
 | B-01 戦争名・軍隊名 | 未。方針の合意が先（`docs/handoff/NAMING_PROPOSAL_WAR_ARMY.md`） |
 | B-02 戦争の経過の見せ方 | 未 |
-| B-03 落ちている試験 | 済。`docs/TEST_STATUS-7.9.1.md` |
+| B-03 落ちている試験 | 済。`docs/archive/TEST_STATUS-7.9.1.md` |
 | B-04 先史の観察 | 範囲外 |
 | B-05 v7.5 の依頼 17 件の突き合わせ | **未**。`docs/handoff/USER_REQUESTS_v7.5.md` との突き合わせ表は作っていない |
 

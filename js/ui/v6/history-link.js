@@ -1,7 +1,7 @@
 // v6.20.0: 世界の履歴を、ブラウザの保存先（IndexedDB）へつなぐ。画面側の窓口。IndexedDB が使えない環境では、従来どおりメモリ上に持つ（機能は変わらない）。
 import { S } from "./store.js";
 import { notify } from "./notify.js";
-import { workerCodec, attachStore, flushHistory, storeOf, historyStatus } from "../../core/civ/history-store.js";
+import { workerCodec, attachStore, flushHistory, storeOf } from "../../core/civ/history-store.js";
 import { openHistoryStore } from "../../io/history-store-idb.js";
 let opening = null;
 export function ensureStore() {
@@ -52,4 +52,3 @@ export function scheduleFlush(force = false) {
       busy = false;
     });
 }
-export const historyInfo = () => (S.w ? historyStatus(S.w.civ) : null);

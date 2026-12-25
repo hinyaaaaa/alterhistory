@@ -7,13 +7,8 @@ import { strength } from "./diplomacy.js";
 import { makeEvent } from "./events.js";
 
 const GOALS = Object.freeze({ expand: "expansion", prosper: "prosperity", secure: "security", advance: "tech", consolidate: "stability" });
-export const GOAL_JA = Object.freeze({ expand: "拡大", prosper: "繁栄", secure: "安全", advance: "技術の進歩", consolidate: "安定" });
 const BASELINE = 0.15, STRATEGY_EVERY = 120;
-// 判断記録は大量になる（国家数×月数）ため、候補は『キー名のない配列』で持つ: [key, target, opt, total|null(=不可), 理由の辞書番号|null, 欲求の配列|0]
-const FACTORS = Object.freeze(["security", "prosperity", "expansion", "stability", "culture", "tech", "prestige"]);
 const SHOWN = 6, SHOWN_IDLE = 3;
-// v6.1.0: 判断の候補は保存しない（呼び出し側が渡す形は残すが、何も作らない）
-const packCand = () => null;
 /** 判断記録の候補を、読みやすいオブジェクトへ戻す（画面・検査・研究用） */
 export const expandDecision = (civ, d) => ({ ...d, candidates: [] }); // 互換: 判断の記録は保存されないので、展開できる候補は無い
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));

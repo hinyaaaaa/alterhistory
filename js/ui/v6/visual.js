@@ -281,21 +281,6 @@ export function treemap(items, { w = 300, hgt = 150, onPick = null, fmt = n0 } =
 }
 
 /* ---------- 積み上げ帯（割合を 1 本で）。items: [{ label, value, color }] ---------- */
-export function stackbar(items, { height = 12 } = {}) {
-  const tot = items.reduce((a, x) => a + x.value, 0) || 1;
-  return h(
-    "div",
-    { class: "stackbar", style: `height:${height}px` },
-    ...items
-      .filter((x) => x.value > 0)
-      .map((x) =>
-        h("i", {
-          style: `width:${(x.value / tot) * 100}%;background:${x.color}`,
-          title: `${x.label} ${pct(x.value / tot)}`,
-        }),
-      ),
-  );
-}
 
 /* ---------- 時系列の色つき帯（外交・戦争の流れ）。segs: [{ from, to, color, label }] ---------- */
 export function timeband(segs, t0, t1, { height = 16 } = {}) {

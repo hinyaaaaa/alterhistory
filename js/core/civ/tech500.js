@@ -729,7 +729,6 @@ const ROOT = { food: "fire_control", agri: "foraging_arts", water: "construction
 /** 新しい項目の効果（既存の calibration を崩さないため、収容力（cap）は与えない。小さな値） */
 const FX_KIND = { food: "health", agri: "ind", water: "health", mat: "ind", bld: "ind", mech: "ind", energy: "ind", trans: "trade", comm: "learn", sci: "learn", med: "health", bio: "health", chem: "ind", digi: "learn", ai: "learn", econ: "trade", gov: "tax", ideo: "learn", edu: "learn", future: "ind" };
 const POP_BY_STAGE = [0, 0, 0, 0, 0, 0, 1500, 3000, 5000, 8000, 15000, 25000, 40000];
-export const RECORDED_FIELDS = new Set(); // 歴史資料に残すのは、既存の id を持つ項目（主要な技術）だけ
 const parseField = (id, text) => text.trim().split("\n").map((ln, i) => { const [name, st, lg] = ln.split("|"); return { field: id, name: name.trim(), stage: +st, legacy: lg ? lg.replace("=", "").trim() : null, idx: i + 1 }; });
 export const DOC_ITEMS = Object.freeze(FIELDS.flatMap((f) => parseField(f.id, D[f.id])));
 export const crossLinks = () => { const m = new Map(); for (const ln of CROSS.trim().split("\n")) { const [a, b] = ln.split(">"); m.set(a.trim(), b.split(",").map((x) => x.trim())); } return m; };

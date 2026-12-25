@@ -356,8 +356,7 @@ input[type="range"] {
   display: flex;
   justify-content: space-between;
 }
-.corpsrow .cr2,
-.corpsrow .cr3 {
+.corpsrow .cr2 {
   font-size: 14px;
   color: var(--dim);
 }
@@ -490,16 +489,6 @@ svg.tree:active {
   height: 100%;
 }
 /* v6.1.2: 国名は省略せず全部出す。外交の関係表は、列の見出しを縦書きにして全名を入れる。一覧の行は折り返す */
-.mx th.colh {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  white-space: nowrap;
-  vertical-align: bottom;
-  text-align: left;
-  padding: 4px 0;
-  line-height: 1.15;
-  font-size: 14px;
-}
 .mx th.rh,
 .mx .rh {
   white-space: normal;

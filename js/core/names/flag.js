@@ -117,5 +117,3 @@ export function flagSvg(spec, { w = 120, h = null } = {}) {
   const f = normalizeFlag(spec), hh = h ?? Math.round((w * 2) / 3);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${w}" height="${hh}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="国旗"><defs><clipPath id="fc"><rect width="${W}" height="${H}"/></clipPath></defs><g clip-path="url(#fc)">${fieldSvg(f.field)}${chargeSvg(f.field, f.charge)}</g><rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" fill="none" stroke="rgba(0,0,0,.35)"/></svg>`;
 }
-/** 使われている色の数（2〜4 色の範囲に収まっているか） */
-export const flagColorCount = (spec) => { const f = normalizeFlag(spec); return new Set([...f.field.c, ...(f.charge ? [f.charge.c] : [])]).size; };

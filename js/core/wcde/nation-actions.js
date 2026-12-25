@@ -201,5 +201,4 @@ registerAction({ key: "national_action", domain: "institution", label: "国家�
   execute: (ctx, st, c) => { const r = startAction(ctx, st, c.opt, { via: "ai" }); return r.ok ? { ok: true, effects: [], silent: true } : { ok: false, error: r.error }; } });
 
 export { hasForm, formOf } from "./action-forms.js";
-export const NATION_HOOKS = Object.freeze({ startAction, cancelAction, forceAction, listActions, stepActions });
 export { KIND_JA, FAC_JA };

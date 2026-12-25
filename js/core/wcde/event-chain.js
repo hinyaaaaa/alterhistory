@@ -7,7 +7,6 @@ import { CHAIN_STAGES } from "../civ/events.js";
 const SPAN = 360; // 連鎖の探索の幅（か月）。連鎖は数か月〜数年で終わる。30 年先までを見る
 export const STAGE_JA = Object.freeze({ omen: "前兆", progress: "経過", climax: "山場", outcome: "結果" });
 const tOf = (r) => r.t ?? (r.date ? r.date.year * 12 + (r.date.month ?? 0) : 0);
-const live = (civ, id) => civ.events.find((e) => e.eventId === id) ?? null;
 const rec = (civ, id) => { try { return findRecord(civ, id) ?? null; } catch { return null; } };
 
 /** 原因の出来事（直接）。各要素: { id, relation, basis, record（失われたら null）, lost（資料が失われた）} */

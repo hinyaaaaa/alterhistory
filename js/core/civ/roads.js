@@ -85,13 +85,9 @@ export function updateRoads(world, civ) {
   if (n) { const W = work(world); W.maskLen = -1; }
   return n;
 }
-/** 集落が消えたときに、つながる街道を外す */
-export function removeRoadsOf(civ, settlementId) { if (Array.isArray(civ.roads)) civ.roads = civ.roads.filter((r) => r.a !== settlementId && r.b !== settlementId); }
 
 /** 結節点: 3 本以上の街道が通るセル（河口・合流・峠・分岐）。集落のセルは除く。{cell, degree} の配列 */
 export function roadJunctions(civ) {
   const cnt = new Map(); for (const r of civ.roads ?? []) if (r.kind === "road") for (const c of new Set(r.cells)) cnt.set(c, (cnt.get(c) ?? 0) + 1);
   const sc = new Set(Object.values(civ.settlements).map((s) => s.cell)), out = []; for (const [cell, degree] of cnt) if (degree >= 3 && !sc.has(cell)) out.push({ cell, degree }); return out.sort((a, b) => a.cell - b.cell);
 }
-/** 2 つの集落の間の道（あれば）。描画・移動用 */
-export function roadBetween(civ, a, b) { return (civ.roads ?? []).find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a)) ?? null; }

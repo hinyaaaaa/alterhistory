@@ -4,17 +4,17 @@ import { totalPower } from "../../core/wcde/power.js";
 // v7 左パネル（担当国のモード）: 状況・内政・軍と戦争・外交・世界・年表。値を変えるだけの操作はここ（滑り棒）。
 //   1 回の決定は確認カード、集中して作る作業は全面画面（screens.js）。docs/UI_RULES.md §4。
 import { openPerson, personLink } from "./person-view.js";
-import { H2, H3, Btn, Card, Row, Chips, Tabs, Mut, Slider, Spark, Gauge, Ring, Delta, h, n0, pct } from "./ui.js";
-import { S, act, creator, stateName, aliveStates, controlled } from "../v6/store.js";
+import { H2, H3, Btn, Row, Tabs, Mut, Slider, Spark, Gauge, Ring, Delta, h, n0, pct } from "./ui.js";
+import { S, act, stateName, aliveStates } from "../v6/store.js";
 import { colorOf, polityJa, FACTION_JA, FACTION_COL } from "../v6/common.js";
-import { civ, me, legacy, relOf, REL_NAME, REL_COL, REL_TAG, CAT, chronicle } from "./panels-common.js";
+import { civ, me, legacy, relOf, REL_NAME, REL_TAG, CAT, chronicle } from "./panels-common.js";
 import { sample, prevOf } from "./series.js";
 import { iterRecords } from "../../core/civ/archive.js";
 import { effective } from "../../core/wcde/domains/effective.js";
 import { FINANCE } from "../../core/wcde/identity.js";
-import { regimeJa } from "../../core/wcde/regimes.js";
-import { formatWorldDate } from "../../core/wcde/world.js";
-import { atWarWith } from "../../core/civ/diplomacy.js";
+import "../../core/wcde/regimes.js";
+import "../../core/wcde/world.js";
+import "../../core/civ/diplomacy.js";
 import { pendingOf } from "../../core/wcde/decision-state.js";
 import { officesBox } from "../v6/views-a.js";
 import { pMilitary } from "../v6/military.js";
@@ -23,9 +23,9 @@ import { pDiplo } from "../v6/diplo.js";
 import { allianceBlocs, blocName } from "../v6/alliance.js";
 import { pStatsV7 } from "./stats-view.js";
 import { pEntity } from "../v6/views-b.js";
-import { openNationFull, openTech, openDoctrine, openInfoEdit, openActions } from "./screens.js";
+import { openNationFull, openActions } from "./screens.js";
 import { actionsSummary } from "./actions-view.js";
-import { stateFlagEl } from "../v6/flagview.js";
+import "../v6/flagview.js";
 
 /* ---------- 状況 ---------- */
 /** 対応が必要なこと（レールの数字にも使う）。実際の状態から導く */
@@ -143,21 +143,6 @@ export function pTechP() {
 }
 
 /* ---------- 外交 ---------- */
-/** 関係の一覧（v7.9: 11×11 の表は、380px の左パネルでは字が縦に潰れて読めなかったので、1 国 1 行の一覧にした）。
- *  相手の国ごとに、関係の札・為政者・人口。札で絞り込める。行を押すと国のカード（そこから外交・宣戦）。 */
-export function relationList(baseId, cap = 60) {
-  const c = civ(), base = c.states[baseId], all = aliveStates().filter((s) => s !== base);
-  const f = (S.relF ??= "all"), rows = all.map((s) => ({ s, r: relOf(c, base, s) }));
-  const order = { h: 0, a: 1, v: 2, f: 3, n: 4, "-": 5 };
-  const cnt = (k) => rows.filter((x) => (k === "all" ? true : k === "war" ? x.r.ja === "戦争中" : x.r.k === k)).length;
-  const FIL = [["all", "すべて"], ["war", "戦争中"], ["a", "同盟"], ["f", "友好"], ["h", "敵対"]];
-  const shown = rows.filter((x) => (f === "all" ? true : f === "war" ? x.r.ja === "戦争中" : x.r.k === f)).sort((x, y) => (order[x.r.k] - order[y.r.k]) || y.s.pop - x.s.pop).slice(0, cap);
-  const box = h("div", { class: "v-rl" });
-  box.append(Chips(FIL.filter(([k]) => k === "all" || k === f || cnt(k) > 0).map(([k, ja]) => [k, `${ja} ${cnt(k)}`]), f, (k) => { S.relF = k; S.hooks.panel(); })); // 0 件の札は出さない（押しても空になるだけ）
-  if (!shown.length) box.append(Mut("この条件に合う国はありません。"));
-  for (const { s, r } of shown) box.append(Row({ color: colorOf(s.id), title: s.name, sub: `${s.leader?.name ?? "—"}・人口 ${ppl(s.pop)}`, tag: r.k === "-" ? null : { t: r.ja && r.ja !== REL_NAME[r.k] ? `${REL_NAME[r.k]}・${r.ja}` : REL_NAME[r.k], c: REL_TAG[r.k] }, onclick: () => S.hooks.select(s.id) }));
-  return box;
-}
 /** v7.12: 外交の一覧。フィルタの札で切り替える形をやめ、関係ごとの区画（戦争中／同盟・従属／友好／敵対／ほか）に分けて、全体を一度に見渡せるようにした。
  *  上に件数の帯。各区画は 6 国まで出し、残りは「ほか N 国」で開く。行を押すと国のカード（そこから外交・宣戦）。 */
 function relationGroups(baseId) {

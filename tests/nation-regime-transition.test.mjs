@@ -7,6 +7,7 @@ import { regimeOf } from "../js/core/wcde/regimes.js";
 import { pendingOf, decisionsOf } from "../js/core/wcde/decision-state.js";
 import { stepRegimeEvolution } from "../js/core/wcde/regime-evolution.js";
 import { DECISION_HOOKS } from "../js/core/wcde/decisions.js";
+import { guardCost } from "../js/core/wcde/guard.js";
 import { lawOf } from "../js/core/wcde/succession.js";
 
 let failed = 0;
@@ -60,6 +61,29 @@ await check("危機で決断が出る。選択肢は成功の見込みつきで�
     if (regimeOf(st) === to) win++; else lose++;
   }
   assert.ok(shown >= 30 && win > 0 && lose > 0, `勝ち ${win} 負け ${lose}（どちらも起きる）`);
+});
+
+await check("政変の局面: 担当国には必ず「確実に収める」手があり、国庫が空でも政体は変わらず、守られる。AI には出ない", () => {
+  for (const kind of ["reform", "revolution", "coup"]) {
+    const w = fresh(), civ = w.civ, ctx = w.sim.ctx, st = alive(w)[0]; assert.ok(dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: st.id }).ok); decisionsOf(civ).live = true;
+    const from = regimeOf(st), to = from === "elder_council" ? "chiefs_league" : "elder_council"; st.treasury = 0;
+    const a = igniteArc(ctx, st, { kind, to, delay: 1 }); assert.ok(a); civ.monthIndex = a.crisisAt; toQuarter(civ); st.politics.unrest = 1; st.politics.militaryRise = 1; st.politics.reformMood = 1;
+    stepTransitions(ctx); const d = pendingOf(civ).find((x) => x.kind === "transition"); assert.ok(d, `${kind}: 決断が出る`); assert.equal(d.options[0].id, "secure", `${kind}: 確実な手がある`);
+    const r = dispatch(w, { type: "decision.resolve", authority: A.PLAYER, decisionId: d.id, option: "secure" }); assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(regimeOf(st), from); assert.equal(st.arc, null); assert.ok(st.regimeGuardUntil >= civ.monthIndex + 240); assert.ok(st.treasury < 0); assert.equal(Math.max(5000, Math.round(3e6 / 3)), guardCost({ treasury: 3e6 }));
+  }
+  // 首謀者への手: ランダムに出る（出ない局面もある）。どれも必ず政体が変わらず、国庫は減らない
+  const seen = new Set(); let none = 0;
+  for (let id = 1; id <= 60; id++) {
+    const w = fresh(), civ = w.civ, ctx = w.sim.ctx, st = alive(w)[0]; assert.ok(dispatch(w, { type: "control.take", authority: A.ADMIN, stateId: st.id }).ok); decisionsOf(civ).live = true; civ.wcde.arcSeq = id;
+    const from = regimeOf(st), a = igniteArc(ctx, st, { kind: "reform", to: from === "elder_council" ? "chiefs_league" : "elder_council", delay: 1 }); assert.ok(a); civ.monthIndex = a.crisisAt; toQuarter(civ);
+    const lead = arcOptions(ctx, st).filter((o) => o.id.startsWith("lead_")); assert.ok(lead.length <= 1); if (!lead.length) { none++; continue; } if (seen.has(lead[0].id)) continue; seen.add(lead[0].id);
+    st.politics.reformMood = 1; stepTransitions(ctx); const d = pendingOf(civ).find((x) => x.kind === "transition"), money = st.treasury; assert.ok(d, "決断が出る");
+    const r = dispatch(w, { type: "decision.resolve", authority: A.PLAYER, decisionId: d.id, option: lead[0].id }); assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(regimeOf(st), from); assert.equal(st.treasury, money); assert.ok(st.regimeGuardUntil >= civ.monthIndex + 120);
+  }
+  assert.equal(seen.size, 3); assert.ok(none > 0);
+  const w = fresh(), st = alive(w)[1]; st.arc = { id: 1, kind: "coup", from: regimeOf(st), to: "military_junta", by: "wcde" }; assert.ok(!arcOptions(w.sim.ctx, st).some((o) => o.id === "secure"));
 });
 
 console.log("=== 選挙（どの勢力が勝つか誘導する）===");

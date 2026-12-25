@@ -33,8 +33,6 @@ export const KIND_POLICY = Object.freeze({
 export const policyOf = (kind) => KIND_POLICY[kind] ?? P("other", 1);
 
 // ---- 媒体（記録が何に残るか）。記録を残す側の技術から決まる。残りやすさ（τ: 年）
-export const MEDIA = Object.freeze({ trace: { ja: "遺跡・痕跡", tau: 250000 }, oral: { ja: "口承", tau: 120 }, tablet: { ja: "刻まれた記録", tau: 900 }, paper: { ja: "紙の記録", tau: 2800 }, print: { ja: "印刷物", tau: 14000 } });
-const IMP_TAU = [0.4, 1, 2.5, 8], IMP_FLOOR = [0.003, 0.01, 0.05, 0.12], GRACE_YEARS = 20;
 /** 参加者の技術から媒体を決める（記録する側の最良の媒体）。civ は作成時点の状態を読む */
 export function mediaOf(civ, participants, kind) {
   if (kind === "prehistory_epoch" || kind === "species_emerged" || kind === "sea_crossed") return "trace";
@@ -125,12 +123,8 @@ function chunkRange(a, key) {
 }
 /** ID が作業バッファの範囲か（連番）。範囲外で見つからないなら、資料が（捨てられて）無い */
 export const inLiveRange = (civ, id) => !civ.events.length || idNum(id) >= idNum(civ.events[0].eventId);
-/** 参加者（国家・集団・都市など）に関わる資料。新しい順 */
-export function recordsOf(civ, entityId, { limit = 50 } = {}) { const out = []; for (const r of iterRecords(civ)) if (r.participants.some((p) => p.entityId === entityId)) out.push(r); out.sort((x, y) => y.t - x.t); return out.slice(0, limit); }
 /** 原因リンクをたどる。原因の資料が失われていれば lost: true（「資料欠落」と表示する。起きなかった証拠ではない） */
 export function causesOfRecord(civ, rec) { return (rec.causes ?? []).map((c) => { const r = findRecord(civ, c.targetId); return { ...c, record: r, lost: !r && !inLiveRange(civ, c.targetId) && !inExternal(civ, c.targetId), external: !r && inExternal(civ, c.targetId) }; }); }
-/** 世紀ごとの残存状況（UI の「この時代の資料の欠落」表示）。total は記録された件数の推定で、特定の出来事を示さない */
-export function coverage(civ) { const a = archiveOf(civ), out = []; for (const k of Object.keys(a.chunks).map(Number).sort((x, y) => x - y)) { const c = a.chunks[k], kept = c.n, lost = c.lost; out.push({ y0: c.y0, kept, lost, ratio: kept + lost ? kept / (kept + lost) : 1, minor: Object.values(a.counts[k] ?? {}).reduce((s, v) => s + v, 0) }); } return out; }
 export const archiveStats = (civ) => { const a = archiveOf(civ); let cold = 0, bytes = 0; for (const k in a.chunks) { const c = a.chunks[k]; if (c.cold) { cold++; bytes += c.cold.length; } } return { chunks: Object.keys(a.chunks).length, cold, coldBytes: bytes, records: a.total, live: civ.events.length, flushed: a.evBase }; };
 
 // ---- 過去の再構成（残っている資料から）。固定間隔のスナップショットは使わない

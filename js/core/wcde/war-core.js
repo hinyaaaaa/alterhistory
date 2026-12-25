@@ -17,7 +17,6 @@ const r1 = (x) => Math.round(x * 10) / 10;
 /** v7.1.0: 開戦から降伏を数えはじめるまでの月数（国どうしが一瞬で決着しないように） */
 export const MIN_WAR_MONTHS = 14; // v7.5.0: 降伏は開戦から 14 か月以降（戦役が数年にわたる）
 export const DEFAULT_LIMIT = 80; // 降伏の限度（%）
-export const WAR_PHASE = Object.freeze({ active: "active", conference: "conference", ended: "ended" });
 
 /** 戦争目的の種類（宣戦前に選ぶ。講和で取れる範囲の枠になる） */
 export const GOAL_KINDS = Object.freeze({

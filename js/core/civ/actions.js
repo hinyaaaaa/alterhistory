@@ -9,7 +9,7 @@ import { foundSettlement } from "./population.js";
 import { POLITY } from "./states.js";
 import { retitle } from "../wcde/domains/naming.js";
 import { neighborStates, strength, treatyBetween, atWarWith, signTreaty, endTreaty, declareWar, endWar, adjustRel, TREATY, rematchCooldown } from "./diplomacy.js";
-import { dominant } from "./cohorts.js";
+import "./cohorts.js";
 import { grievance } from "./interpret.js";
 import { institutionCandidates, institutionExecute } from "./magic.js";
 import { recentDisasterLoad, disasterMemory } from "./disaster.js";
@@ -128,11 +128,8 @@ for (const a of ACTIONS) {
   a.requires = cap; a.candidates = (ctx, st, e) => { const r = gateReason(ctx.civ, st, cap); return r ? [bad(a.key, r)] : c0(ctx, st, e); }; a.execute = (ctx, st, c) => { const r = gateReason(ctx.civ, st, cap); return r ? { ok: false, error: r } : x0(ctx, st, c); };
 }
 { const sg = ACTION.sign_treaty, c0 = sg.candidates, x0 = sg.execute; sg.candidates = (ctx, st, e) => c0(ctx, st, e).map((c) => { const r = gateReason(ctx.civ, st, TREATY_CAP[c.opt]); return r && !c.blocked ? bad("sign_treaty", r, { target: c.target, opt: c.opt }) : c; }); sg.execute = (ctx, st, c) => { const r = gateReason(ctx.civ, st, TREATY_CAP[c.opt]); return r ? { ok: false, error: r } : x0(ctx, st, c); }; }
-/** 国家が今できる行動とその理由（UI のボタンの有効・無効の表示に使う。caps の欠けがあれば理由つき） */
-export const actionGate = (civ, st, key) => { const a = ACTION[key]; if (!a) return { ok: false, reason: "未知の行動" }; const cap = ACTION_CAP[a.key]; const r = cap ? gateReason(civ, st, cap) : null; return r ? { ok: false, reason: r } : { ok: true, reason: null }; };
 // v6.1.0 M4: 歴史資料に残すのは意味のある結果だけ。連続値の小さな調整（税率・動員・政策の傾き・救済・備蓄など）は、個別の出来事にしない
 const RECORDED = new Set(["adopt_tech", "change_polity", "build_fortification", "plan_conquest", "declare_war", "sue_for_peace", "sign_treaty", "break_treaty", "impose_sanctions", "covert_op", "found_city", "annex_group", "move_capital", "reconcile", "grant_autonomy", "nuclear_program"]);
-export const isRecordedAction = (key) => RECORDED.has(key);
 const ACTION_WHY = { move_capital: "国内に、首都の2倍を超える人口の集団ができた", reconcile: "関係が悪化した隣国がいて、国庫に余裕があった", annex_group: "隣に国に属さない小さな集団がいて、国庫で編入できた", build_fortification: "城壁の技術があり、国庫に余裕があって、防備が整っていなかった", plan_conquest: "自国の戦力が、近隣の相手の1.3倍以上あった", grant_autonomy: "少数の人々の不満が高く、自治を認める余地があった", impose_sanctions: "関係が悪化した近隣国があった", covert_op: "関係の悪い近隣国があり、国庫に余裕があった", break_treaty: "征服の準備を進める相手との不可侵条約が、邪魔になった", found_city: "領内に、農耕か漁で暮らす人口250人以上の、集落のない集団があった" }; // v6.20.1: 候補が成り立つ条件そのもの
 
 /** 行動を実行し、成功なら結果イベントを記録する（AI もプレイヤーもここを通る） */

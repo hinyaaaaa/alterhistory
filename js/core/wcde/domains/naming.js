@@ -142,13 +142,10 @@ export const shortNameOf = (st) => bareBase(baseOfState(st)) || String(st?.name 
 const HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/, LATIN = /^[\u0000-\u024f\s·・\-'’.]+$/, CYR = /[\u0400-\u04ff]/;
 /** 名前の文字種: han（漢字を含む）／kana／latin／cyrillic／other */
 export function scriptOf(name) { const n = String(name ?? ""); return HAN.test(n) ? "han" : CYR.test(n) ? "cyrillic" : LATIN.test(n) ? "latin" : /[\u3040-\u30ff]/.test(n) ? "kana" : "other"; }
-/** 形容詞形・所属を表す形（「〇〇の」）。ローマ字・キリル文字の名前は、間に「・」を挟んで読みやすくする */
-export const possessiveOf = (st) => `${shortNameOf(st)}の`;
 /** 語を並べる（戦争名・同盟名の素材どうし）。ローマ字どうしは「・」で切る（「ABC戦争」でなく「ABC・XYZ戦争」） */
 const joinNames = (a, b) => `${a}と${b}`;
 
 // ---- 文化の型（言語の系統から決まる。ユーザーが国名を付けた国は、国の ID から）----
-const STYLES = ["ja", "zh", "eu", "steppe"];
 function ancestorLang(civ, langId) { let cur = civ.languages?.[langId], guard = 0; while (cur?.parent && civ.languages[cur.parent] && guard++ < 30) cur = civ.languages[cur.parent]; return cur?.id ?? langId ?? null; }
 /** 国の文化の型。系統（言語の祖先）が同じ国は、同じ型の名乗りをする。漢字を含む名前の国は、日本語圏・中国語圏の型に寄る */
 export function cultureStyleOf(civ, st) {

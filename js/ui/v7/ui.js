@@ -6,7 +6,6 @@ export const H3 = (text, small = null) => h("h3", { class: "v-h3" }, text, small
 /** kind: "" 主（真鍮）| "g" 弱（枠線）| "d" 危険（赤）。size: "s" 小 */
 export const Btn = (label, onclick, kind = "", { size = "", wide = false, id = null, disabled = false, title = null, ...attrs } = {}) =>
   h("button", { class: ["v-btn", kind, size, wide ? "w" : ""].filter(Boolean).join(" "), onclick, id, disabled, title, ...attrs }, label);
-export const Card = (...kids) => h("div", { class: "v-card" }, ...kids);
 /** 1 行。color は左の縁の色。tag は右の札（{t, c}）。sub は小さな 2 行目 */
 export const Row = ({ color = null, title, sub = null, tag = null, small = null, onclick = null, on = false, id = null, onenter = null, onleave = null, lead = null }) =>
   h(

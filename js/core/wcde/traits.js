@@ -7,7 +7,6 @@ import { hashSeed } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 
 const T = (id, ja, grp, fx = {}, opp = [], desc = "") => ({ id, ja, grp, fx, opp, desc });
-export const TRAIT_GROUPS = Object.freeze({ mind: "知性", temper: "気性", desire: "欲", social: "社交", faith: "信仰", war: "軍事", rule: "政治", body: "身体" });
 export const BASE_TRAITS = Object.freeze([
   // 知性
   T("wise", "賢明", "mind", { stab: 0.012 }, ["foolish"], "判断を誤りにくい"), T("foolish", "浅慮", "mind", { stab: -0.012 }, ["wise"], "目先の利に流される"),

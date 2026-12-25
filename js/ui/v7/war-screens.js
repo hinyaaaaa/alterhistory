@@ -1,13 +1,13 @@
 // v7 全面画面（戦争）: 宣戦（目的・見通し・出す部隊と指揮）／講和（白紙・要求の交渉）／講和会議（戦争スコアで要求を買う）。
 //   世界を変えるのは war.declare / war.mobilize / peace.propose / conference.* だけ（docs/WAR_API.md）。開いている画面は S.screen が持つ。
-import { H3, Btn, Card, Row, Mut, Chips, Tabs, Slider, h, n0, pct } from "./ui.js";
-import { S, act, run, stateName } from "../v6/store.js";
-import { colorOf } from "../v6/common.js";
+import { H3, Btn, Row, Mut, h, n0, pct } from "./ui.js";
+import { S, act, stateName } from "../v6/store.js";
+import "../v6/common.js";
 import { stateFlagEl } from "../v6/flagview.js";
 import { civ } from "./panels-common.js";
 import { notify } from "../v6/notify.js";
 import { GOAL_KINDS } from "../../core/wcde/war-core.js";
-import { ORDER_KINDS } from "../../core/wcde/corps.js";
+import "../../core/wcde/corps.js";
 import { lightOutlook } from "../v6/warconfirm.js";
 import { TACTICS, availableTactics, tacticSlots } from "../../core/wcde/war-tactics.js";
 import { TECH } from "../../core/civ/tech.js";
@@ -25,7 +25,6 @@ export function declareBlock(A_, B) {
   return null;
 }
 const D = () => (S.decl ??= { goals: [], corps: null, cmd: {}, pred: null, key: "" });
-const SVC = { land: "陸軍", sea: "海軍", air: "空軍", space: "宇宙軍" };
 const flagBox = (st) => h("div", { class: "v-flagbox", style: "width:52px;height:35px;border:1px solid var(--lh);overflow:hidden" }, stateFlagEl(st, 52));
 const predict = (ctx) => {
   const d = D(), key = ctx.target + "|" + d.goals.join(",");
@@ -89,32 +88,3 @@ export function peaceSpec(sc) {
   return { key: "peace", side: true, title: mode === "conference" ? (w.conf?.name ?? "講和会議") : "講和", build: () => peaceDesk(sc, w, me, mode), footer: () => deskFooter(sc, w, me, mode), onClose: closeDesk };
 }
 
-/* ---------- 動員と戦略（進行中の戦争で、出す部隊と指揮を決め直す） ---------- */
-export function openMobilize(warId) {
-  S.mob = null;
-  S.screen = { key: "mobilize", id: civ().wcde.control.stateId, warId };
-  S.hooks.panel();
-}
-export function mobilizeSpec(sc) {
-  const w = civ().wars[sc.warId], me = civ().states[sc.id];
-  if (!w || !me || w.status !== "active") return null;
-  return { key: "mobilize", title: "動員と戦略", build: () => mobilizeBody(sc, w, me), footer: () => [Btn("閉じる", () => { S.screen = null; S.mob = null; S.hooks.panel(); }, "g"), Btn("この内容で決める", () => applyMobilize(sc, w, me), "", { id: "mob-go" })], onClose: () => { S.screen = null; S.mob = null; } };
-}
-function mobilizeBody(sc, w, me) {
-  const corps = (me.corps?.list ?? []).filter((x) => x.service !== "air" && x.size > 0.5);
-  const M = (S.mob ??= { on: new Set(corps.filter((x) => x.warId === w.id).map((x) => x.id)), cmd: Object.fromEntries(corps.filter((x) => x.warId === w.id && x.order?.kind && x.order.kind !== "auto").map((x) => [x.id, x.order.kind])), posture: w.posture?.[me.id]?.posture ?? "balanced" });
-  const foe = (w.sides.a.includes(me.id) ? w.sides.d : w.sides.a)[0];
-  const root = h("div", {}, H3("方針"), h("div", {}, ...[["offensive", "攻勢"], ["balanced", "均衡"], ["defensive", "守勢"]].map(([k, ja]) => h("span", { class: "v-chip" + (M.posture === k ? " on" : ""), "data-posture": k, onclick: () => { M.posture = k; S.hooks.panel(); } }, ja))), H3("出す部隊", "指揮する部隊を選ばなければ、すべて AI が自動で戦う"));
-  for (const cp of corps) {
-    const on = M.on.has(cp.id), cmd = M.cmd[cp.id] ?? "auto";
-    root.append(h("div", { class: "v-card", style: "margin-bottom:6px;display:flex;gap:10px;align-items:center" }, h("input", { type: "checkbox", checked: on, onchange: (e) => { e.target.checked ? M.on.add(cp.id) : M.on.delete(cp.id); S.hooks.panel(); } }), h("div", { style: "flex:1;min-width:0" }, h("b", {}, cp.name), h("div", { class: "v-mut" }, `${SVC[cp.service] ?? cp.service}・${n0(cp.size)}人・現在 ${ORDER_KINDS[cp.order?.kind] ?? "—"}`)), on ? h("select", { class: "v-in", style: "width:190px", onchange: (e) => { M.cmd[cp.id] = e.target.value; } }, ...[["auto", "お任せ（AI が戦う）"], ["march", "自分で指揮: 敵の首都へ進軍"], ["siege", "自分で指揮: 敵の首都を包囲"], ["defend", "自分で指揮: 守備"], ["hold", "自分で指揮: 待機"]].filter(([k]) => cp.service === "land" || ["auto", "hold", "defend"].includes(k)).map(([k, ja]) => h("option", { value: k, selected: k === cmd }, ja))) : null));
-  }
-  void foe;
-  return root;
-}
-function applyMobilize(sc, w, me) {
-  const M = S.mob, ids = [...M.on], foe = (w.sides.a.includes(me.id) ? w.sides.d : w.sides.a)[0];
-  const orders = Object.entries(M.cmd).filter(([id, k]) => ids.includes(id) && k !== "auto").map(([corpsId, kind]) => ({ corpsId, kind, targetGroupId: ["march", "siege"].includes(kind) ? civ().states[foe]?.capitalGroupId : null }));
-  const r = act({ type: "war.mobilize", stateId: me.id, warId: w.id, corpsIds: ids, posture: M.posture, orders });
-  if (r.ok) { notify("ok", "動員と戦略を決めました"); S.screen = null; S.mob = null; S.hooks.render(); }
-}

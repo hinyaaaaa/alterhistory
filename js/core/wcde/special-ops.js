@@ -3,7 +3,7 @@
 //   隠密: 暗殺・破壊工作・情報収集・救出。成功率は系統（特殊作戦）・技術・相手の警戒で決まる。発覚すれば外交の代償（関係の悪化、戦争の口実）。
 import { makeEvent } from "../civ/events.js";
 import { hashSeed } from "../civ/civ-state.js";
-import { adjustRel, atWarWith, declareWar } from "../civ/diplomacy.js";
+import { adjustRel, declareWar } from "../civ/diplomacy.js";
 import { lifeScale } from "../civ/species.js";
 import { byState } from "../civ/spatial.js";
 import { addShock } from "./shocks.js";

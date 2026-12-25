@@ -5,7 +5,6 @@ import { monthIndex, fromMonthIndex } from "./tick.js";
 import { makeNameJa, createCulture, createLanguage } from "./culture.js";
 import { assignSpecies } from "./species.js";
 export const CIV_STATE_VERSION = 3; // 3: 歴史認識・表現物・魔法・種族・災害・月次履歴を追加（2 までから自動移行）。2: 国家・文化・技術・戦争・AI判断記録（1 から自動移行）
-export const CIV_CHUNK = "civ.state";
 
 /** 歴史の乱数（地理の決定性とは別。historySeed を保存すれば再現できるが、既定は新しい乱数） */
 export function hashSeed(...parts) { let h = 2166136261 >>> 0; for (const p of parts) { const s = String(p); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= 0xff; h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; }
@@ -44,13 +43,6 @@ export function newGroup(id, { cell, pop, subsistence = "forage", species = "hum
 export const setDate = (civ, mi) => { civ.monthIndex = mi; civ.date = fromMonthIndex(mi); };
 export const sortedGroupIds = (civ) => Object.keys(civ.groups).sort();
 
-export const encodeCiv = (civ) => new TextEncoder().encode(JSON.stringify(civ));
-export function decodeCiv(bytes) {
-  const civ = JSON.parse(new TextDecoder().decode(bytes));
-  if (!civ || typeof civ.version !== "number") throw new Error("文明状態が壊れています");
-  if (civ.version > CIV_STATE_VERSION) throw new Error(`新しすぎる文明状態の版です（${civ.version}）`);
-  return migrateCiv(civ);
-}
 
 /** 古い版の文明状態を現行の形へ（情報は消さず、足りない層を空で補う）。v1 の集団は文化・言語を新しく与える */
 export function migrateCiv(civ) {

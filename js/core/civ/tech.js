@@ -258,9 +258,6 @@ export function gateReason(civ, st, cap) { if (!cap || stateCan(civ, st, cap)) r
 /** 機能の度合い（0〜1）: 前提の技術が国内でどれだけ保たれているか。通常は 1 */
 export function techFunction(civ, st, key, groups = null) { const t = TECH[key]; if (!t || !t.prereq.length) return 1; let f = 1; for (const p of prereqOf(civ, t)) { if (st.techAdopted[p] != null) continue; const cov = groups ? techCoverage(groups, p) : 0.5; f = Math.min(f, 0.35 + 0.65 * cov); } return f; }
 export function fxSum(civ, st, field, groups = null) { if (!groups) return adoptedFx(civ, st, field); let s = 0; for (const k in st.techAdopted) { const t = TECH[k]; if (!t) continue; const v = fxOf(civ, t)[field]; if (v) s += v * (groups ? techFunction(civ, st, k, groups) : 1); } return s; }
-export function fxSumGroup(civ, g, field) { let s = 0; for (const k in g.tech.known) { const t = TECH[k]; if (!t) continue; const v = fxOf(civ, t)[field]; if (v) s += v; } return s; }
 
 /** 創造主の編集の影響（変更前に表示する）: その技術に依存する技術・保有している集団数・採用している国家数 */
 export function impactOf(civ, key) { const deps = TECHS.filter((t) => prereqOf(civ, t).includes(key)).map((t) => t.key); let holders = 0, adopters = 0; for (const id in civ.groups) if (civ.groups[id].tech.known[key] != null) holders++; for (const id in civ.states) if (civ.states[id].alive && civ.states[id].techAdopted[key] != null) adopters++; return { dependents: deps, holders, adopters }; }
-/** 前提の整合: 保有している技術の前提が保有されていない集団（創造主の編集・喪失の後の矛盾。壊れた構造ではなく、機能劣化として扱う） */
-export function missingPrereqs(civ, g) { const out = []; for (const k in g.tech.known) { const t = TECH[k]; if (!t) continue; for (const p of prereqOf(civ, t)) if (g.tech.known[p] == null) out.push([k, p]); } return out; }

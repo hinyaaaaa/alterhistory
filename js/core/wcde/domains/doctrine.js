@@ -9,7 +9,6 @@ import { hashSeed } from "../../civ/civ-state.js";
 
 export const FX_KEYS = Object.freeze(["off", "def", "logi", "attr", "naval", "siege", "adapt", "coh", "landing", "armor", "air", "subs", "strike", "mob", "covert", "space"]);
 export const CAP = Object.freeze({ off: 0.25, def: 0.4, logi: 0.3, attr: 0.25, naval: 0.35, siege: 0.3, adapt: 0.2, coh: 0.25, landing: 0.25, armor: 0.3, air: 0.35, subs: 0.3, strike: 0.3, mob: 0.3, covert: 0.4, space: 0.3 });
-export const BRANCH_SHARE = 1; // 系統は 1 つだけなので、系統ごとの上限は設けない（全体の CAP だけ）
 export const FX_JA = Object.freeze({ off: "攻撃", def: "防御", logi: "補給", attr: "損耗軽減", naval: "海軍運用", siege: "攻城", adapt: "戦場適応", coh: "士気の結束", landing: "上陸", armor: "機甲運用", air: "航空運用", subs: "潜水運用", strike: "打撃力", mob: "動員", covert: "秘匿", space: "宇宙運用" });
 export const TIERS = 15;
 export const SERVICE_JA = Object.freeze({ land: "陸軍", sea: "海軍", air: "空軍", space: "宇宙軍" });
@@ -60,7 +59,6 @@ export const COMMON_NODES = Object.freeze(LINES.flatMap((l) => l.tiers.map(([ja,
 export const COMMON_BY_ID = Object.freeze(Object.fromEntries(COMMON_NODES.map((d) => [d.id, d])));
 // 旧版の互換（学派・固有の系統は廃止）
 export const SCHOOLS = Object.freeze([]), SCHOOL_BY_ID = Object.freeze({}), SCHOOL_NODES = Object.freeze([]), SCHOOL_NODE_BY_ID = Object.freeze({}), SPECIAL_TEMPLATES = Object.freeze([]);
-export const isTemplate = () => false;
 
 const sat = (x, k = 1) => Math.max(0, Math.min(1, x / k));
 /** 国家の事情（系統の得点の入力）。地形は領域の集団の位置から集計する */
@@ -125,9 +123,6 @@ export function gainXp(st, n) { /* 上限 200 */ const M = st.military; if (!M |
 /** 副流派: 主流派より 2 段以上浅く、9 段まで。効果は半分で、結束が少し落ちる */
 export const SUB_MAX = 9;
 export const subCap = (st) => Math.max(0, Math.min(SUB_MAX, tierOf(st) - 2));
-export const subTier = (st) => { const sub = st.military?.doc?.sub; if (!sub) return 0; let t = 0; for (let i = 1; i <= TIERS; i++) if (st.military?.doctrine?.taken?.[`${sub}:${i}`] != null) t = i; return t; };
-/** 互換: 旧い「固有の系統」は無い */
-export const chooseSpecial = () => [];
 
 export const nodesOf = () => COMMON_NODES;
 export const nodeOf = (st, id) => COMMON_BY_ID[id] ?? null;
@@ -137,7 +132,6 @@ export const lineOf = (st) => st.military?.doc?.line ?? null;
 export const tierOf = (st) => { const l = lineOf(st), t = st.military?.doctrine?.taken ?? {}; let n = 0; if (l) for (let i = 1; i <= TIERS; i++) if (t[`${l}:${i}`] != null) n = i; return n; };
 /** 取得済みのうち有効なもの（系統が 1 つなので、すべて） */
 export function activeNodes(st) { const taken = st.military?.doctrine?.taken ?? {}, out = []; for (const id in taken) { const n = COMMON_BY_ID[id]; if (n) out.push(n); } return out; }
-export const masteredSchools = () => [];
 /** 熟達（15 段そろえたとき）の小さな加算 */
 const MASTERY = Object.freeze({ off: 0.02, def: 0.02, coh: 0.03 });
 /** 効果の集計。全体は CAP まで（欠点の側は CAP の半分まで）。混乱の間は、効果が最大 6 割落ちる */

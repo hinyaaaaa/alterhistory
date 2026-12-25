@@ -4,7 +4,7 @@
 //   ・創造主は、担当の有無にかかわらず、どの国家・文化・言語・宗教にも直接の編集ができる（編集は記録に残り、シミュレーションの事実とは区別される）。
 //     計算で決まる値（産業力・軍事能力など）は、ここでは直接変えない（M6 の介入として、記録・期間・因果つきで扱う）。
 import { POLITY } from "../civ/states.js";
-import { makeEvent } from "../civ/events.js";
+import "../civ/events.js";
 import { dropStaleDecisions } from "./decisions.js";
 import { cleanStateName, STATE_NAME_MAX } from "./domains/naming.js";
 import { setDoctrineField } from "./domains/religion-doctrine.js";

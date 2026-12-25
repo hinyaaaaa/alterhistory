@@ -6,6 +6,8 @@ const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/"
 const { createNewWorld } = await import("../js/core/wcde/world.js");
 const { dispatch, AUTHORITY: A } = await import("../js/core/wcde/contract.js");
 const { S } = await import("../js/ui/v6/store.js");
+const { NATION_ACTIONS } = await import("../js/core/wcde/nation-actions-data.js");
+const { listActions } = await import("../js/core/wcde/nation-actions.js");
 const { actionsScreen, actionsSummary } = await import("../js/ui/v7/actions-view.js");
 let fails = 0; const check = async (name, fn) => { try { await fn(); console.log("  OK  ", name); } catch (e) { fails++; console.log("  FAIL", name + ":", e.message.split("\n")[0]); } };
 console.log("=== 国家行動の画面 ===");
@@ -13,8 +15,11 @@ const R = createNewWorld({ worldSeed: "ui-smoke", spec: { resolution: { targetCe
 dispatch(w, { type: "founding.delegate", authority: A.ADMIN }); dispatch(w, { type: "time.advance", authority: A.ADMIN, months: 6 });
 const st = Object.values(w.civ.states).find((s) => s.alive && s.politics?.factions); st.treasury = 1e5; st.player = true;
 w.civ.wcde.control = { ...(w.civ.wcde.control ?? {}), stateId: st.id }; S.w = w; S.hooks.panel = () => {}; S.hooks.render = () => {};
+// 今の技術で選べない行動は出さない仕様なので、全ての技術を採用させてから各タブを見る
+st.techAdopted ??= {}; for (const d of NATION_ACTIONS) for (const k of d.tech ?? []) st.techAdopted[k] ??= 1;
 await check("5 種類のタブがすべて描画でき、行動の一覧と「着手」ボタンが出る。機運（8 種の圧力）が出る", () => {
-  for (const k of ["law", "decision", "talks", "order", "plan"]) { S.actTab = k; const el = actionsScreen(st, true); assert.ok(el.querySelector(`[data-tab="${k}"].on`), k); assert.ok(el.querySelectorAll(".v-acard").length >= 1, `${k} の行動`); assert.equal(el.querySelectorAll(".v-press .v-sr").length, 8); }
+  const list = listActions({ civ: w.civ, w }, st);
+  for (const k of ["law", "decision", "talks", "order", "plan"]) { S.actTab = k; const el = actionsScreen(st, true); assert.ok(el.querySelector(`[data-tab="${k}"].on`), k); assert.ok(el.querySelectorAll(".v-acard").length >= 1, `${k} の行動`); assert.equal(el.querySelectorAll(".v-acard").length, list.filter((x) => x.def.kind === k).length, `${k} の一覧と画面の件数`); assert.equal(el.querySelectorAll(".v-press .v-sr").length, 8); }
 });
 await check("着手すると進行中に出て、強行と取りやめの操作ができる。担当でない国の画面には操作が出ない", () => {
   S.actTab = "decision"; let el = actionsScreen(st, true); const b = el.querySelector("[data-start]:not([disabled])"); assert.ok(b); b.click(); assert.equal(S.notice, "");

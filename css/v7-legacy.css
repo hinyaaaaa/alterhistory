@@ -32,7 +32,6 @@
 .v-ml.me { color: var(--br); font-weight: 700; }
 .v-mc { display: block; height: 22px; background: rgba(255, 255, 255, 0.04); }
 .v-mc.d { background: transparent; border: 1px dashed var(--ln); }
-.v-mc.xa { background: var(--br); } .v-mc.xf { background: var(--ok); opacity: 0.8; } .v-mc.xn { background: var(--mu); opacity: 0.6; } .v-mc.xv { background: var(--pu); } .v-mc.xh { background: var(--dn); }
 .v-leg { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 11px; color: var(--mu); }
 .v-leg .v-mc { display: inline-block; width: 14px; height: 10px; margin-right: 5px; }
 .v-bm { display: flex; align-items: center; gap: 4px; padding: 2px 0; cursor: pointer; font-size: 13px; color: var(--ac); }
@@ -75,7 +74,6 @@
 .v-treefull > div > input, .v-treefull > div > .rowb { margin: 8px 16px 0; }
 .v-treefull .dt { position: absolute; right: 16px; top: 8px; width: 330px; max-height: calc(100% - 70px); overflow: auto; background: rgba(15, 22, 26, 0.95); border: 1px solid var(--lh); padding: 12px 12px; font-size: 13px; line-height: var(--lh-body); }
 .techradial .tlab { display: none; }
-.techradial.zoomed .tlab { display: block; }
 .v-treefull .lg { padding: 6px 16px 10px; display: flex; gap: 12px; color: var(--mu); font-size: 11px; }
 .v-treefull button.b { padding: 4px 12px; font-size: 12px; letter-spacing: 0.02em; }
 .v-treefull .rowb { margin-top: 6px; gap: 6px; }

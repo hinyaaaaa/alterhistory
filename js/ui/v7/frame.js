@@ -1,7 +1,7 @@
 // v7 外枠: 上部バー・レール・左パネル・地図の道具・国のカード・通知・全面画面・ダイアログ・歯車メニューの DOM と開閉。
 //   中身（パネルの内容・全面画面の内容）は panels.js / screens.js が作る。ここは入れ物だけを持つ（docs/UI_RULES.md §2）。
 import { h } from "../v6/common.js";
-import { iconSvg, logoSvg } from "./icons.js";
+import { logoSvg } from "./icons.js";
 const $ = (s) => document.querySelector(s);
 
 /** 外枠を作る。canvas は地図（MapView が使う）。戻り値は主要な要素 */
@@ -56,7 +56,6 @@ export function closeFull() {
   $("#ff").replaceChildren();
   document.body.classList.remove("fso");
 }
-export const fullOpen = () => !!$("#fs")?.classList.contains("on");
 
 /* ---------- ダイアログ（1 回の決定の確認カード） ---------- */
 export function openDialog({ title, build, footer = [], wide = false }) {
@@ -67,7 +66,6 @@ export function openDialog({ title, build, footer = [], wide = false }) {
   $("#dg").classList.add("on");
 }
 export const closeDialog = () => $("#dg")?.classList.remove("on");
-export const dialogOpen = () => !!$("#dg")?.classList.contains("on");
 
 /* ---------- 通知（下端の右に最大 3 枚）。sev: "k" 重大（縁が赤く光る。10 秒で消える）／"n" 通常／"ok" お知らせ ---------- */
 const MAX_TOASTS = 3;

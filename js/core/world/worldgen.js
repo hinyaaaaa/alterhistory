@@ -353,7 +353,6 @@ export function precipAt(cx, c) {
   if (!sea && cx.elevation[c] > 3500) p *= 0.6; // 高所は降水が減る
   return clamp(p, 0, 6000);
 }
-export function biomeAt(T, P, e, sea) { return sea ? BIOMES.OCEAN : biomeOf(T, P, e); }
 
 /**
  * 水系（優先度つき洪水法）。members（Uint8Array）を渡すと、そのセルだけを再計算する（局所再計算）。null なら全体。
@@ -493,12 +492,6 @@ export function landmasses(V, off, nb, isSea) {
   return { comp, sizes };
 }
 
-/** 編集後などに、統計を作り直す（生成時と同じ計算） */
-export function recomputeStats(world) {
-  const { mesh, cell } = world, V = mesh.cellCount, isSea = new Uint8Array(V); let lakes = 0;
-  for (let c = 0; c < V; c++) { isSea[c] = cell.elevation[c] <= 0 ? 1 : 0; if (cell.landWater[c] === LAND_WATER.LAKE) lakes++; }
-  return computeStats({ V, off: mesh.neighborOffsets, nb: mesh.neighborIds, isSea, landWater: cell.landWater, elevation: cell.elevation, temp: cell.temp, biome: cell.biome, lat: cell.lat, riverThreshold: world.stats.riverFlowThreshold, river: cell.river, lakeCount: lakes, parent: cell.riverTo, populations: world.entities.populations });
-}
 
 function computeStats(a) {
   const { V, off, nb, isSea, landWater, elevation, temp, biome, lat, riverThreshold, river, lakeCount, parent, populations } = a;

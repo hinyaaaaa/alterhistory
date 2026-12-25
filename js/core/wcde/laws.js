@@ -100,7 +100,6 @@ export const ORDER_FX = Object.freeze({
 });
 
 export const lawOf = (st, cat) => st.laws?.[cat]?.id ?? null;
-export const instOf = (st, id) => st.inst?.[id] != null;
 const POLS = ["tolerance", "assimilation", "autonomy"];
 function movePol(st, rule, sign) { if (!rule?.pol || !st.policy) return; for (const k of POLS) if (rule.pol[k] && st.policy[k] != null) st.policy[k] = r4(clamp(st.policy[k] + sign * rule.pol[k])); }
 /** 法を制定する。すでに同じ法なら false。同じカテゴリの前の法が動かした分を戻してから、新しい法の分を動かす */

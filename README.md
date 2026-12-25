@@ -12,7 +12,7 @@ Azgaar's Fantasy Map Generator に近い見た目の地図と、その上で動�
 ```
 npm ci
 npm run build     # js/ → dist/（画面の本体 dist/v6.js ほか）
-npm test          # 全スイート（重い。1 本ずつ: npm test -- v700）
+npm test          # 全スイート（重い。1 本ずつ: npm test -- war-）
 npm run test:e2e  # 実ブラウザ（Chromium）で画面を操作する検証
 npm run docs      # 台帳・技術ツリー・コマンド一覧を docs/ に再生成
 ```
@@ -23,10 +23,10 @@ index.html        画面の骨組み（CSS は css/ を読むだけ）
 css/              色（tokens.css）と画面ごとの見た目
 js/core/          世界のシミュレーション（DOM に触れない。Node で動く）
 js/io/            保存・Obsidian 出力・ZIP・PNG
-js/ui/v6/         画面（これを作り直す）
+js/ui/v6/         画面（v6 は古い名前。中身は v7）
 js/workers/       履歴の圧縮 Worker
 dist/             ビルド成果物（js/ から作る。手で編集しない）
-tests/            tests/*.test.mjs（Node）と tests/e2e/（ブラウザ）
+tests/            tests/*.test.mjs（Node。名前の先頭が分野）と tests/e2e/（ブラウザ）
 docs/             文書（下表）
 ```
 

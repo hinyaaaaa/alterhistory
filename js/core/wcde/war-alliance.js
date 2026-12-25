@@ -9,7 +9,7 @@
 import { adjustRel, atWarWith, signTreaty, endTreaty, treatyBetween } from "../civ/diplomacy.js";
 import { makeEvent } from "../civ/events.js";
 import { hashSeed } from "../civ/civ-state.js";
-import { dominant } from "../civ/cohorts.js";
+import "../civ/cohorts.js";
 import { createPact, joinPact, leavePact, pactAccepts, pactsOf, PACT_PURPOSES, cleanAllianceName } from "./pacts.js";
 import { registerDecision, resolveDecision } from "./decisions.js";
 import { depFeasible } from "./dependency.js";
@@ -265,7 +265,6 @@ export function answerWarCall(ctx, d, opt) {
   if (opt === "join") { joinByCall(ctx, w, caller, M, foe, p.side, p.goal, "player"); if (w.calls?.[M.id]) w.calls[M.id].result = "joined"; return { ok: true, note: `${caller.name}側で参戦した` }; }
   declineCall(ctx, w, caller, M, p.goal); if (w.calls?.[M.id]) w.calls[M.id].result = "declined"; return { ok: true, note: "断った（関係と信頼が少し下がった）" };
 }
-export const pendingWarCall = (civ, warId, stateId) => (civ.wcde?.decisions?.queue ?? []).find((d) => d.kind === "war_call" && d.payload.warId === warId && d.stateId === stateId) ?? null;
 /** 開戦時、AI の国が、友好的な国（関係 10 以上。実際の世界では関係の上位約 1 割）へ参戦を 1 か国だけ要求することがある（約 3 割）。担当国は呼ばない（担当国には宣戦の画面から） */
 export function aiCallsAtStart(ctx, w, atk, def) {
   const civ = ctx.civ;

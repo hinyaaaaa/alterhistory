@@ -7,9 +7,9 @@ import { declareOrCrisis } from "./crisis.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { byState } from "../civ/spatial.js";
 import { distKm, enthrone, runSecession } from "../civ/states.js";
-import { declareWar, atWarWith } from "../civ/diplomacy.js";
+import { atWarWith } from "../civ/diplomacy.js";
 import { makeEvent, withCause } from "../civ/events.js";
-import { NODE } from "../civ/techtree.js";
+import "../civ/techtree.js";
 import { addShock } from "./shocks.js";
 import { regimeOf, REGIMES } from "./regimes.js";
 import { igniteArc } from "./transition.js";
@@ -56,18 +56,7 @@ function baseContext(ctx, st) {
   return { mi: civ.monthIndex, era, rival, friend, war: st.warIds.length > 0, poly: st.polity, her: !!REGIMES[regimeOf(st)]?.heredity, stab: st.stability, poor: st.treasury < S * 4, rich: st.treasury > S * 20, big: st.pop > 150000, small: st.pop < 40000, coast: !!cap && (ctx.world?.cell?.coastDist?.[cap.cell] ?? 9) <= 1, S };
 }
 /* 本文が前提とする技術と信仰。前提のない国では起こさない */
-const TECH_NEED = [[/鉄道|列車|地下鉄/, "railway"], [/石油|油田/, "petroleum"], [/電信/, "telegraph"], [/放送|ラジオ/, "electricity"], [/株価|株式/, "joint_stock"], [/中央銀行/, "central_bank"], [/火薬|大砲|銃/, "gunpowder"], [/新聞/, "newspapers"], [/自動車/, "motor_vehicle"], [/印刷/, "printing"], [/蒸気/, "steam_engine"]];
-const FAITH_NEED = /聖堂|僧院|聖職|僧侶|司祭|神官|異端|巡礼|布教|改宗|教団/;
 const needCache = new WeakMap();
-function needsOf(ev) {
-  let n = needCache.get(ev); if (n) return n;
-  const text = JSON.stringify([ev.title, ev.body, ev.opts]);
-  n = { tech: TECH_NEED.filter(([re]) => re.test(text)).map((x) => x[1]), faith: FAITH_NEED.test(text) }; needCache.set(ev, n); return n;
-}
-function meetsNeeds(ev, st, cx) {
-  const n = needsOf(ev); if (!n.tech.every((k) => st.techAdopted?.[k])) return false;
-  return !n.faith || cx.faith;
-}
 const hasFaith = (civ, st) => (civ.groups[st.capitalGroupId]?.cohorts ?? []).some((c) => c.religionId);
 function eligible(ev, st, cx, chain) {
   const c = ev.cond; if (c.only && !chain) return false; if (c.e && (cx.era < c.e[0] || cx.era > c.e[1])) return false; if (c.po && !c.po.includes(cx.poly)) return false;

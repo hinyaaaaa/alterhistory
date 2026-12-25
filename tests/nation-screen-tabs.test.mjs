@@ -1,4 +1,4 @@
-// v6.16.0: 政体 24 種と進化・従属・盟約（3 か国以上）・新しい条約・外交画面。
+// 担当国の画面の各タブ（情報・政体と国旗の編集・内政と外交の入口・創造主タブ）の描画と操作
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";

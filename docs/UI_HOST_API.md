@@ -31,4 +31,4 @@
 - 同じ値を 2 か所に出さない（上部バーにある人口・国庫・安定度など）。同じ機能への入口を 2 つ作らない。
 
 ## 試験
-`tests/v79-host.test.mjs`（窓口）、`tests/e2e/v79-close-tech.e2e.mjs`（閉じ方）、`tests/e2e/v79-close.e2e.mjs`（保存の読み込み失敗）。
+`tests/ui-extension-host.test.mjs`（窓口）、`tests/e2e/v79-close-tech.e2e.mjs`（閉じ方）、`tests/e2e/v79-close.e2e.mjs`（保存の読み込み失敗）。

@@ -15,8 +15,6 @@ import { LEADER_TRAITS } from "./founding.js";
 import { pickLeaderTraits, careerFromOrigin } from "./traits.js";
 import { addShock, recentShocks } from "./shocks.js";
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r3 = (x) => Math.round(x * 1000) / 1000, fail = (error) => ({ ok: false, error });
-export const ORIGINS_HEREDITARY = Object.freeze(["王の子（嫡出）", "王の子（庶子）", "王の弟", "王の甥", "将軍", "宰相", "養子", "聖職者"]);
-export const ORIGINS_OTHER = Object.freeze(["将軍", "長老", "商人", "書記官", "弁論家", "神官", "民会の推挙"]);
 export const LEADER_MODES = Object.freeze({ abdicate: "退位を促す", depose: "強制的に退ける", assassinated: "暗殺された" });
 const cum = (n) => 1 + 0.6 * Math.min(n, 5);
 

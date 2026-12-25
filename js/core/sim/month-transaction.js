@@ -12,7 +12,7 @@
 //   COLD の書き込みが「月の途中」で起きないことは、約束だけでなく検証する（guard モード: 取り消し点と取り消しのときに休眠要素の指紋を比べ、書き込まれていたら例外）。
 //   月の途中で休眠要素へ書く正当な処理（コンパクション）は、WriteJournal（tx.set / tx.delete）を通す。journal は、書く直前の値を最初の 1 回だけ記録し、逆順に戻す。
 //
-//   完成条件（仕様 §2）: 失敗した月の途中状態が一切残らない。tests/v620-transaction.test.mjs が、途中で失敗させて、全体の指紋が元に戻ることを確かめる。
+//   完成条件（仕様 §2）: 失敗した月の途中状態が一切残らない。tests/core-month-transaction.test.mjs が、途中で失敗させて、全体の指紋が元に戻ることを確かめる。
 
 import { perf } from "../perf/perf-monitor.js";
 const ABSENT = Symbol("absent");
@@ -68,7 +68,6 @@ const aux = (civ) => { const pinned = new Set(); for (const id in civ.states) { 
 let GUARD = false;
 /** guard モード（試験用）: 休眠要素の書き込みを、指紋の比較で検出する。本番では false（指紋の計算が重い） */
 export const setTxGuard = (on) => { GUARD = !!on; };
-export const txGuard = () => GUARD;
 const fp = (x) => { const s = JSON.stringify(x); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) + ":" + s.length; };
 
 /** 取り消し点を作る。keys を渡すと、そのキーだけ（命令用の軽い取り消し点） */

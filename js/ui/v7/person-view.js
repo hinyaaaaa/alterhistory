@@ -7,7 +7,8 @@ const traitJa = (k) => { const j = traitJa0(k); return j !== k ? j : (OFFICER_TR
 import { h, sv, colorOf } from "../v6/common.js";
 import { S } from "../v6/store.js";
 import { civ } from "./panels-common.js";
-import { H3, Mut, Btn } from "./ui.js";
+import { H3, Mut } from "./ui.js";
+import { officeJa, OFFICE_DOMAIN_JA } from "../../core/wcde/regimes.js";
 import { chainBand, setPersonOpener } from "./chain-view.js";
 import { iterRecords } from "../../core/civ/archive.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
@@ -26,7 +27,6 @@ export function openPerson(figId) {
   if (n.stack[n.i] !== figId) { n.stack = n.stack.slice(0, n.i + 1); n.stack.push(figId); n.i = n.stack.length - 1; }
   S.screen = { key: "person", id: figId }; S.hooks.panel();
 }
-const step = (d) => { const n = nav(), j = n.i + d; if (j < 0 || j >= n.stack.length) return; n.i = j; S.screen = { key: "person", id: n.stack[j] }; S.hooks.panel(); };
 /** 名前の要素をダブルクリックで人物ページへ。title に案内を付ける */
 setPersonOpener((id) => openPerson(id)); // v7.5.0: 出来事の連鎖に出る人物の名前から、人物ページへ
 export function personLink(el, figId) { if (!figId || !fig(figId)) return el; el.addEventListener("dblclick", (e) => { e.stopPropagation(); openPerson(figId); }); el.style.cursor = "pointer"; el.title = (el.title ? el.title + "・" : "") + "ダブルクリックで人物ページ"; return el; }

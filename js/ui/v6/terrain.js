@@ -89,22 +89,6 @@ export const BIOME_COLORS = [
   "#4ea594",
   "#5aa9c6",
 ];
-export const BIOME_JA = [
-  "海",
-  "氷雪",
-  "ツンドラ",
-  "タイガ",
-  "温帯林",
-  "草原",
-  "熱帯砂漠",
-  "寒冷砂漠",
-  "サバンナ",
-  "熱帯季節林",
-  "熱帯雨林",
-  "高山",
-  "湿地",
-  "湖",
-];
 export const LAND_BASE = "#c9c3a6",
   LAKE_COLOR = "#5aa9c6";
 

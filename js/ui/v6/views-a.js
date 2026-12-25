@@ -2,62 +2,33 @@
 import { openOrgChart } from "../v7/orgchart.js";
 import { orgFromIds } from "../../core/wcde/org.js";
 import { eraOf } from "../../core/wcde/era.js"; // v7.12: 組織図の要素の解禁
-import { axisOf, ECONOMY, STRUCTURE, IDEOLOGY } from "../../core/wcde/polity30.js";
-import {
-  h,
-  lb,
-  stat,
-  bar,
-  btn,
-  table,
-  pct,
-  n0,
-  r2,
-  face,
-  donut,
-  hemi,
-  colorOf,
-  polityJa,
-  POLITY_JA,
-  FACTION_JA,
-  FACTION_COL,
-  vlist,
-} from "./common.js";
-import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
-import { LAYERS, GROUPS, FILL_IDS } from "./map.js";
-import { techRadial as techTree, doctrineTree } from "./trees.js";
-import { TECHS, TECH, LANES, COND, available, ADOPT_COVER } from "../../core/civ/tech.js";
-import { formatDate } from "../../core/wcde/calendar.js";
-import { actionGate } from "../../core/civ/actions.js";
-import { taxMult } from "../../core/civ/techfx.js";
-import { canAdopt, UNIT_KINDS, nodesOf, nodeOf, branchesOf, SCHOOL_BY_ID } from "../../core/wcde/domains/military.js";
-import { ideasOf } from "../../core/wcde/domains/politics.js";
-import { FX_JA as DOC_FX_JA } from "../../core/wcde/domains/doctrine.js";
+import "../../core/wcde/polity30.js";
+import { h, lb, btn, n0, r2, vlist } from "./common.js";
+import { S, act, creator, stateName, aliveStates, controlled } from "./store.js";
+import "./map.js";
+import "./trees.js";
+import { available, ADOPT_COVER } from "../../core/civ/tech.js";
+import "../../core/wcde/calendar.js";
+import "../../core/civ/actions.js";
+import "../../core/civ/techfx.js";
+import "../../core/wcde/domains/military.js";
+import "../../core/wcde/domains/politics.js";
+import "../../core/wcde/domains/doctrine.js";
 import { FIELDS, effective, nominalOf } from "../../core/wcde/domains/effective.js";
 import { interventionsOf } from "../../core/wcde/intervention.js";
-import { predictWar } from "../../core/wcde/warlab.js";
-import { evaluateTreaty, proposalsOf, treatyFeasible } from "../../core/wcde/negotiation.js";
-import { TREATY } from "../../core/civ/diplomacy.js";
+import "../../core/wcde/warlab.js";
+import "../../core/wcde/negotiation.js";
+import "../../core/civ/diplomacy.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import { UPRISING_KINDS } from "../../core/wcde/uprising.js";
 import { openWizard } from "./wizard.js";
 import { notify } from "./notify.js";
 import { doctrineBoard } from "./doctrine.js";
-import { officeSummary, officeChips } from "./policy.js";
-import {
-  regimeJa,
-  regimeOf,
-  REGIMES,
-  OFFICES,
-  OFFICE_DOMAIN_JA,
-  officeJa,
-  defaultOffices,
-  MIN_OFFICES,
-  MAX_OFFICES,
-} from "../../core/wcde/regimes.js";
-import { pastView } from "../../core/civ/archive.js";
-import { tInfoV, tMilitaryV, tDiplomacyV, nationHero } from "./nation.js";
-import { confirmWar } from "./warconfirm.js";
+import { officeSummary } from "./policy.js";
+import { regimeOf, REGIMES, officeJa, defaultOffices } from "../../core/wcde/regimes.js";
+import "../../core/civ/archive.js";
+import { tInfoV, nationHero } from "./nation.js";
+import "./warconfirm.js";
 /** 介入の数値表示: 3 以下の小数は %、大きな数は桁区切りと万・億。生の小数は出さない */
 const fmtIv = (v) => { if (v == null || !Number.isFinite(v)) return "なし"; const a = Math.abs(v); if (a >= 1e12) return "上限なし"; if (a >= 1e8) return (v / 1e8).toFixed(1).replace(/\.0$/, "") + "億"; if (a >= 1e4) return Math.round(v / 1e4).toLocaleString("ja-JP") + "万"; if (a >= 100) return Math.round(v).toLocaleString("ja-JP"); return a <= 3 && !Number.isInteger(v) ? Math.round(v * 100) + "%" : String(Math.round(v * 100) / 100); };
 const DOMAIN_JA = {
@@ -67,12 +38,6 @@ const DOMAIN_JA = {
   states: "国家",
   population: "人口",
   war_diplomacy: "外交",
-};
-const TREATY_EFFECT = {
-  nonaggression: "効果: 互いに宣戦できない。軍の支持がやや下がる。",
-  alliance: "効果: 食料不足の安定低下を和らげ、貴族の支持が上がる。一方が戦うと、他方が参戦することがある。",
-  trade:
-    "効果: 隣接する国の間で交易が成立し、開放度に応じて産業・交易収入・商人の支持が上がる。封鎖・制裁中は成立しない。",
 };
 const civ = () => S.w.civ,
   date = (mi) => formatWorldDate(S.w, mi);
@@ -95,74 +60,6 @@ const note = (t) => h("p", { class: "n" }, t),
   why = (t) => h("p", { class: "n err", id: "why" }, t);
 
 /* ---------- 地理: レイヤー（Azgaar 方式。各層を独立に ON/OFF。上の層ほど手前。プリセットで一括切替） ---------- */
-export function pGeo() {
-  const M = S.map,
-    box = h(
-      "div",
-      {},
-      h("h2", {}, "地理"),
-      note("各レイヤーを自由に重ねられます。塗りの層は不透明度も変えられます。"),
-    );
-  const done = () => {
-    S.hooks.mapOnly();
-    S.hooks.panel();
-  };
-  for (const [gid, ja, en] of GROUPS) {
-    box.append(lb(ja, en));
-    for (const [id, name] of LAYERS.filter((l) => l[2] === gid).reverse()) {
-      // 上の層（手前）を先に
-      const fill = FILL_IDS.includes(id),
-        on = M.isOn(id);
-      box.append(
-        h(
-          "div",
-          {},
-          h(
-            "div",
-            { class: "layrow" },
-            h("input", {
-              type: "checkbox",
-              id: "ly-" + id,
-              checked: on,
-              onchange: () => {
-                M.toggle(id);
-                done();
-              },
-            }),
-            h("span", { class: "g" }, name),
-            fill && on
-              ? h("input", {
-                  type: "range",
-                  class: "opa",
-                  min: 20,
-                  max: 100,
-                  value: Math.round(M.alpha[id] * 100),
-                  title: "不透明度",
-                  oninput: (e) => {
-                    M.alpha[id] = e.target.value / 100;
-                    M.interact();
-                  },
-                })
-              : null,
-          ),
-        ),
-      );
-    }
-  }
-  return (
-    box.append(
-      note("地形・気候・資源を生成後に手で編集する機能は設けていません。"),
-      h(
-        "div",
-        { class: "rowb" },
-        btn("表示を初期位置へ", () => {
-          M.view = { x: 0, y: 0, k: 1 };
-          M.draw();
-        }),
-      ),
-    ) || box
-  );
-}
 
 /* ---------- 一覧の共通部品（v6.4.0）: プレイヤー（担当）を最上位、存続中と滅亡を区別。カーソルを置くと地図で赤線強調 ---------- */
 /** 一覧の 1 行。hl: 地図で強調する対象 { type, id } */
@@ -205,66 +102,8 @@ export const clearHl = () => {
     S.map.hl = null;
   }
 };
-const back = (label, on) =>
-  h(
-    "div",
-    {
-      class: "back",
-      onclick: () => {
-        clearHl();
-        on();
-      },
-    },
-    "← " + label,
-  );
 
 /* ---------- 国家: 一覧（担当国が最上位・存続中／滅亡）と詳細（一覧は詳細の下には出さない） ---------- */
-export function pNations() {
-  const c = civ(),
-    box = h("div", {}, h("h2", {}, "国家"));
-  if (S.detail && S.sel && c.states[S.sel]) {
-    box.append(
-      back("国家一覧", () => {
-        S.detail = false;
-        S.hooks.panel();
-      }),
-      stateDetail(c.states[S.sel]),
-    );
-    return box;
-  }
-  const mine = controlled(),
-    all = Object.values(c.states).sort((a, b) => b.formedAt - a.formedAt || (a.id < b.id ? -1 : 1)),
-    me = all.filter((s) => s.id === mine),
-    alive = all.filter((s) => s.alive && s.id !== mine),
-    dead = all.filter((s) => !s.alive);
-  box.append(
-    h("p", { class: "n" }, `存続中 ${alive.length + me.length}・滅亡 ${dead.length}`),
-    sectioned(
-      [
-        { title: "あなたの国", rows: me },
-        { title: "存続中の国家", rows: alive },
-        { title: "滅亡した国家", rows: dead, fold: "deadStates" },
-      ],
-      34,
-      (s) =>
-        listRow(
-          { type: "states", id: s.id },
-          [
-            h("span", { class: "sw", style: `background:${colorOf(s.id)}` }),
-            s.name,
-            h(
-              "small",
-              {},
-              s.alive ? `人口 ${n0(s.pop)}・${regimeJa(s)}` : `滅亡・成立 ${date(s.formedAt).split("月")[0]}月`,
-            ),
-          ],
-          () => S.hooks.select(s.id),
-          (s.id === mine ? "mine " : "") + (s.alive ? "" : "dead"),
-        ),
-    ),
-  );
-  return box;
-}
 export function stateDetail(st) {
   // v7.3.0: 6 つのタブをやめた。サイドバー（地図を見たまま短く操作）と全画面（広さが要る作業）を使い分ける。
   //   この全画面は「国の情報」だけ。内政・軍・外交は左パネルの入口へ、技術ツリーとドクトリンはそれぞれの全画面へ飛ぶ。
@@ -292,32 +131,7 @@ export function officesBox(st, mine, opts = {}) {
     offs = st.offices ?? [],
     can = st.alive && (mine || !controlled()),
     box = h("div", {}, opts.bare ? null : lb("官制・役職"), note(`${R.ja}・元首は${officeJa(R.ruler)}`), st.alive ? h("button", { class: "v-btn s", id: "open-posts", onclick: () => openStateOrg(st, mine) }, "組織図を開く（任命・構成）") : null); // v7.5.0: 任命の全画面（post-screens.js）への入口
-  { // v7.1.0: 政体とは別に選ぶ 3 つの軸
-    const ax = axisOf(st, rg), nm = (list, id) => list.find((x) => x.id === id)?.ja ?? id;
-    box.append(h("div", { class: "chips sm axes" }, h("span", {}, `経済 ${nm(ECONOMY, ax.economy)}`), h("span", {}, `構造 ${nm(STRUCTURE, ax.structure)}`), h("span", {}, `思想 ${nm(IDEOLOGY, ax.ideology)}`)));
-  }
-  box.append(
-    offs.length
-      ? h(
-          "div",
-          { class: "offs" },
-          ...offs.map((o) =>
-            h(
-              "div",
-              { class: "off" },
-              face(o.id === R.ruler && st.leader ? st.leader.name : o.holder.name, st.id, o.id === R.ruler && st.leader ? st.leader.look : o.holder.look),
-              h(
-                "div",
-                {},
-                h("b", {}, officeJa(o.id)),
-                h("small", {}, o.id === R.ruler && st.leader ? st.leader.name : o.holder.name),
-                h("div", { class: "chips sm" }, ...[officeChips(o.id)].flat().filter((e) => !/[+＋\-−]0%/.test(e?.textContent ?? ""))),
-              ),
-            ),
-          ),
-        )
-      : note("役職はまだ定められていません（標準の役職を置けます）。"),
-  );
+  // v7.20.3: 役職の一覧は出さない（任命と名称は組織図で扱う）
   {
     const sm = officeSummary(st);
     if (sm) box.append(sm);
@@ -641,181 +455,6 @@ export const FX_JA = {
   health: "衛生",
   learn: "学習・伝播",
 };
-let TECH_LANE = null,
-  TECH_Q = "",
-  TECH_VB = null,
-  DOC_VB = null,
-  DOC_FULL = false;
-export function tTech(st, mine) {
-  const c = civ(),
-    status = techStatus(st),
-    sel = TECH[S.tech] ?? null,
-    q = TECH_Q.trim(),
-    hit = q
-      ? new Set(TECHS.filter((t) => t.name.includes(q) || t.key.includes(q) || t.field.includes(q)).map((t) => t.key))
-      : null;
-  const tree = techTree({
-      techs: TECHS,
-      status,
-      selected: S.tech,
-      lane: TECH_LANE,
-      hit,
-      vb0: TECH_VB,
-      onView: (v) => {
-        TECH_VB = v;
-      },
-      onPick: (t) => {
-        S.tech = t.key;
-        S.hooks.panel();
-      },
-    }),
-    { svg, COL, SYM } = tree,
-    s = sel && status(sel);
-  const lab = {
-    adopted: "採用済み",
-    available: "採用できる（国内の人口の 3 割以上が知っている）",
-    known: "保有（一部の集団だけが知る。国としてはまだ採用できない）",
-    lost: "失われた（かつて知っていたが、今は誰も知らない）",
-    locked: "未発見",
-  };
-  const laneBtns = [
-    btn(
-      "すべて",
-      () => {
-        TECH_LANE = null;
-        S.hooks.panel();
-      },
-      TECH_LANE ? "" : "p",
-    ),
-    ...LANES.map((l) =>
-      btn(
-        l.ja.slice(0, 5),
-        () => {
-          TECH_LANE = l.id;
-          S.hooks.panel();
-        },
-        TECH_LANE === l.id ? "p" : "",
-      ),
-    ),
-  ];
-  const search = h("input", {
-    type: "search",
-    placeholder: "技術名・分野で探す",
-    value: TECH_Q,
-    style: "width:100%",
-    oninput: (e) => {
-      TECH_Q = e.target.value;
-      clearTimeout(search._t);
-      search._t = setTimeout(() => {
-        S.hooks.panel();
-        document.querySelector("#tech-q")?.focus();
-      }, 250);
-    },
-    id: "tech-q",
-  });
-  let detail = note("技術を選ぶと、前提・成立の条件・解禁されること・効果・世界での広がりが出ます。");
-  if (sel) {
-    const gs = Object.values(c.groups).filter((g) => g.stateId === st.id),
-      cov = Math.round(status.cov(sel.key) * 100),
-      w = c.techWorld[sel.key],
-      deps = TECHS.filter((t) => t.prereq.includes(sel.key)),
-      gate = actionGate(c, st, "adopt_tech");
-    const needs = sel.prereq
-      .map((p) => {
-        const t = TECH[p];
-        return `${st.techAdopted?.[p] != null ? "■" : status.cov(p) > 0 ? "◇" : "○"} ${t?.name ?? p}`;
-      })
-      .join("　");
-    const unl = sel.caps.map((x) => CAP_JA[x] ?? x),
-      fx = Object.entries(sel.fx).map(([k, v]) => `${FX_JA[k] ?? k} +${Math.round(v * 100)}%`);
-    detail = h(
-      "div",
-      { class: "dt" },
-      h("b", {}, sel.name),
-      `　${sel.field}`,
-      h("br"),
-      `${SYM[s]} ${lab[s]}`,
-      h("br"),
-      `国内の普及 ${cov}%（採用には 30% 以上）`,
-      h("br"),
-      `前提: ${needs || "なし"}`,
-      h("br"),
-      sel.minPop || sel.settled || sel.condKey
-        ? `成立の条件: ${[sel.minPop ? `集団の規模 ${n0(sel.minPop)} 人以上` : null, sel.settled ? "定住" : null, sel.condKey ? COND_JA(sel.condKey) : null].filter(Boolean).join("・")}`
-        : "成立の条件: 特になし",
-      h("br"),
-      sel.why ? `背景: ${sel.why}` : "",
-      sel.why ? h("br") : "",
-      unl.length ? `解禁: ${unl.join("・")}` : "",
-      unl.length ? h("br") : "",
-      fx.length ? `効果: ${fx.join("・")}` : "",
-      fx.length ? h("br") : "",
-      `説明: ${sel.desc}`,
-      h("br"),
-      w
-        ? `世界: ${w.first != null ? formatDate(civ().wcde.config.calendar, w.first) + "に初出" : ""}・独立の発見 ${w.independent ?? 0} 回・伝播 ${w.spread ?? 0} 件${
-            Object.keys(w.byChannel ?? {}).length
-              ? "（" +
-                Object.entries(w.byChannel)
-                  .map(
-                    ([k, v]) =>
-                      `${{ contact: "接触", trade: "交易", teaching: "教育", conquest: "併合" }[k] ?? k} ${v}`,
-                  )
-                  .join("・") +
-                "）"
-              : ""
-          }`
-        : "世界: まだ誰も発見していない",
-      h("br"),
-      deps.length ? `この技術を前提とする: ${deps.map((t) => t.name).join("・")}` : "後続の技術はない",
-      h("br"),
-      h("small", { style: "color:var(--dim)" }, "技術の採用は、世界の仕組みが自動で行います"),
-    );
-  }
-  // 拡大表示: 画面いっぱいに広げ、右に詳細を出す（パネルの外＝body に置く。パネルを描き直しても、拡大の状態は保つ）
-  const wrap = h("div", { class: "techwrap" });
-  wrap.append(
-    svg,
-    h(
-      "div",
-      { class: "rowb" },
-      btn("全体", tree.fit),
-      btn("中心", tree.left),
-      btn("現在地", tree.frontier),
-      btn("選んだ技術へ", () => S.tech && tree.focus(S.tech), "", { id: "tech-goto", disabled: !S.tech }),
-      q && hit?.size
-        ? btn(`検索結果へ（${hit.size} 件）`, () => tree.focus([...hit][0]), "", { id: "tech-goto-hit" })
-        : null,
-    ),
-    detail,
-  );
-  return h(
-    "div",
-    {},
-    search,
-    h("div", { class: "rowb", style: "flex-wrap:wrap" }, ...laneBtns),
-    wrap,
-    h(
-      "div",
-      { class: "lg" },
-      ...Object.entries({
-        adopted: "採用",
-        available: "採用できる",
-        known: "保有",
-        lost: "失われた",
-        locked: "未発見",
-      }).map(([k, t]) =>
-        h(
-          "span",
-          {},
-          h("i", { style: `background:${COL[k][1]};border:1px ${k === "locked" ? "dashed" : "solid"} ${COL[k][0]}` }),
-          `${SYM[k]} ${t}`,
-        ),
-      ),
-    ),
-  );
-}
-const COND_JA = (k) => COND[k]?.ja ?? k;
 export function tDoctrine(st, mine) {
   return doctrineBoard(st, mine);
 }

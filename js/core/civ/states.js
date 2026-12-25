@@ -29,12 +29,6 @@ export const VIA = Object.freeze({ city_state: { ja: "都市国家", suffix: "�
 const KM = 6371, CLUSTER_BUDGET = 8, CHECK_EVERY = 12;
 export const distKm = (w, a, b) => { const c = w.cell; const x = Math.sin(c.lat[a]) * Math.sin(c.lat[b]) + Math.cos(c.lat[a]) * Math.cos(c.lat[b]) * Math.cos(c.lon[a] - c.lon[b]); return Math.acos(Math.max(-1, Math.min(1, x))) * KM; };
 
-/** v7.12: 世界崩壊のあとに生まれる国の名前。固定の地名を持たず、世界データ（集落名・遺跡・滅んだ国・州の地方名・文化・宗教・資源・災厄の名）だけから作る。
- *   号は時代で分けない（state-titles.js の国名カタログ）。災厄後は継承・再建・臨時・自由市・運動・機構系の重みが上がるだけ。号なしの固有名（Night City 型）も正式な方式。
- *   詳細は postCollapseNameParts（name・base・title・origin・family・short を返す）。ここは名前だけを返す従来の形。 */
-export function postCollapseName(civ, world, cap, base, via, id, st = null, nG = 1) {
-  const p = postCollapseNameParts(civ, world, cap, base, via, id, { st, dist: distKm, nG }); return p ? p.name : null;
-}
 
 export function formState(ctx, { via, groupIds, predecessor = null, player = false, cause = null, threat = null, name = null, polity = null, capitalGroupId = null, forced = false }) {
   const { world, civ, ids, rng } = ctx, gs = groupIds.map((i) => civ.groups[i]).filter(Boolean);

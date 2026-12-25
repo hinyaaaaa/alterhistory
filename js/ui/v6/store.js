@@ -1,6 +1,6 @@
 // v6 UI の状態（画面の一時状態だけ。世界の正本は w にあり、ここには置かない）
 import { dispatch, AUTHORITY as A } from "../../core/wcde/contract.js";
-import { notify, notifyBlocked, notifyOutcome } from "./notify.js";
+import { notifyBlocked, notifyOutcome } from "./notify.js";
 export const S = {
   w: null,
   hub: null,

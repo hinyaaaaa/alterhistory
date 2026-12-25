@@ -7,10 +7,10 @@
 import { encodePng } from "./png.js";
 import { graphIndex, getEvent, consequencesOf, evMonth } from "../core/civ/graph.js";
 import { expandDecision } from "../core/civ/ai.js";
-import { iterRecords, recordsOf } from "../core/civ/archive.js";
+import { iterRecords } from "../core/civ/archive.js";
 // v6.1.0: 出来事は、残っている歴史資料（残存判定を通ったもの）と直近のバッファを時間順に並べたもの。失われた資料はノートにしない
 const evList = (civ) => [...iterRecords(civ)];
-import { stateAt, statesAt, groupsAt, ownerMapAt, compositionAt } from "../core/civ/history.js";
+import { stateAt, ownerMapAt, compositionAt } from "../core/civ/history.js";
 import { TECHS } from "../core/civ/tech.js";
 import { SPECIES } from "../core/civ/species.js";
 import { ABILITIES, INSTITUTIONS } from "../core/civ/magic.js";
@@ -209,17 +209,6 @@ function readme(root, world, civ, counts, stats, opts) {
   const ja = { timeline: "年表（10年ごと・全件）", creator: "創造主の介入の記録", negotiation: "外交交渉の記録", news: "重大ニュース", state: "国家", person: "人物（魔法の素質者）", war: "戦争", battle: "戦闘", treaty: "条約", event: "出来事", decision: "AI判断", settlement: "都市・集落", city: "都市（大・中・小・首都）", alliance: "同盟・盟約", group: "人口集団", region: "地域", culture: "文化", language: "言語", religion: "宗教", tech: "技術", species: "種族", ability: "魔法の能力", org: "魔法組織", disaster: "災害", interp: "歴史認識", work: "表現物（年代記）", chronicle: "年代記（100年ごと）", logState: "詳細ログ・国家の月次状態", logAi: "詳細ログ・AI判断の一覧", graph: "関係グラフ", map: "地図" };
   return fm({ type: "README", tags: ["README"] }) + `# ${root} — AlterHistory の書き出し\n\nこのフォルダを Obsidian の vault として開いてください（親フォルダから開いても、リンクは解決します）。\n\n- 書き出した時点: ${mi2s(civ.monthIndex)}（歴史の現在）\n- 世界: ${world.spec.worldSeed}（${world.mesh.cellCount ?? world.cell.biome.length} セル）\n- リンク切れ: ${stats.unresolved} 件（0 が正常）\n\n## 中身\n${table(["フォルダ・種類", "ノート数"], Object.entries(counts).filter(([k]) => ja[k]).map(([k, n]) => [ja[k], n]))}\n## 書き出しの範囲\n- ${opts.decisionNotes === false ? "AI判断の個別ノートは出していません（一覧と詳細ログのみ）" : "全てのAI判断を個別ノートにしています"}\n- ${Number.isFinite(opts.fromMonth ?? -Infinity) || Number.isFinite(opts.toMonth ?? Infinity) ? `イベント・AI判断は ${opts.fromMonth != null ? mi2s(opts.fromMonth) : "最初"}〜${opts.toMonth != null ? mi2s(opts.toMonth) : "現在"} に絞っています` : "全期間のイベントを個別ノートにしています"}\n${opts.lean ? "- 創作向けの軽量出力です。人口集団・集落・技術の個別ノート・詳細ログ・ごく小さな文化/言語/宗教の枝・小さな島の地域は、ノートにしていません（国家・戦争・条約・人物・文化・言語・宗教・災害・年表・年代記・関係グラフは全て出しています）\n" : ""}${opts.lean && opts.layout !== "detail" ? "- ページは歴史の流れが追えるよう統合しています: 国家は 1 国 1 ページ（首都・都市の表・宗教と文化・戦争・同盟と条約・人物・歴史の年表）、都市は大都市・首都・改称された都市だけ（名前の履歴つき）、戦争は章立て、同盟は 1 同盟 1 ページ（ほかの条約は「条約一覧」）、宗教は同じ系統を 1 ページにして宗派を比較、文化と言語は各 1 ページの表です。戦争・条約・同盟の未知の項目は「その他の項目」に出しています。従来の 1 実体 1 ノートは layout:\"detail\" で出せます\n" : ""}- 「思想」のカテゴリは、v5.0.0 の文明シミュレーションに該当するデータが無いため作っていません\n- 月次状態は『状態が変わった月』だけを行にしています（変化のない月は直前の行が続きます。欠落ではありません）\n\n## 再出力・上書き\n- 出力は \`${root}/\` の中だけです。再出力すると、同じパスのファイルは上書きされ、vault 内の無関係なファイルには触れません。\n- ノート名は \`名前__ID\` です。名前が変わると別ファイルになるため、不要になった古いノートは manifest.json と見比べて手で消してください。\n- 自分で書き足したノートは、別のフォルダに置くと上書きされません。\n`;
 }
-/** 書き出す前の見積もり（ファイル数）。UI が『何が出るか』を先に見せるために使う。生成はしない */
-export function estimateVault(world, civ, opts = {}) {
-  if (opts.lean) { // lean: 実際にノートにする実体を数える（出来事は年表・年代記にまとめる）
-    const evs = [...evList(civ)], from = opts.fromMonth ?? -Infinity, to = opts.toMonth ?? Infinity, P = planPaths(world, civ, { ...opts, evs, eventNotes: false, decisionNotes: false });
-    let ev = 0; const dec = new Set(), cent = new Set(); for (const e of evs) { const m = evMonth(e); if (m < from || m > to || MINOR_SET.has(e.kind)) continue; ev++; dec.add(Math.floor(e.date.year / 10)); cent.add(Math.floor(e.date.year / 100)); }
-    return { events: ev, decisions: 0, logs: 0, files: P.size + dec.size + cent.size + 8, maps: opts.maps !== false && !!opts.cellRaster ? 1 + 5 : 0 };
-  }
-  const from = opts.fromMonth ?? -Infinity, to = opts.toMonth ?? Infinity; let ev = 0, dc = 0; for (const e of evList(civ)) { const m = evMonth(e); if (m >= from && m <= to) ev++; } if (opts.decisionNotes !== false) for (const d of (civ.decisions ?? [])) { const m = d2mi(d.date); if (m >= from && m <= to) dc++; }
-  const logs = Object.values(civ.states).reduce((a, s) => a + logFiles(civ, s).length, 0), base = Object.keys(civ.states).length + Object.keys(civ.persons).length + Object.keys(civ.wars).length + Object.keys(civ.treaties).length + Object.keys(civ.settlements).length + Object.keys(civ.groups).length + Object.keys(civ.cultures).length + Object.keys(civ.languages).length + Object.keys(civ.religions).length + TECHS.length + Object.keys(civ.species).length + Object.keys(ABILITIES).length + Object.keys(civ.magic.orgs).length + Object.keys(civ.disasters).length + civ.interpretations.length + civ.works.length + regionsOf(world).length + 10 + Math.ceil(civ.date.year / 100) + 2;
-  return { events: ev, decisions: dc, logs, files: base + ev + dc + logs, maps: opts.maps !== false && !!opts.cellRaster ? 1 + 5 : 0 };
-}
 /** パスの検査（出力先は <root>/ の内側だけ）とリンク切れの検査 */
 export function validateVault(files, root) {
   const errs = [], paths = new Set(files.map((f) => f.path)), dec = new TextDecoder(), prefix = root + "/";
@@ -227,12 +216,4 @@ export function validateVault(files, root) {
   const md = new Set([...paths].filter((p) => p.endsWith(".md")).map((p) => p.slice(prefix.length, -3)));
   for (const f of files) { if (!f.path.endsWith(".md")) continue; const s = typeof f.data === "string" ? f.data : dec.decode(f.data); for (const m of s.matchAll(/\[\[([^\]|#\\]+)(?:#[^\]|\\]*)?(?:\\?\|[^\]]*)?\]\]/g)) if (!md.has(m[1])) { errs.push(`リンク切れ: ${f.path} → ${m[1]}`); if (errs.length > 20) return errs; } }
   return errs;
-}
-async function sha256(bytes) { const h = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)); return [...h].map((b) => b.toString(16).padStart(2, "0")).join(""); }
-/** ZIP にして返す。manifest.json に全ファイルの SHA-256 を追記する（manifest 自身を除く） */
-export async function exportObsidianZip(world, civ, worldName, opts = {}) {
-  const root = safe(worldName || "世界"), enc = new TextEncoder(), index = []; let manifest = null;
-  async function* gen() { for await (const f of obsidianFiles(world, civ, worldName, opts)) { if (f.kind === "manifest") { manifest = JSON.parse(f.data); continue; } const raw = typeof f.data === "string" ? enc.encode(f.data) : f.data; index.push([f.path.slice(root.length + 1), raw.length, opts.hash === false ? null : await sha256(raw)]); yield f; } manifest.files = index; yield { path: `${root}/manifest.json`, data: JSON.stringify(manifest, null, 1) }; }
-  const bytes = await zipFiles(gen(), { compress: opts.compress !== false, onProgress: opts.onProgress });
-  return { bytes, root, counts: manifest.counts, files: index.length + 1, unresolvedLinks: manifest.unresolvedLinks };
 }

@@ -1,60 +1,41 @@
 import { chooseEscape } from "../v7/fall.js";
 import { ppl } from "./common.js";
 // v6 UI: 戦争・世界の外交・文化/言語/宗教・年表・統計・検索・世界設定。
-import { openPerson } from "../v7/person-view.js";
+import "../v7/person-view.js";
 import { assistBox } from "../v7/assist.js";
-import { h, lb, stat, btn, holdBtn, table, pct, n0, r2, colorOf, polityJa, vlist, sv } from "./common.js";
-import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
-import { lineageTree, nestedLineage, miniLineage } from "./trees.js";
-import { pWar, warTitle } from "./war.js";
+import { h, lb, btn, holdBtn, table, n0, colorOf } from "./common.js";
+import { S, run, creator, controlled } from "./store.js";
+import { nestedLineage, miniLineage } from "./trees.js";
+import { pWar } from "./war.js";
 import { pDiplo } from "./diplo.js";
 import { pStats } from "./stats.js";
 export { pWar, pDiplo, pStats };
-import { notify } from "./notify.js";
-import { link, listRow, sectioned, clearHl, creatorBox, uprisingBox } from "./views-a.js";
-import { openWizard } from "./wizard.js";
+import "./notify.js";
+import { listRow, sectioned } from "./views-a.js";
+import "./wizard.js";
 import { doctrineSections, doctrineEditor } from "./religion-view.js";
 import { SEVERITY_KEYS, SEVERITY_JA } from "../../core/wcde/aftermath.js";
-const back = (label, on) =>
-  h(
-    "div",
-    {
-      class: "back",
-      onclick: () => {
-        clearHl();
-        on();
-      },
-    },
-    "← " + label,
-  );
-import { allianceDiagram } from "./alliance.js";
-import { predictWar } from "../../core/wcde/warlab.js";
-import { placeName, POSTURES, CAMPAIGN_KINDS, postureOf } from "../../core/wcde/warfare.js";
-import { proposalsOf } from "../../core/wcde/negotiation.js";
-import { TREATY, strength } from "../../core/civ/diplomacy.js";
-import { interventionsOf } from "../../core/wcde/intervention.js";
-import { FIELDS } from "../../core/wcde/domains/effective.js";
+import "./alliance.js";
+import "../../core/wcde/warlab.js";
+import "../../core/wcde/warfare.js";
+import "../../core/wcde/negotiation.js";
+import "../../core/civ/diplomacy.js";
+import "../../core/wcde/intervention.js";
+import "../../core/wcde/domains/effective.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
-import { iterRecords, coverage, findRecord, causesOfRecord } from "../../core/civ/archive.js";
-import { packSaveGzAsync, unpackSaveAsync, SAVE_SCHEMA } from "../../core/wcde/savefile.js";
+import "../../core/civ/archive.js";
+import { packSaveGzAsync, unpackSaveAsync } from "../../core/wcde/savefile.js";
 import { perfPanel } from "./perf-panel.js";
-import { ensureStore, linkHistory } from "./history-link.js";
+import { ensureStore } from "./history-link.js";
 import { hasExternal, collectRecords } from "../../core/civ/history-store.js";
 import { checkWcdeIntegrity } from "../../core/wcde/integrity.js";
-import { timeOf, SPEEDS } from "../../core/wcde/clock.js";
+import { timeOf } from "../../core/wcde/clock.js";
 import { exportVaultZip } from "../../io/vault-writer.js";
 import { APP_VERSION_LABEL, APP_BUILD_ID } from "../../version.js";
 const civ = () => S.w.civ,
   date = (mi) => formatWorldDate(S.w, mi),
   note = (t) => h("p", { class: "n" }, t),
   head = (_code, ja) => [h("h2", {}, ja)]; // v7.9: 英語の見出しは出さない（第 1 引数は旧呼び出しとの互換のため残す）
-const OUT = {
-  aggressor_victory: "攻撃側の勝利",
-  defender_victory: "防衛側の勝利",
-  stalemate: "決着つかず",
-  negotiated: "講和",
-  state_dissolved: "国家の消滅",
-};
 
 /* ---------- 文化・言語・宗教: 系統図・詳細・（創造主の）編集 ---------- */
 const KINDS = {
@@ -196,144 +177,7 @@ function entityDetail(kind, x, use) {
   );
 }
 
-function showEvent(e) {
-  const c = civ(),
-    d = document.getElementById("evdetail");
-  if (!d) return;
-  const MEDIA_JA = { trace: "遺跡・痕跡", oral: "口承", tablet: "刻まれた記録", paper: "紙の記録", print: "印刷物" };
-  const ents = e.participants
-    .filter((p) => c.states[p.entityId])
-    .map((p) => [
-      h(
-        "a",
-        {
-          class: "lk",
-          href: "#",
-          onclick: (ev) => {
-            ev.preventDefault();
-            S.hooks.select(p.entityId);
-          },
-        },
-        stateName(p.entityId),
-      ),
-      " ",
-    ])
-    .flat();
-  for (const p of e.participants) { const f = c.figures?.[p.entityId] ?? c.figArchive?.[p.entityId]; if (f) ents.push(h("a", { class: "lk", href: "#", onclick: (ev) => { ev.preventDefault(); openPerson(p.entityId); } }, f.name), " "); } // v7.5.0: 出来事に関わった人物の名前から、人物ページへ
-  const causes = causesOfRecord(c, e).map((x) =>
-    x.record
-      ? h("div", { class: "n" }, `原因（直接）: ${x.record.title}（${x.record.date.year}年）`)
-      : h(
-          "div",
-          { class: "n" },
-          x.external
-            ? "原因（直接）: 古い歴史資料（外部に保存）"
-            : x.lost
-              ? "原因（直接）: 資料が失われています。起きなかったという意味ではありません"
-              : "原因（直接）: 記録の範囲外",
-        ),
-  );
-  d.replaceChildren(
-    h("b", {}, e.title),
-    h(
-      "div",
-      {},
-      `${e.date.year}年${e.date.month}月・種別 ${e.kind}・出典 ${e.provenance}・記録 ${MEDIA_JA[e.m] ?? "不明"}`,
-    ),
-    ...(e.why ? [h("div", { class: "n" }, `理由: ${e.why}`)] : []),
-    h("div", {}, "関係する実体: ", ...ents),
-    ...causes,
-    ...(e.effects ?? [])
-      .slice(0, 8)
-      .map((f) => h("div", { class: "n" }, `結果: ${f.property} ${f.before ?? "—"} → ${f.after ?? "—"}`)),
-  );
-}
 
-/** v6.17.0: 国家ページから移した、創造主の介入と反乱・革命（選んだ国に対して行う） */
-function crTarget(pick) {
-  const st = civ().states[S.crSel ?? pick.value];
-  if (!st?.alive) return h("div", {});
-  return h("div", { class: "crtarget" }, creatorBox(st), uprisingBox(st));
-}
-/** 創造主ハブ（v6.3.0）: 創造主状態（担当国なし）でできることを一覧にまとめる。担当国があるあいだは無効 */
-export function pCreator() {
-  const on = !controlled();
-  const box = h("div", {}, ...head("CREATOR", "創造主"));
-  if (!on)
-    return (
-      box.append(
-        note(`いま ${stateName(controlled())} を担当しています。創造主の操作は、担当を解除すると使えます。`),
-        btn(
-          "担当を解除して創造主に戻る",
-          () => {
-            run({ type: "control.release" });
-            S.hooks.render();
-          },
-          "p",
-          { id: "release" },
-        ),
-      ) || box
-    );
-  const names = aliveStates().sort((a, b) => b.pop - a.pop);
-  const pick = h(
-    "select",
-    {
-      id: "cr-state",
-      onchange: (e) => {
-        S.crSel = e.target.value;
-        S.hooks.panel();
-      },
-    },
-    ...names.slice(0, 120).map((s) => h("option", { value: s.id, selected: s.id === S.crSel }, s.name)),
-  );
-  box.append(
-    note("世界を見守る立場でできることを、ここにまとめています。"),
-    lb("国家への介入・反乱"),
-    h(
-      "div",
-      { class: "rowb" },
-      pick,
-      btn("その国を開く", () => {
-        if (pick.value) S.hooks.select(pick.value);
-      }),
-    ),
-    crTarget(pick),
-    lb("国家をつくる"),
-    note("国名・政体・役職・為政者・首都・技術を決めて、新しい国を世界に生みます（担当はしません）。"),
-    h(
-      "div",
-      { class: "rowb" },
-      btn(
-        "国家をつくる",
-        () =>
-          openWizard({
-            mode: "creator",
-            onDone: (r) => {
-              S.sel = r.stateId;
-              notify("ok", "新しい国が生まれました");
-              S.hooks.render();
-            },
-          }),
-        "p",
-        { id: "cr-found" },
-      ),
-    ),
-    lb("国家を担当する"),
-    h(
-      "div",
-      { class: "rowb" },
-      btn("この国を担当する", () => {
-        if (pick.value) {
-          run({ type: "control.take", stateId: pick.value });
-          S.sel = pick.value;
-          S.hooks.render();
-        }
-      }),
-    ),
-    catastropheBox(),
-  );
-  return box;
-}
 /** 創造主の災厄（世界全体だけ）。人口の損失と、復活までの年数を決める。100% でも世界は作り直さない（人口は 1〜2% 残り、国は崩れ、技術は忘れられ、そこから国が再び興る）。長押しで実行 */
 export function catastropheBox() {
   const c = civ(),

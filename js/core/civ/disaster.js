@@ -8,7 +8,7 @@ import { spatialOf } from "./spatial.js";
 import { settleChildState } from "./borders.js";
 import { territoryOf, bestTargets, spawnGroup, addProposal, POP } from "./population.js";
 import { BIOMES, LAND_WATER } from "./world-consts.js";
-import { recentEventsFor, asCauses } from "./graph.js";
+import "./graph.js";
 
 export const KIND_JA = Object.freeze({ drought: "干ばつ", flood: "洪水", volcano: "噴火" });
 export const CLIMATE_JA = Object.freeze({ cool: "寒冷期", normal: "平常", warm: "温暖期" });
@@ -47,7 +47,6 @@ export function stepDisaster(ctx) {
   }
   if (mi % 120 === 0) for (const id in civ.disasters) if (civ.disasters[id].ended && mi - civ.disasters[id].endsAt > 1200 && !civ.disasters[id].archived) civ.disasters[id].archived = true; // 古い災害は「歴史」へ（記録は残る）
 }
-export const strikeDisaster = (ctx, g, kind) => strike(ctx, g, kind);
 function strike(ctx, g0, kind) {
   const { world, civ, ids, rng } = ctx, mi = civ.monthIndex, sev = r3(0.3 + 0.7 * rng()), { terr } = spatialOf(ctx);
   const cells = new Set(territoryOf(world, g0.cell)); if (kind === "drought") { const m = world.mesh; for (const c of [...cells]) for (let k = m.neighborOffsets[c]; k < m.neighborOffsets[c + 1]; k++) if (world.cell.landWater[m.neighborIds[k]] === LAND_WATER.LAND) cells.add(m.neighborIds[k]); }

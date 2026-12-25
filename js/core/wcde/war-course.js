@@ -14,9 +14,6 @@ export const GRIT_JA = Object.freeze(["短期の戦争", "中期の戦争", "長
 const MAX_LOG = 90;
 
 export const gritOf = (w) => w.course?.grit ?? 0;
-/** 降伏が始まる最短の月数への上乗せ・白紙講和の最短の月数・戦況の動きにくさ（近代以前だけ） */
-export const gritCapMonths = (w) => 14 * gritOf(w);
-export const gritWhiteMonths = (w) => 36 * gritOf(w);
 export const scoreDamp = (ctx, w) => { const g = gritOf(w); if (!g) return 1; const era = Math.max(...[...w.sides.a, ...w.sides.d].map((i) => (ctx.civ.states[i]?.alive ? eraOf(ctx.civ.states[i]) : 0))); return era >= 4 ? 1 / (1 + 0.2 * g) : 1 / (1 + 0.5 * g); };
 
 /** 開戦時に粘りを決める（決定的） */

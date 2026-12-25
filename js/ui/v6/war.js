@@ -8,7 +8,7 @@ import { S, act, stateName, controlled } from "./store.js";
 import { listRow, sectioned, clearHl } from "./views-a.js";
 import { flag, icon } from "./visual.js";
 import { peaceKey, peaceName, peacesOf } from "./diplo.js";
-import { POSTURES, postureOf, placeName } from "../../core/wcde/warfare.js";
+import { postureOf, placeName } from "../../core/wcde/warfare.js";
 import { conveneBlock } from "../../core/wcde/war-peace.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 
@@ -28,10 +28,6 @@ const KIND = {
   battle: ["戦闘", "#d0605a"],
   occupy: ["占領", "#d8b45a"],
   peace: ["講和", "#9fbf8a"],
-};
-export const warTitle = (x) => {
-  const s = `${stateName(x.aggressor)} 対 ${stateName(x.defender)}`;
-  return x.name ? `${x.name}（${s}）` : s;
 };
 
 /** 一覧: 担当国の戦争 → 進行中 → 終結。行を押すと全面タブで詳細 */
@@ -87,49 +83,6 @@ export function pWar() {
   return box;
 }
 
-/** 戦場の小さな地図: 両陣営の領土（青＝攻撃側・赤＝防衛側）と、占領された区画（黄） */
-function miniMap(x) {
-  const c = civ(),
-    M = S.map,
-    W = 320,
-    H = 170,
-    pts = [],
-    side = (id) => (x.sides.a.includes(id) ? "a" : x.sides.d.includes(id) ? "d" : null),
-    occ = new Set(x.occupied ?? []);
-  for (const g of Object.values(c.groups)) {
-    const s = g.stateId && side(g.stateId);
-    if (!s && !occ.has(g.id)) continue;
-    const cells = g.cells?.length ? g.cells : [g.cell],
-      step = Math.max(1, Math.ceil(cells.length / 30));
-    for (let i = 0; i < cells.length; i += step) {
-      const [px, py] = M.proj(M.geo.cen[cells[i] * 2], M.geo.cen[cells[i] * 2 + 1], M.cv.width, M.cv.height);
-      pts.push([px, py, s, occ.has(g.id)]);
-    }
-  }
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.setAttribute("class", "minimap");
-  svg.setAttribute("width", "100%");
-  if (!pts.length) return svg;
-  const xs = pts.map((p) => p[0]),
-    ys = pts.map((p) => p[1]),
-    x0 = Math.min(...xs),
-    x1 = Math.max(...xs),
-    y0 = Math.min(...ys),
-    y1 = Math.max(...ys),
-    k = Math.min((W - 24) / Math.max(1, x1 - x0), (H - 24) / Math.max(1, y1 - y0), 6),
-    ox = (W - (x1 - x0) * k) / 2,
-    oy = (H - (y1 - y0) * k) / 2;
-  svg.innerHTML =
-    `<rect width="${W}" height="${H}" fill="#12161c"/>` +
-    pts
-      .map(
-        ([px, py, s, o]) =>
-          `<circle cx="${(ox + (px - x0) * k).toFixed(1)}" cy="${(oy + (py - y0) * k).toFixed(1)}" r="${o ? 3.2 : 2.2}" fill="${o ? "#d8b45a" : s === "a" ? "#6fa8c9" : "#d0605a"}" fill-opacity="${o ? 0.95 : 0.7}"/>`,
-      )
-      .join("");
-  return svg;
-}
 /** 綱引き: 戦況スコア（-100〜100）。左が攻撃側 */
 const tug = (score) =>
   h(
@@ -173,6 +126,18 @@ function sideBox(x, s) {
 }
 
 /** 主要な流れ: 開戦・同盟の参戦・名のある戦い・占領・講和。種類ごとに色分け。講和条約は名前のリンク */
+/* 戦場ごとに、どちらが何度制したか */
+function battleBoard(x) {
+  const board = new Map();
+  for (const e of civ().events) {
+    if (!e.participants.some((p) => p.entityId === x.id)) continue;
+    const m = /(?:\d+年の)?(.+?(?:海戦|の戦い|攻囲戦|会戦))（(.+?)が制した）/.exec(e.title ?? "");
+    if (!m) continue;
+    const wins = board.get(m[1]) ?? board.set(m[1], {}).get(m[1]);
+    wins[m[2]] = (wins[m[2]] ?? 0) + 1;
+  }
+  return h("div", { class: "v-battles" }, ...[...board].map(([place, wins]) => h("div", { class: "v-card" }, h("b", {}, place), ...Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([side, n], i) => h("small", { class: i ? "v-mut" : "v-won" }, `${side} ${n}勝`)))));
+}
 function flowOf(x) {
   const c = civ(),
     items = [],
@@ -246,116 +211,6 @@ function flowOf(x) {
   );
 }
 
-/** 詳細（全面タブの中身） */
-export /** v6.18.0: 戦争の地図。実際の地図（本体の地図を切り出したもの）に、交戦した場所へ×（勝った側の色）、名のある戦いはコールアウト、占領地は黄の点。下の時間軸で、開戦から終戦までの戦況を再現する */
-function warMap(x, t) {
-  const M = S.map,
-    c = civ(),
-    W = 800,
-    H = 450,
-    wrap = h("div", { class: "warmap" });
-  if (!M?.cv || !M.geo) return wrap;
-  const at = (cell) => M.proj(M.geo.cen[cell * 2], M.geo.cen[cell * 2 + 1], M.cv.width, M.cv.height),
-    bs = (x.ops?.battles ?? []).filter((b) => b.at <= t && b.cell != null),
-    occ = new Map();
-  for (const o of (x.ops?.occHist ?? []).filter((o) => o.at <= t)) occ.set(o.gid, o);
-  if (!x.ops?.occHist && x.status === "active")
-    for (const g of x.occupied ?? []) {
-      const gg = c.groups[g];
-      if (gg) occ.set(g, { cell: gg.cell, side: x.ops?.occ?.[g] ?? "a" });
-    }
-  const pts = [...bs.map((b) => at(b.cell)), ...[...occ.values()].filter((o) => o.side).map((o) => at(o.cell))];
-  for (const side of ["a", "d"])
-    for (const id of x.sides[side]) {
-      const cg = c.groups[c.states[id]?.capitalGroupId];
-      if (cg) pts.push(at(cg.cell));
-    }
-  if (!pts.length) return wrap;
-  const xs = pts.map((p) => p[0]),
-    ys = pts.map((p) => p[1]);
-  let x0 = Math.min(...xs),
-    x1 = Math.max(...xs),
-    y0 = Math.min(...ys),
-    y1 = Math.max(...ys);
-  const cx = (x0 + x1) / 2,
-    cy = (y0 + y1) / 2;
-  let sw = Math.max(260, (x1 - x0) * 1.5),
-    sh = sw * (H / W);
-  if ((y1 - y0) * 1.5 > sh) {
-    sh = (y1 - y0) * 1.5;
-    sw = sh * (W / H);
-  }
-  const sx = Math.max(0, Math.min(M.cv.width - sw, cx - sw / 2)),
-    sy = Math.max(0, Math.min(M.cv.height - sh, cy - sh / 2)),
-    k = W / sw,
-    cv = document.createElement("canvas");
-  cv.width = W;
-  cv.height = H;
-  cv.className = "wmcv";
-  try {
-    const g2 = cv.getContext("2d");
-    g2.fillStyle = "#12161c";
-    g2.fillRect(0, 0, W, H);
-    g2.drawImage(
-      M.cv,
-      sx,
-      sy,
-      Math.min(sw, M.cv.width - sx),
-      Math.min(sh, M.cv.height - sy),
-      0,
-      0,
-      W * Math.min(1, (M.cv.width - sx) / sw),
-      H * Math.min(1, (M.cv.height - sy) / sh),
-    );
-  } catch (e) {
-    /* 描けなければ背景だけ */
-  }
-  const P = (cell) => {
-      const p = at(cell);
-      return [(p[0] - sx) * k, (p[1] - sy) * k];
-    },
-    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.setAttribute("class", "wmsvg");
-  let html = "";
-  for (const o of occ.values())
-    if (o.side) {
-      const [px, py] = P(o.cell);
-      html += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5" fill="#d8b45a" fill-opacity=".85" stroke="#12161c"/>`;
-    }
-  for (const side of ["a", "d"])
-    for (const id of x.sides[side]) {
-      const cg = c.groups[c.states[id]?.capitalGroupId];
-      if (!cg) continue;
-      const [px, py] = P(cg.cell);
-      html += `<rect x="${(px - 5).toFixed(1)}" y="${(py - 5).toFixed(1)}" width="10" height="10" fill="${side === "a" ? "#6fa8c9" : "#d0605a"}" stroke="#fff" stroke-width="1.5"/>`;
-    }
-  const top = [...bs]
-      .sort((m, n) => n.deadA + n.deadD - (m.deadA + m.deadD))
-      .slice(0, 6)
-      .map((b) => b.id),
-    lab = [];
-  for (const b of bs) {
-    const [px, py] = P(b.cell),
-      col = colorOf(b.winner ?? b.a, 58),
-      r = b.kind === "nuclear" ? 13 : 9;
-    if (b.kind === "nuclear")
-      html += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r + 6}" fill="#d0605a" fill-opacity=".25" stroke="#d0605a" stroke-width="2"/>`;
-    html +=
-      b.kind === "covert"
-        ? `<path d="M${px - 7} ${py}L${px} ${py - 7}L${px + 7} ${py}L${px} ${py + 7}Z" fill="${col}" stroke="#12161c" stroke-width="2"/>`
-        : `<path d="M${px - r} ${py - r}L${px + r} ${py + r}M${px + r} ${py - r}L${px - r} ${py + r}" stroke="#12161c" stroke-width="7" stroke-linecap="round"/><path d="M${px - r} ${py - r}L${px + r} ${py + r}M${px + r} ${py - r}L${px - r} ${py + r}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`;
-    if (top.includes(b.id)) lab.push([b, px, py]);
-  }
-  lab.forEach(([b, px, py], i) => {
-    const tx = Math.min(W - 150, Math.max(6, px + 14)),
-      ty = Math.max(22, Math.min(H - 10, py - 16 - (i % 3) * 22));
-    html += `<path d="M${px.toFixed(1)} ${py.toFixed(1)}L${tx.toFixed(1)} ${(ty + 4).toFixed(1)}" stroke="#e8e2d4" stroke-width="1.5"/><text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="17" font-weight="700" fill="#f2ecdc" stroke="#12161c" stroke-width="4" paint-order="stroke">${b.name}</text>`;
-  });
-  svg.innerHTML = html;
-  wrap.append(cv, svg);
-  return wrap;
-}
 const snapCard = (label, s) =>
   h(
     "div",
@@ -374,9 +229,9 @@ const snapCard = (label, s) =>
       ),
     ),
   );
-/** v7: 担当国の戦争の操作（講和・降伏・動員と戦略）。命令は peace.propose / surrender.* / war.mobilize（docs/WAR_API.md） */
+/** v7: 担当国の戦争の操作（講和・降伏）。命令は peace.propose / surrender.* / war.mobilize（docs/WAR_API.md） */
 /** v7.1.0: 戦況ボード。担当国が参戦中の戦争で、知りたいこと（どちらが優勢か・降伏までの距離）と、する操作（方針・投入・重点・講和）だけを出す。
- *  作戦の細部（行軍・包囲）はお任せ。細かい指示が要るときは「動員と戦略」へ。 */
+ *  作戦の細部（行軍・包囲）はお任せ。 */
 function warControls(x, me, cur, commit, d) {
   // v7.3.0: 操作は「戦術」と「講和」だけ（部隊ごとの指揮・重点戦線はなし）。画面の下に固定する
   const c = civ(), st = c.states[me], box = h("div", { class: "wctl" });
@@ -424,7 +279,7 @@ function warDetail(x) {
     out.append(h("div", { class: "lb" }, "兵力と損害", h("small", {}, `青: ${x.sides.a.map(stateName).join("・")}　赤: ${x.sides.d.map(stateName).join("・")}（人）`)), h("div", { class: "snaps" }, snapCard("開戦", sn.start), snapCard("最大", sn.peak), snapCard(live ? "現在" : "終戦", sn.end ?? sn.last)), h("div", { class: "loss" }, h("div", {}, h("small", {}, "戦死"), h("b", { class: "a" }, n0(mil.a)), h("b", { class: "d" }, n0(mil.d))), h("div", {}, h("small", {}, "民間人"), h("b", { class: "a" }, n0(cv.a)), h("b", { class: "d" }, n0(cv.d)))));
   }
   try { out.append(courseSection(x)); } catch (e) { console.warn("courseSection", e); } // v7.5.1: 戦争の経過（季節の戦役・攻囲・会戦・補給・戦局の逆転）
-  out.append(h("div", { class: "lb" }, "戦いの記録", h("small", {}, "押すと地図へ")), flowOf(x));
+  out.append(h("div", { class: "lb" }, "戦いの記録", h("small", {}, "押すと地図へ")), battleBoard(x), flowOf(x));
   if (ctl0) out.append(ctl0);
   void colorOf;
   void placeName;

@@ -47,8 +47,6 @@ export function bestRegimeFor(civ, group, rng, { via = null, pop = 0, size = 1 }
   for (const id of ok) { const gap = top - (TIER[id] ?? 0); if (gap > 2) continue; let w = (RARE[id] ?? 1) * Math.exp(-1.1 * gap); if (FAM[id] === "the") w *= via === "religious_polity" ? 4 : 0.4; /* 神権制は、宗教共同体の国のほかは、一番新しい政体でも多すぎないようにする */ if (via === "nomad_confederation" && FAM[id] === "tri") w *= 2; pick.push([id, w]); }
   let x = rng() * pick.reduce((a, [, w]) => a + w, 0); for (const [id, w] of pick) { x -= w; if (x <= 0) return id; } return pick[pick.length - 1][0];
 }
-/** 選べる政体の一覧（理由つき） */
-export const regimeChoices = (civ, group) => REGIME_IDS.map((id) => ({ id, ja: REGIMES[id].ja, blurb: REGIMES[id].blurb, ruler: officeJa(REGIMES[id].ruler), heredity: REGIMES[id].heredity, offices: REGIMES[id].offices, reason: regimeGate(civ, group, id) }));
 
 export const MIN_OFFICES = 3, MAX_OFFICES = 100; // v6.12.0: 全部置ける（置きすぎは維持費と官僚肥大の副作用で抑える。officeEffects）
 /** 役職の選択の検証。元首の役職は必須。政体で選べないものは不可。戻り値: エラー文または null */

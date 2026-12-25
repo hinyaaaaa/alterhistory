@@ -11,7 +11,6 @@ export const MAX_REASON = 200;
 export const initInterventions = () => ({ records: [] });
 const ledger = (civ) => (civ.wcde.interventions ??= initInterventions());
 export const interventionsOf = (civ) => ledger(civ).records;
-export const activeInterventions = (civ) => ledger(civ).records.filter((r) => r.status === "active");
 const fin = (x) => typeof x === "number" && Number.isFinite(x);
 
 /** 残存補正（経過月から直接求める。決定的） */

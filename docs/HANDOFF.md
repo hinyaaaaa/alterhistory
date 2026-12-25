@@ -15,6 +15,6 @@
 
 ## いまの状態と、残っていること
 
-- 直近の変更は `docs/CHANGES-v7.9.1-m1.md`、試験の結果は `docs/TEST_STATUS-7.9.1.md`、依頼ごとの状況は `docs/LEDGER_STATUS.md`。
+- 直近の変更は `docs/archive/CHANGES-v7.9.1-m1.md`、試験の結果は `docs/archive/TEST_STATUS-7.9.1.md`、依頼ごとの状況は `docs/LEDGER_STATUS.md`。
 - 未実装: 戦争名・軍隊名の改善（`docs/handoff/NAMING_PROPOSAL_WAR_ARMY.md`。方針の合意が先）、戦争の経過の見せ方、先史の観察の画面。
 - 月の処理時間が、軽量化の目標（平均 5 ms 以下）を上回っている（基準線は `docs/PERF-7.9-baseline.md`）。

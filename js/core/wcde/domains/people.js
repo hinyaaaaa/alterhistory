@@ -4,7 +4,7 @@
 //   ・出来事と結びつく: 指導者の交代・王朝の交代・政変は、イベントとして残り、人物から辿れる。
 import { hashSeed, rngOf } from "../../civ/civ-state.js";
 import { makeEvent } from "../../civ/events.js";
-import { ensureProfile, nameFor, languageOfGroup } from "./language.js";
+import { nameFor, languageOfGroup } from "./language.js";
 import { regnalOf, epithetGen, leaderRng, baseOfLeader, dynastyName, restartsOnDynasty } from "./naming.js";
 import { recentEventsFor, asCauses } from "../../civ/graph.js";
 import { enqueue } from "../../civ/compaction-queue.js";

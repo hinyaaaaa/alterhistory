@@ -5,7 +5,7 @@
 //   指導者個人の寿命・継承は states.js（v5）が扱う。ここは「政権を支える構造」を扱う。
 import { stateFx } from "../statefx.js";
 import { byState } from "../../civ/spatial.js";
-import { atWarWith, neighborStates } from "../../civ/diplomacy.js";
+import { neighborStates } from "../../civ/diplomacy.js";
 import { stateCan, fxSum } from "../../civ/tech.js";
 import { makeEvent } from "../../civ/events.js";
 import { hashSeed } from "../../civ/civ-state.js";
@@ -88,7 +88,6 @@ function stepIdeas(ctx, st, wts, trade) {
     const reg = ((W.ideas ??= {})); if (nv >= 0.35 && !reg[id]) { reg[id] = { at: civ.monthIndex, stateId: st.id }; makeEvent(civ, ids, { kind: "ideology_emerged", title: `${st.name}で「${IDEAS[id].ja}」が広まり始めた`, participants: [{ entityId: st.id, role: "state" }], facts: { idea: id, ja: IDEAS[id].ja, stateId: st.id }, provenance: "simulation", why: "その思想を受け入れる土壌（政体・技術・民の状態）が、基準（0.35）を超えた" }); }
   }
 }
-export const ideasOf = (st) => Object.entries(st.politics?.ideas ?? {}).sort((a, b) => b[1] - a[1]).map(([id, v]) => ({ id, ja: IDEAS[id]?.ja ?? id, v }));
 const treatiesOf = (civ, st) => { const o = { trade: 0, alliance: 0, nonaggression: 0 }; for (const i of civ.activeTreatyIds) { const t = civ.treaties[i]; if (t && (t.a === st.id || t.b === st.id) && t.type in o) o[t.type]++; } return o; };
 
 /** 勢力ごとの支持の目標値（0〜1）。経済・戦争・宗教・徴税・安定・条約・継承・思想から */

@@ -9,11 +9,11 @@ import { tInfoV } from "../v6/nation.js";
 import { actionsScreen } from "./actions-view.js";
 import { actionFormSpec } from "./action-form-view.js"; // v7.11: 国家行動の中身を決める画面
 import { civ, legacy } from "./panels-common.js";
-import { declareSpec, peaceSpec, mobilizeSpec } from "./war-screens.js";
+import { declareSpec, peaceSpec } from "./war-screens.js";
 import { personSpec } from "./person-view.js";
 import { callSpec } from "./call-screens.js";
 import { pSettings } from "../v6/views-b.js";
-import { Btn, H3, Row, Mut, Tabs } from "./ui.js";
+import { H3, Row, Mut, Tabs } from "./ui.js";
 import { APP_VERSION_LABEL } from "../../version.js";
 import { CHANGELOG } from "../../changelog-data.js";
 
@@ -29,7 +29,7 @@ export function screenSpec(sc = S.screen) {
   if (sc && EXT.has(sc.key)) return EXT.get(sc.key)(sc);
   if (sc?.key === "declare") return declareSpec(sc);
   if (sc?.key === "peace") return peaceSpec(sc);
-  if (sc?.key === "mobilize") return mobilizeSpec(sc);
+  
   if (sc?.key === "actionform") return actionFormSpec(sc); // v7.11
   if (sc?.key === "person") return personSpec(sc); // v7.5 A: 人物の wiki
   if (sc?.key === "callarms") return callSpec(sc); // v7.5.0: 参戦を求める（call-screens.js）

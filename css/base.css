@@ -822,12 +822,6 @@ body.paused * {
 .pop {
   border-left-width: 4px;
 }
-.pop.kr {
-  border-left-color: var(--red);
-}
-.pop.kp {
-  border-left-color: var(--purple);
-}
 .pop.kn {
   border-left-color: var(--mu);
 }
@@ -985,10 +979,6 @@ body.paused * {
   border-color: var(--dn);
   border-top-style: dashed;
 }
-.lgi i.dots {
-  height: 0;
-  border-top: 3px dotted #cfc9b8;
-}
 .lgi i.hatch {
   background: repeating-linear-gradient(45deg, #e8e2d0 0 2px, transparent 2px 6px);
 }
@@ -1010,9 +1000,6 @@ body.paused * {
 .lrow small {
   color: var(--dim);
 }
-.car {
-  color: var(--dim);
-}
 .legend {
   padding: 6px 0 8px 24px;
   border-bottom: 1px solid var(--p2);
@@ -1028,20 +1015,13 @@ body.paused * {
 }
 .fld input,
 .fld textarea,
-.fld select,
-.dpr select {
+.fld select {
   width: 100%;
   background: var(--bg);
   color: var(--tx);
   border: 1px solid var(--line);
   padding: 4px 6px;
   font: inherit;
-}
-.dpr select {
-  width: 116px;
-}
-.dpr {
-  flex-wrap: wrap;
 }
 input[type="range"] {
   width: 100%;
@@ -1074,26 +1054,6 @@ input[type="range"] {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 4px;
-}
-.dcard {
-  border: 1px solid var(--line);
-  padding: 4px 8px;
-  font-size: 15px;
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-}
-.dcard:hover {
-  border-color: var(--mu);
-}
-.dcard.pk {
-  border-color: var(--yellow);
-}
-.dcard .pips i {
-  width: 8px;
-  height: 8px;
 }
 .two label.fld {
   margin: 0 0 8px;
@@ -1135,10 +1095,6 @@ body.tm #pops {
   color: var(--tx);
   border-bottom-color: var(--yellow);
 }
-.tbar .zc {
-  display: flex;
-  gap: 4px;
-}
 .tbar .xx {
   cursor: pointer;
   color: var(--dim);
@@ -1167,8 +1123,7 @@ body.tm #pops {
 .pz svg text {
   font-family: inherit;
 }
-.tnode,
-.dnode {
+.tnode {
   cursor: pointer;
 }
 .tnode:hover circle:nth-of-type(1) {

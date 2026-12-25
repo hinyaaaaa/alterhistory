@@ -3,27 +3,27 @@ import { watchFall } from "../v7/fall.js";
 //   ・左: ハブ（地理・国家・戦争・外交・文化・言語・宗教・統計・創造主・世界設定）／中央: 地図（上部中央に時計）。ニュースはコールアウトとトーストで出す（v6.3.0 で右のニュース欄・年表・検索・凡例を廃止）。
 //   ・UI は WorldState を直接変えない。成功した Command の結果を、読み取りモデルへ反映するだけ。
 //   ・パネルの開閉・切替で、地図の位置・拡大・選択・検索条件をリセットしない。
-import { eventScope } from "../../core/wcde/events.js";
+import "../../core/wcde/events.js";
 import { circleOf, toastWorthy } from "../../core/wcde/relevance.js";
 import { toast } from "../v7/frame.js";
 import { provinceNameOf } from "../../core/wcde/domains/regions.js";
 import "./domsafe.js";
-import { createNewWorld, formatWorldDate } from "../../core/wcde/world.js";
+import { formatWorldDate } from "../../core/wcde/world.js";
 import { SPEEDS, timeOf, newsOf, newsContext, isRunning, startClockJob } from "../../core/wcde/clock.js";
-import { h, btn, polityJa, n0, pct, colorOf, face, sv } from "./common.js";
+import { h, btn, polityJa, n0, colorOf, sv } from "./common.js";
 import { buildFrame, openFull, closeFull, closeDialog } from "../v7/frame.js";
-import { renderTop, renderRail, renderLayers, wireTools, showCard, modeOf, entryOf, toCreator, toPlayer, togglePanel } from "../v7/chrome.js";
+import { renderTop, renderRail, wireTools, showCard, modeOf, entryOf, togglePanel } from "../v7/chrome.js";
 import { PANEL } from "../v7/panels.js";
 import { screenSpec, openGear, openTech, openDoctrine } from "../v7/screens.js";
 import { mountExtensions } from "../v7/host79.js";
 import { sample } from "../v7/series.js";
 import { TECH } from "../../core/civ/tech.js";
 import { ecoSummary } from "../../core/wcde/domains/ecosystem.js";
-import { S, run, act, creator, stateName, aliveStates, controlled } from "./store.js";
+import { S, run, act, creator, controlled } from "./store.js";
 import { MapView } from "./map.js";
 import { openWizard } from "./wizard.js";
 import { showTitle, showWorldConfig, runLoading, runSplash } from "./title.js";
-import { eraLabel, eraOf } from "../../core/wcde/calendar.js";
+import { eraLabel } from "../../core/wcde/calendar.js";
 import { initNotify, notify } from "./notify.js";
 import { link, uprisingFull } from "./views-a.js";
 import { renderDecision } from "./decision.js";

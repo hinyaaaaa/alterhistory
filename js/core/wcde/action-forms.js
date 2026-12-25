@@ -62,7 +62,6 @@ const MUL = (k, label, opts, def = opts.map((x) => x[0]), o = {}) => ({ k, label
 const RNG = (k, label, min, max, def, unit = "", o = {}) => ({ k, label, t: "range", min, max, step: 1, def, unit, ...o });
 const nm = (id, fallback) => INST[id]?.ja ?? fallback;
 const SEAT = SEL("seat", "置く場所", [["capital", "首都"], ["regions", "各地方"], ["cities", "主要都市"]]);
-const S = (id, ...f) => ({ fields: f, intro: null, id });
 const opt = (s) => s.split("/").map((x) => [x, x]);
 
 // ---- 行動ごとの中身。キーは行動 ID。無い行動は、決める中身がなく、押すだけで着手する

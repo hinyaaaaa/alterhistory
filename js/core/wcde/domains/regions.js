@@ -38,5 +38,3 @@ export function provinceNameOf(ctxOrCiv, provinceId, world = null) {
   const pre = r() < 0.45 ? DIRS[Math.floor(r() * DIRS.length)] : ""; // 方位・位置の語（北ハナ平野・奥ハナ山地…）。言語の音を絞ったぶん、同じ名前が重ならないようにする
   return `${pre}${word}${t}`;
 }
-/** 地方名の一覧（州ごと。作業用。重いので UI は必要な州だけ provinceNameOf で引く） */
-export function provinceNames(ctx, ids) { const out = {}; for (const p of ids) out[p] = provinceNameOf(ctx, p); return out; }

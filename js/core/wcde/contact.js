@@ -5,7 +5,7 @@
 //   ・探検と植民: 航海の技術をもつ国が、海を渡って遠い土地を見つける（空き地なら新しい土地、すでに人が暮らす別の大陸なら接触）。空き地のときだけ、ときに植民団が上陸し、独立した小さな集団（のちの国の種）が生まれる。
 import { makeEvent } from "../civ/events.js";
 import { spawnGroup, foundSettlement } from "../civ/population.js";
-import { groupStage } from "../civ/settlements.js";
+import "../civ/settlements.js";
 import { nameFor, languageOfGroup } from "./domains/language.js";
 import { seeded } from "./domains/religion-doctrine.js";
 

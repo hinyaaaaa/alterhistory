@@ -1,7 +1,7 @@
 // v7.9.x M3 R7・R10: 戦争中の外交。参戦の入札（台帳つき）・単独講和・貢献度・休戦。docs/CRISIS_API.md
 //   台帳: civ.wcde.crisisx.ledger[{id,warId,by,to,offer,promised,fulfilled,at}]  … 入札で約束した条件。講和（04）が履行を検査する（ledgerOf / unfulfilled）。
 //   入札の採点（scoreBid）は乱数を使わず、内訳（parts）を返す。関係・戦況・国益（提示）・信用・疲れ・中立で決まる。
-import { adjustRel, atWarWith, endWar, strength } from "../civ/diplomacy.js";
+import { adjustRel, endWar, strength } from "../civ/diplomacy.js";
 import { makeEvent } from "../civ/events.js";
 import { registerDecision } from "./decisions.js";
 import { sideOf } from "./war-core.js";
@@ -38,9 +38,6 @@ export function truceWar(ctx, w, months = 12) {
 // ---- 参戦の入札（R7）
 export const OFFERS = Object.freeze({ territory: { ja: "領土の約束", v: 0.25 }, loan: { ja: "借款", v: 0.15 }, guarantee: { ja: "保障", v: 0.2 } });
 export const ledgerOf = (civ, warId = null) => crisisX(civ).ledger.filter((l) => !warId || l.warId === warId);
-export const unfulfilled = (civ, warId) => ledgerOf(civ, warId).filter((l) => l.promised && !l.fulfilled);
-/** 入札に応じうる国: 戦争に入っていない、生きている、従属していない。中立国・同盟の義務が「任意」の国が主な相手 */
-export function bidCandidates(ctx, w) { const civ = ctx.civ; return Object.values(civ.states).filter((s) => s.alive && !s.warIds.includes(w.id) && !w.sides.a.includes(s.id) && !w.sides.d.includes(s.id) && !s.dependency).map((s) => s.id).sort(); }
 export function scoreBid(ctx, w, targetId, byId, offer) {
   const civ = ctx.civ, T = civ.states[targetId], by = civ.states[byId], side = sideOf(w, byId), O = OFFERS[offer?.kind]; if (!T?.alive || !by || !side) return { score: -1, accept: false, parts: {}, error: "入札できない" };
   const mine = w.sides[side].reduce((s, i) => s + strength(civ, civ.states[i]), 0), theirs = w.sides[side === "a" ? "d" : "a"].reduce((s, i) => s + strength(civ, civ.states[i]), 0), foe = civ.states[side === "a" ? w.defender : w.aggressor];

@@ -19,7 +19,7 @@ import { takeControl } from "./control.js";
 import { initMilitary, nodesOf, canAdopt, adoptDoctrine } from "./domains/military.js";
 import { defaultOrg, checkOrg, orgToOffices, orgFromIds, headOf, nameOf, fillOrg } from "./org.js";
 import { eraOf } from "./era.js"; // v7.12: 統治の要素の解禁は、国の時代で決まる
-import { REGIMES, DEFAULT_REGIME, regimeGate, checkOffices, defaultOffices, officeJa, OFFICES, regimeOf, canonRegime } from "./regimes.js";
+import { REGIMES, DEFAULT_REGIME, regimeGate, defaultOffices, officeJa, OFFICES, regimeOf, canonRegime } from "./regimes.js";
 import { groupStage } from "../civ/settlements.js"; // v7.0.0
 import { noteReign } from "../civ/reigns.js";
 

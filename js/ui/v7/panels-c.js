@@ -3,24 +3,24 @@ import { formatWorldDate } from "../../core/wcde/world.js";
 import { ppl } from "../v6/common.js";
 import { creatorBlock } from "./situation.js";
 // v7 左パネル（創造主のモード）: コマンド・統計・国家一覧・年表・戦争履歴・外交俯瞰。「内政」は置かない。国は担当国を先頭にせず、すべて同じ扱いで並べる。
-import { H2, H3, Btn, Card, Row, Tabs, Mut, Table, h, n0, pct } from "./ui.js";
-import { S, run, creator, stateName, aliveStates } from "../v6/store.js";
-import { colorOf, polityJa } from "../v6/common.js";
+import { H2, H3, Btn, Row, Tabs, Mut, Table, h, n0, pct } from "./ui.js";
+import { S, run, creator, aliveStates } from "../v6/store.js";
+import { colorOf } from "../v6/common.js";
 import { civ, legacy } from "./panels-common.js";
-import { relationList, pChron, pWarsHist } from "./panels-p.js";
+import { pChron, pWarsHist } from "./panels-p.js";
 import { totalPower } from "../../core/wcde/power.js";
 import { effective } from "../../core/wcde/domains/effective.js";
 import { regimeJa } from "../../core/wcde/regimes.js";
-import { pWar } from "../v6/war.js";
-import { pDiplo } from "../v6/diplo.js";
+import "../v6/war.js";
+import "../v6/diplo.js";
 import { pStatsV7 } from "./stats-view.js";
 import { pEntity, catastropheBox } from "../v6/views-b.js";
 import { creatorBox, uprisingBox } from "../v6/views-a.js";
 import { allianceBlocs, blocName } from "../v6/alliance.js";
 import { openWizard } from "../v6/wizard.js";
-import { openInfoEdit } from "./screens.js";
+import "./screens.js";
 import { notify } from "../v6/notify.js";
-import { clearHl } from "../v6/views-a.js";
+import "../v6/views-a.js";
 
 /** 世界の概況 */
 export function pWorldC() {

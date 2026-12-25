@@ -2,7 +2,7 @@
 //   ・認識 civ.interpretations: 国家が事件をどう解釈しているか。政体・指導者が変わると「新しい認識」が前の認識を置き換える（supersedes）。事実のイベントは書き換えない。
 //   ・表現物 civ.works: 国家が書く年代記など。事実との差（claims: 主張と実際）を構造で残す。v5.0.0 は決定論的なテンプレート生成（LLM 非依存）。
 //   ・国家AIは認識（恨み＝grievance）を入力にする（actions.js）。
-import { evMonth, getEvent } from "./graph.js";
+import { getEvent } from "./graph.js";
 
 export const STANCE = Object.freeze({ victory: "勝利の栄光", humiliation: "屈辱", lost_territory: "失われた領土", betrayal: "裏切り", reconciled: "和解", founding: "建国の物語", inconclusive: "決着のつかなかった戦争" });
 const MAX_ACTIVE = 24, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -19,8 +19,6 @@ const interpPos = new WeakMap();
 export function getInterp(civ, id) { let m = interpPos.get(civ); if (!m || m.n > civ.interpretations.length) { m = { n: 0, map: new Map() }; interpPos.set(civ, m); } for (; m.n < civ.interpretations.length; m.n++) m.map.set(civ.interpretations[m.n].interpId, civ.interpretations[m.n]); return m.map.get(id) ?? null; }
 /** 国家が、ある相手に抱いている恨みの強さ（0〜1）。有効な認識のうち負のものの合計 */
 export function grievance(civ, st, targetId) { let s = 0; for (const id of st.interp ?? []) { const x = getInterp(civ, id); if (x && x.valence < 0 && x.about.includes(targetId)) s -= x.valence; } return Math.min(1, s); }
-/** 認識の一覧（国家別。有効なものと、置き換えられたものを両方） */
-export const interpretationsOf = (civ, ownerId) => civ.interpretations.filter((x) => x.ownerId === ownerId);
 
 const TEXT = {
   victory: (a, b, w) => `${a}の年代記は、${b}との戦争を栄光の勝利として記した。`,

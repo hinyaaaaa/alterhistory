@@ -1,7 +1,7 @@
 // v6 M3: 宗教。宗教ごとに 最高神（その文化の言語で命名）・聖地・分派の系譜を持つ。分派は、広がった宗教が地理的に離れて起こる（事実として記録）。
 //   創始者は「分かっているときだけ」持つ（先史に生まれた宗教の創始者は未知 = null）。捏造しない。
 import { hashSeed } from "../../civ/civ-state.js";
-import { createReligion, splitFactor, RELIGION_KINDS } from "../../civ/culture.js";
+import { createReligion, RELIGION_KINDS } from "../../civ/culture.js";
 import { makeEvent } from "../../civ/events.js";
 import { nameFor, languageOfGroup } from "./language.js";
 import { sectName } from "./naming.js";

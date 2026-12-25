@@ -53,15 +53,6 @@ export function pactAccepts(ctx, st, leader, purpose, target = null) {
   if (purpose === "military") { if ((leader.credibility ?? 0.7) < 0.4) return { ok: false, why: "盟主の信用が低い" }; return { ok: rel >= 20, why: "関係が足りない" }; }
   return { ok: rel >= (purpose === "defense" ? 10 : 0), why: "関係が足りない" };
 }
-/** 開戦時: 盟約の参戦（防衛同盟・対抗連合・軍事同盟） */
-export function callPacts(ctx, w, atk, def) {
-  const { civ, ids, rng } = ctx, inWar = (id) => w.sides.a.includes(id) || w.sides.d.includes(id);
-  for (const [side, host, foe] of [["a", atk, def], ["d", def, atk]]) for (const p of pactsOfState(civ, host.id)) {
-    if (p.members.includes(foe.id)) continue; const chance = p.purpose === "defense" ? (side === "d" ? 0.85 : 0) : p.purpose === "counter" ? (foe.id === p.target ? 0.8 : 0) : p.purpose === "military" ? 0.85 : 0; if (!chance) continue;
-    for (const m of p.members) { const s = civ.states[m]; if (m === host.id || !s?.alive || inWar(m) || s.dependency?.overlord === foe.id) continue; if (s.player && ctx.decisions?.allyCall(ctx, w, side, host, foe, s)) continue; if (rng() >= chance) continue; w.sides[side].push(m); s.warIds.push(w.id); adjustRel(s, foe, -20);
-      makeEvent(civ, ids, { kind: "ally_joined", title: `${s.name}が${p.name}の盟約に従い、${host.name}側で参戦した`, participants: [{ entityId: m, role: "ally" }, { entityId: w.id, role: "war" }], location: null, causes: [{ targetId: w.declaredEvent, relation: "reaction_to", basis: "strong" }] }); }
-  }
-}
 function commonEnemy(civ, members) { const c = {}; for (const m of members) for (const [k, v] of Object.entries(civ.states[m].relations)) if (v <= -30 && alive(civ, k) && !members.includes(k)) c[k] = (c[k] ?? 0) + 1; const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return best && best[1] >= members.length - 1 ? best[0] : null; }
 const sameCulture = (civ, ms) => { const k = ms.map((m) => civ.groups[civ.states[m].capitalGroupId]).filter(Boolean).map((g) => dominant(g)); return k.length === ms.length && (k.every((x) => x.cultureId === k[0].cultureId) || k.every((x) => x.religionId === k[0].religionId)); };
 

@@ -1,6 +1,6 @@
 # 技術の一覧表・ドクトリン（M2）の窓口
 
-実装: `js/core/wcde/techview.js`（読み取り）・`tech-commands.js`（命令）・`domains/doctrine.js`（系統の選択・動員の速さ）・`js/ui/v79/m2m3.js`（`screen: "techmatrix"`）。試験: `tests/v790-techview.test.mjs`・`tests/v790-doctrine.test.mjs`。
+実装: `js/core/wcde/techview.js`（読み取り）・`tech-commands.js`（命令）・`domains/doctrine.js`（系統の選択・動員の速さ）・`js/ui/v79/m2m3.js`（`screen: "techmatrix"`）。試験: `tests/ui-tech-view.test.mjs`・`tests/war-doctrine-choice.test.mjs`。
 
 - `tech.view { stateId, field? }` → `{ stages, lanes, matrix[分野][段]{total,adopted,available}, nodes[], edges[{from,to,cross}], totals }`。500 技術がすべてどこかのマスに入る。`cross` は分野をまたぐ辺（旧画面は同じ分野の前提しか描かなかった）。
 - `tech.path { stateId, techId }` → `{ needed[], critical[] }`。未採用の前提と、最も長い連鎖。

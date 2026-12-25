@@ -1,10 +1,10 @@
 // v7.5 A (E-4・E-5): 国家ページのデータ項目（実在の国の wiki の「基礎データ」に近い項目。文章は除く。世界のデータから計算できるものだけ）と、
 //   出来事の 2 つの一覧（国家運営／その他＝使節・日食・祭礼など）。読むだけ。比較表は docs/handoff/NATION_PAGE_GAP.md。
-import { h, n0, colorOf } from "../v6/common.js";
+import { h, n0 } from "../v6/common.js";
 import { S } from "../v6/store.js";
 import { totalPower } from "../../core/wcde/power.js";
 import { civ } from "./panels-common.js";
-import { H3, Mut } from "./ui.js";
+import { H3 } from "./ui.js";
 import { territoryOf } from "../../core/civ/population.js";
 import { provinceNameOf } from "../../core/wcde/domains/regions.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
@@ -14,7 +14,7 @@ import { capitalCell, jumpToCapital } from "../v6/nav-a.js";
 import { stateArticleOf } from "../../core/wcde/state-article.js";
 import { polityJa } from "../v6/common.js";
 import { aliveStates } from "../v6/store.js";
-import { epithetOf, kinOf } from "../../core/civ/reigns.js";
+import { epithetOf } from "../../core/civ/reigns.js";
 import { encyclopediaEl } from "./encyclopedia.js";
 import { royalEl } from "./royal.js";
 import { linkArticles } from "./linkify.js";

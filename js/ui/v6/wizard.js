@@ -11,16 +11,7 @@ import { h, btn, face, n0, sv } from "./common.js";
 import { S, act, creator } from "./store.js";
 import { MapView } from "./map.js";
 import { flagEl } from "./flagview.js";
-import {
-  REGIMES,
-  OFFICES,
-  REGIME_IDS,
-  OFFICE_DOMAIN_JA,
-  regimeGate,
-  defaultOffices,
-  officeJa,
-  MIN_OFFICES,
-} from "../../core/wcde/regimes.js";
+import { REGIMES, REGIME_IDS, regimeGate, defaultOffices, officeJa } from "../../core/wcde/regimes.js";
 import { openOrgChart } from "../v7/orgchart.js";
 import { defaultOrg, checkOrg, orgToOffices, STATUS_JA, regimePreview } from "../../core/wcde/org.js";
 import { capitalSites, planCapital, planRealm, doctrineChoices, LEADER_TRAITS } from "../../core/wcde/founding.js";
@@ -64,8 +55,6 @@ const STEP_TITLE = {
 };
 const LOOKS = 12,
   TRAIT_KEYS = Object.keys(LEADER_TRAITS);
-const ORIGINS_HEREDITARY = ["王の子（嫡出）", "王の子（庶子）", "王の弟", "王の甥", "将軍", "宰相", "養子", "聖職者"],
-  ORIGINS_OTHER = ["将軍", "長老", "商人", "書記官", "弁論家", "神官", "民会の推挙"];
 const rnd = Math.random,
   pickOf = (a) => a[Math.floor(rnd() * a.length)];
 
@@ -189,7 +178,10 @@ export function openWizard(opts) {
       const tr = pickLeaderTraits(rnd, { era, origin, heredity: her, war: false, unrest: 0 }, 2);
       return { name: pname(nameGen, civ, g, rnd) ?? "名もなき人", look: Math.floor(rnd() * LOOKS), age: ar[1] + Math.floor(rnd() * (ar[2] - ar[1] + 1)), traits: tr, origin };
     });
+    { const b = bloodCands(); D.cands.splice(0, b.length, ...b); } // 存在する国・近年の国の血筋を先頭に
   };
+  const bloodCands = () => Object.values(civ.states).filter((s) => s.leader && (s.alive || civ.monthIndex - (s.dissolvedAt ?? 0) < 1200)).sort(() => rnd() - 0.5).slice(0, 2)
+    .map((s) => ({ name: s.leader.name, look: s.leader.look ?? 0, age: 20 + Math.floor(rnd() * 30), traits: (s.leader.traits ?? []).slice(0, 2), origin: `${s.name}の血筋` }));
   const takeCand = (c) => {
     D.leader = { name: c.name, look: c.look, age: c.age, traits: c.traits.slice(), origin: c.origin };
   };

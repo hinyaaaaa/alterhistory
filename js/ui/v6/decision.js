@@ -1,8 +1,8 @@
 // v6.12.0: 決断ウィンドウ。担当国が決めるべき場面（条約の申し出・宣戦・参戦要請・継承・反乱・前兆・会戦）で、時間が止まり、急使の報せとして選択肢が出る。
 //   決断に答えるまで時間は進まない。会戦は 3 手番で、戦場を地図に映したまま構えを選ぶ（残りの手番・敵の構えの見立て・これまでの流れを見せる）。
-import { h, btn, pct, n0, bar, face, FACTION_JA, FACTION_COL } from "./common.js";
+import { h, pct, bar, face, FACTION_JA, FACTION_COL } from "./common.js";
 import { S, act } from "./store.js";
-import { notify } from "./notify.js";
+import "./notify.js";
 import { tryAssist } from "../v7/assist.js";
 import { pendingOf } from "../../core/wcde/decision-state.js";
 import { newsOf } from "../../core/wcde/clock.js";
@@ -11,7 +11,6 @@ import { battleScreen, stopBattle } from "./battle.js";
 import { TRAITS } from "../../core/wcde/corps.js";
 import { skillFxText } from "../../core/wcde/regimes.js";
 const $ = (s) => document.querySelector(s);
-const GLYPH = { assault: "突", hold: "守", flank: "回", withdraw: "退" };
 const SEAL = {
   event: "事",
   treaty_offer: "約",

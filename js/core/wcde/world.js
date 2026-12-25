@@ -1,7 +1,7 @@
 // v6 M1/M2: 世界の作成と保存。設定 → 検証 → 地理の生成 → 先史（約50万年・圧縮）→ 建国の入口（founding）。
 //   同じ設定・同じ worldSeed・同じ historySeed からは、同じ世界ができる。保存は設定と文明状態だけ（地理は設定から再生成する）。
 import { finalizeRoll, drainJob } from "../sim/month-transaction.js";
-import { generateWorld } from "../world/worldgen.js";
+import "../world/worldgen.js";
 import { generateWorldPluggable } from "../world/generate.js";
 import { pluginStamp, stampProblems } from "../world/plugins.js";
 export { registerTerrainPlugin, registerCityPlugin, activatePlugin, clearPlugins, listPlugins } from "../world/plugins.js"; // v6.13.0: 外のコード（js/plugins/）が使う入口
@@ -33,12 +33,6 @@ export function createNewWorld(input, { generate = generateWorldPluggable, histo
  *  同じ設定なら同じ値（0〜50 年。短いほど出やすい）。WCDE が決める */
 export const ENTRY_MAX_YEARS = 50;
 export function entryMonthsOf(config) { const u = (hashSeed(config.worldSeed, "entry", config.schema) % 100000) / 100000; return Math.floor(ENTRY_MAX_YEARS * u * u) * 12 + (hashSeed(config.worldSeed, "entry-m") % 12); }
-/** 建国の画面に入る前に、世界を進める（国家が自然に生まれ始める）。chunk か月ずつ。終わったら建国の候補を作り直す。ニュースは走査済みにする（過去分で時間が止まらない） */
-export function advanceToEntry(w, { months = entryMonthsOf(w.civ.wcde.config), chunk = 12, onProgress = null } = {}) {
-  const { civ } = w; if (civ.wcde.phase !== "founding" || civ.wcde.entry) return { ok: true, advanced: 0 };
-  const r = safeAdvance(w, months, { chunk, onProgress }); skipNews(civ); civ.wcde.entry = { months: r.advanced, at: civ.monthIndex }; refreshCandidates(w);
-  return { ok: r.ok, advanced: r.advanced, error: r.error };
-}
 /** 1 回分だけ進める版（画面が間に描画を挟めるように、呼び出し側が繰り返す）。終わったら done:true */
 export function advanceEntryStep(w, { chunk = 12 } = {}) {
   const { civ } = w, total = entryMonthsOf(civ.wcde.config), E = (civ.wcde.entryProgress ??= { done: 0, total });

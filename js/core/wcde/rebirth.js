@@ -5,10 +5,10 @@
 import { hashSeed } from "../civ/civ-state.js";
 import { makeEvent } from "../civ/events.js";
 import { distKm, dissolveState } from "../civ/states.js";
-import { createWcdeCiv, runPrehistory } from "./prehistory.js";
-import { finalizeLanguages } from "./domains/language.js";
-import { defineReligions } from "./domains/religion.js";
-import { refreshCandidates } from "./founding.js";
+import "./prehistory.js";
+import "./domains/language.js";
+import "./domains/religion.js";
+import "./founding.js";
 import { ruinClues } from "./aftermath.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -54,15 +54,3 @@ export function stepRuins(ctx) {
     makeEvent(civ, ctx.ids, { kind: "ruin_discovered", title: `${st.name}の領内で、旧世界の${r.name ? `「${r.name}」` : "名もなき都市"}の遺跡が見つかった${r.state ? `（${r.state}の栄えた地）` : ""}`, participants: [{ entityId: st.id, role: "state" }], location: { cell: r.cell }, facts: { ruin: r.id, clues }, provenance: "simulation", ...(clues ? { why: `近くの集団が、遺物から失った技の手がかり（${clues} 件）を得た` } : {}) }); }
 }
 
-/** 世界を完全に滅ぼし、先史時代からやり直す。civ は同じオブジェクトのまま中身を入れ替える（外の参照が切れない）。建国の段階（founding）に戻る */
-export function rebirthWorld(w, { name = "", reason = "" } = {}) {
-  const old = w.civ, world = w.world, cfg = old.wcde.config, n = (old.wcde.worlds?.length ?? 0) + 1;
-  const summary = { n, endedAt: { ...old.date }, name: name || "名もなき災厄", reason, states: Object.values(old.states).filter((s) => s.alive).length, pop: Math.round(Object.values(old.groups).reduce((a, g) => a + g.pop, 0)), peakStates: Object.keys(old.states).length };
-  const ruins = recordRuins(w), worlds = [...(old.wcde.worlds ?? []), summary], cats = old.wcde.catastrophes ?? [];
-  const civ = createWcdeCiv(world, cfg, { historySeed: hashSeed(old.historySeed, "rebirth", n) });
-  runPrehistory(world, civ, {}); finalizeLanguages(civ); defineReligions({ civ });
-  civ.wcde.ruins = ruins; civ.wcde.worlds = worlds; civ.wcde.catastrophes = cats; civ.wcde.reborn = n;
-  for (const k of Object.keys(old)) delete old[k]; Object.assign(old, civ); w.viewPast = null; w.rebuild();
-  const ctx = w.sim.ctx; makeEvent(old, ctx.ids, { kind: "world_reborn", title: `大災厄「${summary.name}」により旧世界は滅びた。人々は、遺跡の上で、再びゆっくりと歩みはじめる`, participants: [], location: null, facts: { n }, provenance: "creator" });
-  refreshCandidates(w); return { ok: true, reborn: n, ruins: ruins.length };
-}

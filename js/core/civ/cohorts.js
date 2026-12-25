@@ -54,9 +54,3 @@ export function stepCohorts(ctx) {
     if (changed) { const before = g.cohorts.length; g.cohorts = g.cohorts.filter((c) => c.share >= 0.01 || c === dominant(g) || (law?.id === "state" && c.religionId === law.rid)); normalize(g); if (g.cohorts.length < before) makeEvent(civ, ids, { kind: "cohort_assimilated", title: "少数の人々が多数派へ溶け込んだ", participants: [{ entityId: g.id, role: "group" }], location: { cell: g.cell }, why: "少数の文化の人々の割合が1%を下回り、多数派に溶け込んだ" }); }
   }
 }
-/** 国家の人口構成（文化・宗教・種族ごとの人数）。画面・AI・因果の入力 */
-export function composition(civ, state) {
-  const out = { culture: {}, religion: {}, species: {}, total: 0 };
-  for (const id in civ.groups) { const g = civ.groups[id]; if (g.stateId !== state.id) continue; for (const c of g.cohorts) { const n = g.pop * c.share; out.total += n; out.culture[c.cultureId] = (out.culture[c.cultureId] ?? 0) + n; const r = c.religionId ?? "none"; out.religion[r] = (out.religion[r] ?? 0) + n; out.species[c.speciesId] = (out.species[c.speciesId] ?? 0) + n; } }
-  return out;
-}

@@ -21,7 +21,6 @@ export const ABILITIES = Object.freeze({
 export const INSTITUTIONS = Object.freeze({ academy: { ja: "魔術学院", effect: "技術の進捗 最大+10%" }, military: { ja: "魔導兵団", effect: "軍事力 最大+15%" }, temple: { ja: "神殿", effect: "安定度の目標 最大+0.04" } });
 export const CAPS = Object.freeze({ mil: 0.15, tech: 0.1, stab: 0.04, supplyFull: 6, instCost: 60, minPersons: 2 });
 const BASE_RATE = 1.2e-9, ORG_MIN = 3;
-export const emptyMagic = () => ({ orgs: {}, living: [] });
 const living = (civ) => (civ.magic.living ??= Object.keys(civ.persons).filter((i) => civ.persons[i].diedAt == null)); // 存命の人物ID（死者は含めない。全人物を毎回走査しない）
 const kill = (civ, p, mi) => { p.diedAt = mi; civ.magic.living = living(civ).filter((i) => i !== p.id); };
 
@@ -82,7 +81,3 @@ export function institutionExecute(ctx, st, c) {
   st.treasury -= CAPS.instCost; const org = Object.values(ctx.civ.magic.orgs).find((o) => o.stateId === st.id && o.endedAt == null); st.magic = { kind: k, foundedAt: ctx.civ.monthIndex, orgId: org?.id ?? null, power: Math.round(sup.power * 1000) / 1000 };
   return { ok: true, effects: [{ targetId: st.id, property: "magic.institution", before: null, after: k }], title: `${INSTITUTIONS[k].ja}を創設`, targetId: org?.id ?? null };
 }
-/** 国家の魔法による効果量（上限つき） */
-export const magicMil = (st) => (st.magic?.kind === "military" ? CAPS.mil * st.magic.power : 0);
-export const magicTech = (st) => (st.magic?.kind === "academy" ? CAPS.tech * st.magic.power : 0);
-export const magicStab = (st) => (st.magic?.kind === "temple" ? CAPS.stab * st.magic.power : 0);

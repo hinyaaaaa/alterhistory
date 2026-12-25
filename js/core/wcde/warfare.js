@@ -12,8 +12,8 @@ import { makeEvent } from "../civ/events.js";
 import { byState, neighborGroups } from "../civ/spatial.js";
 import { hashSeed, rngOf } from "../civ/civ-state.js";
 import { distKm } from "../civ/states.js";
-import { neighborStates, endWar, adjustRel, warMaxMonths } from "../civ/diplomacy.js";
-import { stateCan } from "../civ/tech.js";
+import { neighborStates } from "../civ/diplomacy.js";
+import "../civ/tech.js";
 import { tacticFx } from "./war-tactics.js";
 import { BIOMES } from "../civ/world-consts.js";
 import { effective } from "./domains/effective.js";
@@ -24,7 +24,7 @@ import { lineOf, LINE_BY_ID, tierOf } from "./domains/doctrine.js";
 import { pendingOf } from "./decision-state.js";
 import { groupStage } from "../civ/settlements.js";
 import { aiCallsAtStart } from "./war-alliance.js";
-import { ensureWarV7, stepSurrender, sideCollapsed, isCapitulated, surrenderRec } from "./war-core.js";
+import { ensureWarV7, stepSurrender, sideCollapsed, isCapitulated } from "./war-core.js";
 import { beginConference, stepConference, stepAutoPeace } from "./war-peace.js";
 import { offerCeasefires } from "./war-decisions.js";
 import { stepAftermath } from "./war-aftermath.js";
@@ -34,7 +34,6 @@ import { corpsForWar, corpsById, corpsFx, corpsLoss, serviceLoss, leadCorps, syn
 const WAR_TEMPO = 0.55, WAR_DEFENSE = 1.3;
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), r3 = (x) => Math.round(x * 1000) / 1000;
 export const POSTURES = Object.freeze({ offensive: "攻勢", balanced: "均衡", defensive: "守勢" });
-export const CAMPAIGN_KINDS = Object.freeze({ offensive: "進攻", siege: "包囲", defense: "防衛", naval_control: "制海", blockade: "封鎖", landing: "上陸" });
 export const initOps = () => ({ v: 1, theaters: {}, forces: {}, campaigns: {}, battles: [], stats: { battles: 0, big: 0, sieges: 0, naval: 0, landings: 0, dead: {}, won: {} }, direction: {}, occ: {}, occBy: {}, names: {}, seq: 0, broken: { a: 0, d: 0 } });
 /** 歴史へ残す戦闘の件数は、1 戦争・1 か月につき 2 件まで（小規模な交戦すべてを個別の資料にしない） */
 const evBudget = (ops, mi) => { if (ops._evMonth !== mi) { ops._evMonth = mi; ops._evN = 0; } return ++ops._evN <= 2; };
@@ -44,8 +43,6 @@ const U = (civ, ...p) => hashSeed(civ.historySeed, "war", ...p) / 4294967296;
 
 const sideOf = (w, id) => (w.sides.a.includes(id) ? "a" : w.sides.d.includes(id) ? "d" : null), other = (s) => (s === "a" ? "d" : "a");
 const members = (civ, w, side) => w.sides[side].map((i) => civ.states[i]).filter((s) => s?.alive);
-const enemyIds = (w, st) => w.sides[other(sideOf(w, st.id))];
-const isPlayer = (st) => !!st.player;
 
 // ---- 土地の名前（戦闘名・戦域名）。集落に名前があればそれ、無ければ土地の言語から決定的に作る（同じ集団なら同じ名前）
 export function placeName(ctx, g) {
@@ -399,8 +396,6 @@ export function checkWarsActive(civ) {
 }
 /** 終結した戦争 1 件の検査 */
 export const checkEndedWar = (w) => (w.status === "ended" && w.ops && (w.ops.forces || w.ops.campaigns || w.ops.theaters) ? [`終結した戦争 ${w.id} に部隊・作戦・戦域が残っている`] : []);
-/** 全件の検査（従来の checkWars） */
-export function checkWars(civ) { const errs = checkWarsActive(civ); for (const w of Object.values(civ.wars)) errs.push(...checkEndedWar(w)); return errs; }
 
 /** v6.1.0 M7: 講和・終戦の領土の整理（endWar から）。勝った側（または「占領地の保持」の講和）は、占領している区画を、占領した国家のものにする。
  *  自陣営の国家の領土は移さない。白紙講和・引き分けでは、占領は解かれて何も移らない。移った区画の一覧 [{ gid, from, to }] を返す（WCDE の戦争モデルでないときは null） */

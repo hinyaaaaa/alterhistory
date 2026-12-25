@@ -1,11 +1,11 @@
 {
-  "version": "7.19.0",
-  "buildId": "7e02e6476bce",
-  "sourceSha256": "7e02e6476bce2bf8723d87f486c43352c9036c3825508c25a04a55c1662ec376",
+  "version": "7.21.0",
+  "buildId": "ce4c5b51a5df",
+  "sourceSha256": "ce4c5b51a5dfff694eb33ac0dd9cb69e5204e650bd90be2783e947486e32e8f5",
   "files": {
-    "app.css": "a1197e729b9f79c47518417cfcc5dcd6bf60d5fcd3e4a28ea7b381433fb8013b",
-    "worldgen-preview.js": "7bbd20b95c4a6e3ca5d0d6c57018c12402936517facc2d9d50d92648dda73344",
-    "v6.js": "be964694b341132e49fdf6d0c46580e9b55b24adee4d4f8305bbc3ac82f04994",
+    "app.css": "f8c9803b254e60ff949039ee1df5404dca17c6e33eeef27c33b1002eb926bda4",
+    "worldgen-preview.js": "d88247ffa3f5fd65b0315c6cb863f78730df7a3fb7246e531ff53ecdf70433aa",
+    "v6.js": "92faabbd3dce42252d86c1dc5b56bb741272736ee69c7167fc0d15f814cca880",
     "history-worker.js": "9676c1c51e615acd68503c63ce1007602095d8f27b9314601b2f0b95268662fa"
   }
 }

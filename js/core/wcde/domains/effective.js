@@ -37,5 +37,4 @@ export function effective(civ, st, key, other = null) {
   if (key === "perCapita" && A?.industry) { const ni = st.econ?.industry; if (ni > 0) { b = base * (effective(civ, st, "industry") / ni); touched = true; } }
   const adj = A?.[adjKey(key, f.pair ? other : null)]; if (adj == null && !touched) return base; const v = b * (1 + (adj?.mul ?? 0)) + (adj?.add ?? 0); /* mul は M3 から続く倍率の入口（介入レコードは add だけを作る） */ return v < f.min ? f.min : v > f.max ? f.max : v;
 }
-export const hasAdjust = (civ, stId, key, other = null) => civ.wcde?.adjust?.[stId]?.[adjKey(key, other)] != null;
 export { get as _get };

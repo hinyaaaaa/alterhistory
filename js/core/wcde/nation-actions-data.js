@@ -5,7 +5,7 @@
 //     done（成就したときの結果。situations.js と同じトークン）  ai（アルゴリズム国家の欲求の重み）  treaty（外交・交渉の条約の種類）  cd（同じ行動を繰り返せない月数）
 //   v7.10: tech（解禁に要る技術 ID。すべて国が採用していること。技術ツリーの項目）。時代 e[0] は「先の予告を見せる目安」になり、起こせるかは技術で決まる（e[1] は旧くなる時代）
 //   支持と反対の勢力は、結果の fac トークン（法は laws.js の fx.fac）から決める（正の側が支持、負の側が反対）。
-import { LAWS, LAW_CATS } from "./laws.js";
+import { LAWS } from "./laws.js";
 import { ERA_ACTIONS, ERA_TECH } from "./nation-actions-era.js";
 
 export const KIND_JA = Object.freeze({ law: "法・制度", decision: "国家決断", talks: "外交・交渉", order: "行政命令", plan: "国家計画" });
@@ -181,5 +181,4 @@ for (const [i, [id, ja, range, cost, press, fx, pro, con]] of ERA_ACTIONS.entrie
   add({ tech: [ERA_TECH[i]], id: `era.${id}`, kind: "decision", ja, desc: `${ja}。`, e: [a, b], cost: +cost, months: 8 + +cost * 2, press: press.split(","), need: { noinst: [id] }, ai: { [AI_AXIS[main] ?? "stability"]: 0.6, stability: 0.2 }, done: [`inst:${id}`, `fac:${FAC_T[pro]}+2`, `fac:${FAC_T[con]}-1`] });
 }
 export const ACTION_BY_ID = Object.freeze(Object.fromEntries(NATION_ACTIONS.map((a) => [a.id, a])));
-export const catJa = (c) => LAW_CATS[c] ?? c;
 

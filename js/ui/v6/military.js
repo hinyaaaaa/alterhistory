@@ -9,7 +9,7 @@ import { LINE_BY_ID } from "../../core/wcde/domains/doctrine.js";
 import { S, act, controlled } from "./store.js";
 import { colorOf } from "./common.js";
 import { corpsView, ORDER_KINDS, OFFICER_SLOTS, TRAITS, marchSteps, rankOf } from "../../core/wcde/corps.js";
-import { SERVICES, SERVICE_KEYS, serviceOf, itemsOf } from "../../core/wcde/orbat.js";
+import { SERVICES, SERVICE_KEYS, itemsOf } from "../../core/wcde/orbat.js";
 import { UNIT_KINDS } from "../../core/wcde/domains/military.js";
 import { distKm } from "../../core/civ/states.js";
 

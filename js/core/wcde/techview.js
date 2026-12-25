@@ -11,7 +11,6 @@ const VISIBLE = TREE.filter((t) => !LANES.find((l) => l.id === t.lane)?.hidden);
  *  表示では、前提の最大の stage の次（前提が 10 段までの技術は 11 段）に置く。ほかの分野は stage のまま */
 const maxPreStage = (t) => Math.max(-1, ...t.prereq.map((p) => NODE[p]?.stage ?? -1));
 export const viewStageOf = (t) => (t.lane === "future" ? Math.min(t.stage, Math.max(maxPreStage(t) + 1, t.stage - 1)) : t.stage);
-export const visibleTechs = () => VISIBLE;
 const adoptedOf = (st) => st?.techAdopted ?? {};
 const firstOf = (civ, id) => { const f = civ.techFirst?.[id]; if (!f) return null; return { stateId: f.stateId ?? null, name: f.stateId ? civ.states[f.stateId]?.name ?? null : null, year: f.year }; };
 export function stateOfTech(st, t) { const A = adoptedOf(st); if (A[t.id] != null) return "adopted"; return t.prereq.every((p) => A[p] != null || !NODE[p]) ? "available" : "locked"; }

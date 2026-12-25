@@ -8,8 +8,8 @@ import { hashSeed } from "./civ-state.js";
 import { milMult } from "./techfx.js";
 import { distKm } from "./states.js";
 import { onTreatySigned, onTreatyEnded, callDependents, submitAfterWar } from "../wcde/dependency.js";
-import { callPacts } from "../wcde/pacts.js";
-import { recentEventsFor, asCauses, getEvent } from "./graph.js";
+import "../wcde/pacts.js";
+import { recentEventsFor } from "./graph.js";
 import { enqueue } from "./compaction-queue.js";
 import { defaultGoals } from "../wcde/war-core.js";
 import { callAlliances } from "../wcde/war-alliance.js";
@@ -18,7 +18,6 @@ import { callAlliances } from "../wcde/war-alliance.js";
 export const WAR_REASON_JA = Object.freeze({ conquest: "領土の征服", plunder: "略奪・遠征", succession: "王位継承をめぐる争い", religion: "宗教的な対立", trade_route: "交易路・資源をめぐる争い", maritime: "海上覇権をめぐる争い", revenge: "報復・失地の回復", independence: "独立・自治を求める戦争", unification: "統一を求める戦争", ideology: "体制・イデオロギーの対立", resource: "資源をめぐる争い", subjugation: "従属の強制", civil_war: "内戦・反乱", alliance: "同盟に基づく参戦", preventive: "予防戦争", defense: "防衛" });
 /** v6.19.0: 戦争の理由の 8 分類（要件 §9）。復讐・領土回復は「口実」（w.pretext）として付き、分類そのものにはならない */
 export const WAR_CLASS = Object.freeze({ conquest: "plunder", plunder: "plunder", revenge: "plunder", succession: "succession", religion: "religion", trade_route: "trade", maritime: "trade", independence: "independence", unification: "independence", civil_war: "independence", subjugation: "subjugation", alliance: "preventive", preventive: "preventive", defense: "preventive", ideology: "ideology", resource: "ideology" });
-export const WAR_CLASS_JA = Object.freeze({ plunder: "略奪・征服", succession: "継承", religion: "宗教", trade: "通商・海上覇権", independence: "独立・統一", subjugation: "従属の強制・離脱", preventive: "同盟義務・予防戦争", ideology: "イデオロギー・資源" });
 export const warClassOf = (reason) => WAR_CLASS[reason] ?? "plunder";
 /** 同じ 2 国の再戦までの冷却（月）。古代ほど長く、近代は短い（疲弊・同盟の再編を挟む）。世界の年は 0=紀元前 3000 年ごろ */
 export const rematchCooldown = (year) => (year < 3000 ? 480 : year < 4500 ? 300 : year < 4850 ? 180 : 120);

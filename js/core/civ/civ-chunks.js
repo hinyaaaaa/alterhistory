@@ -9,7 +9,6 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const key = (mi) => { const k = Math.floor(mi / PERIOD_MONTHS); return k < 0 ? `n${String(-k).padStart(4, "0")}` : `p${String(k).padStart(4, "0")}`; };
 const keyNum = (s) => (s[0] === "n" ? -1 : 1) * Number(s.slice(1));
 const closed = new WeakMap(); // civ → Map(チャンク名 → {n, bytes})。閉じた期間は件数が変わらなければ再利用（イベント改名などは invalidateChunks）
-export const invalidateChunks = (civ) => closed.delete(civ);
 const evMi = (e) => e.date.year * 12 + e.date.month - 1;
 
 function periodChunks(civ, name, list, mi) {

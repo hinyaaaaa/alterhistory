@@ -1,5 +1,5 @@
 // 技術の効果（他のモジュールから参照する小さな関数）。値は techtree.js の fx から導く。v6.1.0 M3。
-import { TECH, fxOf, adoptedFx } from "./tech.js";
+import { TECH, adoptedFx } from "./tech.js";
 export const has = (g, key) => g.tech.known[key] != null;
 /** 収容力への倍率（v6.8.0）。新石器以降（列 3 以降）の技術の cap の和 s から、史実の人口の伸び（農耕→鉄器→農業革命→産業・化学肥料）に沿う倍率を引く。
  *  旧版は 1.4 で飽和（上限 2.4 倍）する式だったうえ、収容力の計算に掛かっていなかった（人口が 5000 年経っても伸びない原因）。s=0.37（農耕・牧畜・保存・住居）を 1 とし、全部そろう s≈2.35 で約 470 倍（現代の人口密度）。 */
@@ -11,5 +11,3 @@ export const densityMult = (g) => { const c = g.tech.cand; let v = c ? dmMemo.ge
 export const milMult = (state, civ = null) => { const s = adoptedFx(civ, state, "off"); return (state.martial ?? 1) * (1 + s) * (1 + (state.milBonus ?? 0)); };
 /** 税収の倍率 */
 export const taxMult = (state, civ = null) => 1 + adoptedFx(civ, state, "tax");
-/** 防御の技術の効果の和（城壁など） */
-export const defFx = (state, civ = null) => adoptedFx(civ, state, "def");

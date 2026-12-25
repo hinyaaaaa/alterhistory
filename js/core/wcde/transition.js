@@ -16,6 +16,7 @@ import { initPolitics } from "./domains/politics.js";
 import { registerDecision, raise, DECISION_HOOKS } from "./decisions.js";
 import { isLive } from "./decision-state.js";
 import { addShock } from "./shocks.js";
+import { guardCost } from "./guard.js";
 import { neighborStates } from "../civ/diplomacy.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), r3 = (x) => Math.round(x * 1000) / 1000;
@@ -89,6 +90,15 @@ export function igniteArc(ctx, st, { kind, to = null, by = "wcde", delay = null,
 
 // ---- 危機の選択肢と、成功の見込み
 const sup = (st, k) => st.politics?.factions?.[k]?.support ?? 0.5;
+/** 首謀者への対処。大金のほかに、局面によってどれか 1 つが出ることがある（必ず成功し、代償は国庫以外で払う） */
+const LEADER_MOVES = Object.freeze({
+  lead_arrest: { ja: "首謀者を捕らえる", hint: "安定度が下がる", note: "首謀者を捕らえて" },
+  lead_exile: { ja: "首謀者を国外へ追放する", hint: "正統性が下がる", note: "首謀者を国外へ追放して" },
+  lead_coopt: { ja: "首謀者を要職に迎えて取り込む", hint: "貴族と官僚の支持が下がる", note: "首謀者を要職に迎えて" },
+});
+/** この局面で出る首謀者への手（3 回に 1 回は出ない）。月に依らないので、表示と決着で同じになる */
+export function leaderMove(ctx, st) { const i = Math.floor(U(ctx.civ, st, "lead", st.arc.id) * 4.5); return Object.keys(LEADER_MOVES)[i] ?? null; }
+
 /** 危機の選択肢（成功の見込みつき）。incumbent: 政権の側（WCDE が起こした局面）／pursuit: 担当国が自分で政体を変えようとしている局面 */
 export function arcOptions(ctx, st) {
   const { civ } = ctx, a = st.arc, legE = effective(civ, st, "legitimacy"), S = scaleOf(st), M = metricsOf(st, civ), scale = a.to ? changeScale(a.from, a.to) : 0.2, treasuryOk = st.treasury > S * 1.5, dr = ARC_KINDS[a.kind]?.driver ? M[ARC_KINDS[a.kind].driver] : 0;
@@ -106,7 +116,12 @@ export function arcOptions(ctx, st) {
   const mil = sup(st, "military"), dying = a.kind === "coup" ? "粛清して抑える" : a.kind === "revolution" ? "武力で鎮圧する" : "改革派を抑える";
   const resist = clamp(0.2 + 0.45 * mil + 0.15 * (1 - dr) + 0.1 * legE - (a.kind === "coup" ? 0.15 : 0)), bargain = clamp(0.3 + (treasuryOk ? 0.3 : -0.1) + 0.2 * legE - 0.2 * dr), wait = clamp(0.35 + 0.5 * dr - 0.3 * legE);
   const accTo = a.kind === "revolution" && soft ? soft : a.to;
+  // 担当国には、必ず政体を守れる手を出す（国庫が足りなくても選べる。不足は借りになる）。アルゴリズム国家の選び方は変えない
+  const cost = guardCost(st), secure = st.player ? [{ id: "secure", ja: `大金を投じて確実に収める（費用 ${cost.toLocaleString("ja-JP")}）`, p: 1, cost, hint: `必ず成功する。政体は${REGIMES[a.from].ja}のまま、20年守られる${st.treasury < cost ? "。国庫が足りず、不足分は赤字になる" : ""}`, how: null }] : [];
+  const lm = st.player ? leaderMove(ctx, st) : null;
+  if (lm) secure.push({ id: lm, ja: LEADER_MOVES[lm].ja, p: 1, hint: `必ず成功する。費用はかからないが${LEADER_MOVES[lm].hint}。政体は${REGIMES[a.from].ja}のまま、10年守られる`, how: null });
   return [
+    ...secure,
     { id: "accept", ja: a.kind === "reform" ? `改革を受け入れ、「${REGIMES[accTo].ja}」へ移る` : `先手を打ち、「${REGIMES[accTo].ja}」へ穏当に移る`, p: 0.92, to: accTo, hint: `代償は小さい。政体が${REGIMES[a.from].ja}から${REGIMES[accTo].ja}へ変わる`, how: "reform" },
     { id: "resist", ja: dying, p: resist, hint: `${lv(resist)}。成功すれば当面は収まるが正統性を失う。失敗すれば${ARC_KINDS[a.kind].ja}が起きる`, how: ARC_KINDS[a.kind].how },
     { id: "bargain", ja: "有力者を懐柔する（国庫を使う）", p: bargain, hint: `${lv(bargain)}。国庫を使う。失敗すれば金も失い、${ARC_KINDS[a.kind].ja}が起きる`, how: ARC_KINDS[a.kind].how },
@@ -144,7 +159,18 @@ function resolveRegime(ctx, st, arc, optId) {
     const f = P.factions?.military; if (f) f.support = clamp(f.support - 0.25); st.stability = clamp(st.stability - 0.12); addShock(st, mi, "regime", 0.1, 8); failEvent(ctx, st, arc, `${st.name}で軍が動こうとしたが、計画は露見して失敗した`, { option: o.id }); endArc(ctx, st); return "失敗。軍の支持を失った";
   }
   // 政権の側
+  if (o.id === "secure") {
+    st.treasury -= o.cost; st.regimeGuardUntil = Math.max(st.regimeGuardUntil ?? 0, mi + 240);
+    failEvent(ctx, st, arc, `${st.name}は大金を投じて、${K.ja}の動きを収めた`, { option: o.id, held: true }); endArc(ctx, st, { metric: K.driver, drop: 0.3 }); return "収まった。政体は20年守られる";
+  }
   if (o.id === "accept") { const r = commitChange(ctx, st, arc, o.to, "reform", arc.par); return r ? `政体が${REGIMES[r.from].ja}から${REGIMES[r.to].ja}へ移った` : "移れなかった"; }
+  if (LEADER_MOVES[o.id]) {
+    if (o.id === "lead_arrest") st.stability = clamp(st.stability - 0.08);
+    if (o.id === "lead_exile") addShock(st, mi, "regime", 0.08, 8);
+    if (o.id === "lead_coopt") for (const k of ["nobility", "bureaucrats"]) { const f = P.factions?.[k]; if (f) f.support = clamp(f.support - 0.1); }
+    st.regimeGuardUntil = Math.max(st.regimeGuardUntil ?? 0, mi + 120);
+    failEvent(ctx, st, arc, `${st.name}は${LEADER_MOVES[o.id].note}、${K.ja}の動きを収めた`, { option: o.id, held: true }); endArc(ctx, st, { metric: K.driver, drop: 0.3 }); return "収まった。政体は10年守られる";
+  }
   if (o.id === "bargain") { st.treasury -= S * 1.5; }
   const held = o.id === "wait" ? roll < o.p : roll < o.p; // wait の p は「何も起きない見込み」
   if (held) {

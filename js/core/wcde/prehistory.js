@@ -14,7 +14,7 @@ import { POP, groupCapacity, reachable, cellCapacity, spawnGroup, territoryOf, v
 import { updateRoads } from "../civ/roads.js";
 import { makeSettlement, maxSitesFor, siteIdsOf, nameSettlement, urbanPop } from "../civ/settlements.js"; // v7.0.0: 複数拠点・序列・名前
 import { nameGen as placeNameGen } from "./domains/language.js";
-import { TECHS, TECH, refreshCand, candAfterLearn, emergenceRate, pEmerge, u01, accel } from "../civ/tech.js";
+import { TECH, refreshCand, candAfterLearn, emergenceRate, pEmerge, u01, accel } from "../civ/tech.js";
 import { calibrateStart } from "../civ/calibration.js";
 import { initEco, stepEco, ecoMult } from "./domains/ecosystem.js";
 import { SPECIES, speciesOf } from "../civ/species.js";
@@ -66,7 +66,6 @@ function targetsFor(world, g, occ, res, limit, scale = 1) {
   }
   out.sort((a, b) => b.score - a.score || a.cell - b.cell); return out.slice(0, limit);
 }
-const stageOf = (p) => (p >= POP.cityMin ? "city" : p >= POP.townMin ? "town" : "village");
 
 /** 先史を進める。civ.wcde.phase を "founding" にして返す（候補の列挙は founding.js が行う） */
 export function runPrehistory(world, civ, { stepYears = PREHISTORY_STEP_YEARS, onProgress = null } = {}) {

@@ -1,6 +1,6 @@
 # 外交の危機・約束・戦争中の外交（M3）の窓口
 
-実装: `js/core/wcde/crisis.js`（危機）・`guarantee.js`（保障・中立・密約）・`wardiplo.js`（入札・単独講和・休戦・貢献度）・`war-alliance.js`（参戦の連鎖・板挟み）・`crisis-commands.js`（命令）。画面: `js/ui/v79/m2m3.js`（`screen: "crisis"`）。試験: `tests/v790-chain.test.mjs`・`tests/v790-crisis.test.mjs`。
+実装: `js/core/wcde/crisis.js`（危機）・`guarantee.js`（保障・中立・密約）・`wardiplo.js`（入札・単独講和・休戦・貢献度）・`war-alliance.js`（参戦の連鎖・板挟み）・`crisis-commands.js`（命令）。画面: `js/ui/v79/m2m3.js`（`screen: "crisis"`）。試験: `tests/war-call-chain.test.mjs`・`tests/diplomacy-crisis.test.mjs`。
 
 ## 流れ
 ```

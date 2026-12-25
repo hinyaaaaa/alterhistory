@@ -165,8 +165,7 @@
   font-size: 14px;
   padding: 2px 0;
 }
-.facs .fac > i,
-.dotc {
+.facs .fac > i {
   display: inline-block;
   width: 10px;
   height: 10px;
@@ -743,7 +742,4 @@
 .pcols small {
   display: block;
   color: var(--dim);
-}
-.cbox summary {
-  cursor: pointer;
 }

@@ -66,10 +66,5 @@ export function nationExtrasEl(st, civ, yr, h, geo = null) {
   return h("div", {},
     mapEl ?? "",
     schools.length ? fold("師弟図", ...schools.map((s) => h("div", {}, h("div", {}, s.name), ...(s.heads ?? [{ name: s.founder }]).map((q, i) => h("div", { style: `padding-left:${Math.min(i, 8)}em` }, `${i ? "└ " : ""}${q.name}`))))) : "",
-    town ? fold("町の人びと", folk) : "",
-    lives.length ? fold(`人物伝（${lives.length}人）`, ...lives) : "",
-    cityEls.length ? fold(`都市（${cityEls.length}）`, ...cityEls) : "",
-    causeEls.length ? fold("出来事とその原因", ...causeEls) : "",
-    kin.length > 1 ? fold("二人の間柄", one, two, answer) : "",
-    slider ? fold("同時代の窓", slider, list) : "");
+    lives.length ? fold(`人物伝（${lives.length}人）`, ...lives) : "");  // 都市や原因などの詳しい記録は Obsidian 出力で読む
 }

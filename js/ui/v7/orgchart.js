@@ -4,10 +4,10 @@
 //   状態は 6 種（国家元首・政府首班・立法府代表・司法府代表・最高軍事指揮官・最高神祇官）で、各状態は国に 1 つの役職にだけ付く。1 つの役職に複数の状態は可。
 //   上にあるほど公式な序列が高い（実際の影響力とは別）。名前を変えても、候補の元データ・効果は変わらない。
 import { h, sv } from "../v6/common.js";
-import { candidates, STATUSES, STATUS_JA, LINK_KINDS, autoLayout, defaultOrg, checkOrg, headOf, tierOf, summaryOf, NAME_MAX, fillOrg } from "../../core/wcde/org.js";
+import { candidates, STATUSES, LINK_KINDS, autoLayout, defaultOrg, checkOrg, headOf, NAME_MAX, fillOrg } from "../../core/wcde/org.js";
 import { ELEMENTS, ELEMENT_BY_ID, GROUPS, ERA_JA, isUnlocked, pickCandidate } from "../../core/wcde/gov-elements.js";
 import { HERED } from "../../core/wcde/org.js";
-import { officeInfo, OFFICE_DOMAIN_JA, BUFF_JA } from "../../core/wcde/regimes.js";
+import { officeInfo, BUFF_JA } from "../../core/wcde/regimes.js";
 import { postsOf, postIdOf, postMult } from "../../core/wcde/posts.js";
 import { S as APP, act, controlled } from "../v6/store.js";
 import { civ } from "./panels-common.js";
@@ -87,7 +87,7 @@ export function openOrgChart({ regime, org, title = "組織図", onSave, note = 
   const place = (eid, nid) => { for (const n of O.nodes) n.els = n.els.filter((x) => x !== eid); if (nid) node(nid)?.els.push(eid); err.textContent = ""; draw(); panel(); list(); };
   const newOffice = (eid) => {
     const el = ELEMENT_BY_ID[eid], c = pickCandidate(lib, el.k, new Set(O.nodes.map((n) => n.id)), seed); if (!c) { err.textContent = "この政体では、使える役職の名前がもうありません"; return; }
-    const [wx, wy] = [V.x + (svg.clientWidth / V.k) / 2 - W / 2, V.y + (svg.clientHeight / V.k) / 2 - H / 2]; O.nodes.push({ id: c.id, k: el.k, name: null, x: Math.round(wx), y: Math.round(wy), status: [], els: [] });
+    const [wx, wy] = [V.x + (svg.clientWidth / V.k) / 2 - W / 2, V.y + (svg.clientHeight / V.k) / 2 - H / 2]; O.nodes.push({ id: c.id, k: el.k, name: `${el.ja ?? el.name}官`, /* 担う要素から名を付ける（あとで変えられる） */ x: Math.round(wx), y: Math.round(wy), status: [], els: [] });
     const hid = headOf(O); if (hid) O.links.push({ a: hid, b: c.id, k: "command" }); S.sel = c.id; place(eid, c.id);
   };
   const elBlock = (n) => {

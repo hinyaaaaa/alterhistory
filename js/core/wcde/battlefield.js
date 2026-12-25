@@ -104,5 +104,4 @@ export function fieldOutcome(f, meIsA) {
   const win = f.result.winner === "me", winA = win ? meIsA : !meIsA, mult = (x, size0) => clamp(size0 > 0 ? x / size0 / 0.1 : 1, 0.2, 3);
   return { win, winA, bias: winA ? 6 : 1 / 6, lossMine: mult(f.lossMe ?? 0, f.me.size0 + f.me.reserve0), lossFoe: mult(f.lossFoe ?? 0, f.foe.size0 + f.foe.reserve0), result: f.result };
 }
-export const wingOf = (f, who, i) => f[who].wings[i];
 void corpsById;

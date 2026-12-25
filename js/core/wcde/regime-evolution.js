@@ -10,10 +10,10 @@ import { REGIMES, REGIME_IDS, regimeOf, regimeGate, defaultOffices, regimeJa } f
 import { assignOffices } from "./founding.js";
 import { reformPolity, initPolitics } from "./domains/politics.js";
 import { retitle } from "./domains/naming.js";
-import { neighborStates, atWarWith } from "../civ/diplomacy.js";
+import { neighborStates } from "../civ/diplomacy.js";
 import { byState } from "../civ/spatial.js";
 import { makeEvent } from "../civ/events.js";
-import { hashSeed } from "../civ/civ-state.js";
+import "../civ/civ-state.js";
 import { effective } from "./domains/effective.js";
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);

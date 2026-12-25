@@ -11,7 +11,6 @@ import { nameFor, languageOfGroup } from "./domains/language.js";
 import { seeded, hasDeityName } from "./domains/religion-doctrine.js";
 
 export const SCRIPT_KIND = Object.freeze({ logographic: "表語文字", syllabic: "音節文字", abjad: "子音文字", alphabet: "音素文字" });
-export const BOOK_KIND = Object.freeze({ scripture: "聖典" });
 export const SCHOOL_KIND = Object.freeze({ school: "学校", library: "図書館", university: "大学" });
 export const LIT_CAP = 0.06;
 export const lettersOf = (civ) => ((civ.wcde ??= {}).letters ??= { seq: 0, scripts: {}, scriptOf: {}, books: {}, schools: {}, lit: {} });
@@ -59,6 +58,4 @@ export function stepLetters(ctx) {
     if (t > 0) st.litFx = { tech: Math.round(t * 10000) / 10000, at: mi }; else if (st.litFx) delete st.litFx;
   }
 }
-/** 画面用: 文字・聖典の要約 */
-export const scriptOfLanguage = (civ, langId) => { const L = civ.wcde?.letters; return L?.scriptOf?.[langId] ? L.scripts[L.scriptOf[langId]] : null; };
 export { hasDeityName };

@@ -3,7 +3,7 @@
 //   ・内政の左パネルには「いまの規則・進めている行動・機運の上位」だけを出し（値の確認）、
 //   ・行動を選んで着手する作業は全面画面「国家行動」に出す（集中して選ぶ）。
 //   世界を変えるのは action.start / action.cancel / action.force だけ（js/core/wcde/commands.js）。
-import { H3, Btn, Row, Mut, Tabs, Chips, Gauge, Tag, h } from "./ui.js";
+import { H3, Btn, Row, Mut, Tabs, Gauge, Tag, h } from "./ui.js";
 import { S, act, aliveStates } from "../v6/store.js";
 import { listActions, MAX_ACT, stanceOf, FAC_JA, techNameOf, hasForm } from "../../core/wcde/nation-actions.js";
 import { describePayload } from "../../core/wcde/action-forms.js"; // v7.11: 行動の中身

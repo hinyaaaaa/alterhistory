@@ -5,7 +5,7 @@ import { newGroup, sortedGroupIds, hid } from "./civ-state.js";
 import { makeEvent } from "./events.js";
 import { settleChildState } from "./borders.js";
 import { densityMult } from "./techfx.js";
-import { TECH, TECHS as TECHS_ORDER, refreshCand } from "./tech.js";
+import { TECHS as TECHS_ORDER, refreshCand } from "./tech.js";
 import { LAND_WATER, BIOMES } from "./world-consts.js";
 import { recentEventsFor, asCauses } from "./graph.js";
 import { speciesOf } from "./species.js";
@@ -93,8 +93,6 @@ export function bestTargets(world, civ, g, occ, limit = 3) {
   }
   out.sort((a, b) => b.score - a.score || a.cell - b.cell); return out.slice(0, limit);
 }
-const stageOf = (p) => (p >= POP.cityMin ? "city" : p >= POP.townMin ? "town" : "village");
-const STAGE_JA = { village: "村", town: "町", city: "都市" };
 
 /** 土地の向き不向き（v6.8.0）。農耕に向く: 肥沃で、砂漠・ツンドラ・氷・高山でない。牧畜に向く: 草原・サバンナ・寒冷砂漠・ツンドラ */
 export const agriSuited = (world, c) => { const b = world.cell.biome[c]; return world.cell.fertility[c] > 0.3 && b !== BIOMES.HOT_DESERT && b !== BIOMES.COLD_DESERT && b !== BIOMES.TUNDRA && b !== BIOMES.ICE && b !== BIOMES.ALPINE && b !== BIOMES.TAIGA; };

@@ -3,7 +3,7 @@
 import { milMult } from "../civ/techfx.js";
 import { stateCan } from "../civ/tech.js";
 import { effective } from "./domains/effective.js";
-import { UNIT_TYPES, serviceOf, headsOf } from "./orbat.js";
+import { serviceOf, headsOf } from "./orbat.js";
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 /** v6.13.0: 軍ごとの割合（海軍・空軍の人数 ÷ 総兵力）。陸はその残り */

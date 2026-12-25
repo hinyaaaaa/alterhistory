@@ -11,7 +11,6 @@ import { POLITY_LIST } from "./polity30.js";
 
 export const STATUSES = Object.freeze([["head", "国家元首"], ["gov", "政府首班"], ["leg", "立法府代表"], ["jud", "司法府代表"], ["mil", "最高軍事指揮官"], ["rel", "最高神祇官"]]);
 export const STATUS_JA = Object.freeze(Object.fromEntries(STATUSES));
-const FLAG = { head: "H", gov: "G", leg: "L", jud: "J", mil: "M", rel: "R" };
 export const LINK_KINDS = Object.freeze({ command: "指揮", appoint: "任命", oversee: "監査", fund: "予算", advise: "助言" }); // v7.12: 5 種類。指揮・任命は従来どおり／監督: 下の役職の不正・暴走を抑える（維持費がかかる）／予算: 財源を握り、下の役職の効きを支える／助言: 強制力のない知恵の流れ
 export const HERED = Object.freeze(Object.fromEntries(POLITY_LIST.map((r) => [r.id, !!r.heredity])));
 export const ORG_MIN = 3, NAME_MAX = 24;
@@ -29,11 +28,8 @@ export function candidates(regime) {
 }
 export const tierOf = (regime) => OFFICE_LIB[regime]?.tier ?? "基礎型";
 export const summaryOf = (regime) => OFFICE_LIB[regime]?.sum ?? "";
-const KEEP = { 基礎型: 8, 中間型: 12, 高度型: 16 };
 
 /** 既定の組織図（その政体の候補から一から作る）。元首＋各状態の担い手＋分野ごとの代表。矢印と配置も自動 */
-/** v7.5.1: 既定の組織図に置かない候補: 王家の身内・名誉の称号・摂政など、実務の席でないもの（絶対君主制に「皇后」「摂政」が並ぶなどの不自然を避ける）。選べないわけではなく、手で足せる */
-const ROYAL = /(皇后|王妃|皇太子|王太子|皇太后|太后|摂政|女官|侍従|乳母|名誉|公爵夫人|王女|皇女|后妃|側室|王子|皇子|太上皇|上皇|先王|先帝)/;
 export function defaultOrg(regime, opt = {}) {
   const cs = candidates(regime); if (!cs.length) return { nodes: [], links: [] };
   const org = composeGov(cs, { tier: tierOf(regime), hered: HERED[regime] !== false, era: opt.era ?? 2, seed: opt.seed ?? "" }); // v7.12: 解禁された要素から役職を組み立てる（名前は候補から自動）
@@ -49,9 +45,15 @@ export function autoLayout(org) {
   const head = org.nodes.find((n) => n.status?.includes("head")) ?? org.nodes[0]; if (!head) return org;
   const q = [[head.id, 0]]; depth.set(head.id, 0); while (q.length) { const [id, d] = q.shift(); for (const k of kids.get(id) ?? []) if (!depth.has(k)) { depth.set(k, d + 1); q.push([k, d + 1]); } }
   for (const n of org.nodes) if (!depth.has(n.id)) depth.set(n.id, 1 + Math.max(0, ...depth.values()));
+  const parent = new Map(); for (const [a, bs] of kids) for (const b of bs) if (!parent.has(b) && depth.get(b) === depth.get(a) + 1) parent.set(b, a);
   const rows = new Map(); for (const n of org.nodes) (rows.get(depth.get(n.id)) ?? rows.set(depth.get(n.id), []).get(depth.get(n.id))).push(n);
-  for (const [d, ns] of rows) ns.forEach((n, i) => { n.x = Math.round((i - (ns.length - 1) / 2) * 190); n.y = d * 84; });
-  void by; return org;
+  let y = 0;
+  for (const d of [...rows.keys()].sort((a, b) => a - b)) {
+    const ns = rows.get(d).sort((a, b) => (by.get(parent.get(a.id))?.x ?? 0) - (by.get(parent.get(b.id))?.x ?? 0));
+    for (let i = 0; i < ns.length; i += 4) { const line = ns.slice(i, i + 4); line.forEach((n, k) => { n.x = Math.round((k - (line.length - 1) / 2) * 280); n.y = y; }); y += 100; }
+    y += 40;
+  }
+  return org;
 }
 
 /** 組織図の検証。エラー文または null */

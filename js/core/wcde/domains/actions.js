@@ -3,10 +3,10 @@
 //   WCDE の世界（civ.options.wcde）でだけ候補を出す。
 import { registerAction } from "../../civ/actions.js";
 import { byState } from "../../civ/spatial.js";
-import { nodesOf, canAdopt, adoptDoctrine, bestLine } from "./military.js";
-import { doctrineInfo, chooseLine } from "./doctrine.js";
-import { hashSeed } from "../../civ/civ-state.js";
-import { CAP } from "./doctrine.js";
+import { nodesOf, canAdopt, adoptDoctrine } from "./military.js";
+import { chooseLine } from "./doctrine.js";
+import "../../civ/civ-state.js";
+import "./doctrine.js";
 import { FACTIONS, recomputeLegitimacy } from "./politics.js";
 
 const r3 = (x) => Math.round(x * 1000) / 1000, clamp = (v, a, b) => Math.max(a, Math.min(b, v));

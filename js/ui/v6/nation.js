@@ -4,32 +4,26 @@ import { ppl } from "./common.js";
 import { regimePreview } from "../../core/wcde/org.js";
 import { nationData } from "../v7/nation-data.js";
 import { guardButton } from "../v7/fall.js";
+import { axesRow } from "../v7/axes-row.js";
 import { pager } from "../v7/pager.js";
 import { situationPanel } from "../v7/situation.js";
 import { personLink } from "../v7/person-view.js";
-import { h, lb, btn, pct, n0, r2, face, hemi, colorOf, FACTION_JA, FACTION_COL } from "./common.js";
-import { S, run, act, creator, aliveStates, controlled } from "./store.js";
-import { flag, icon, metric, ring, stackbar } from "./visual.js";
+import { h, lb, btn, pct, n0, face, hemi, FACTION_JA, FACTION_COL } from "./common.js";
+import { S, run, act, creator, controlled } from "./store.js";
+import { flag, icon, metric } from "./visual.js";
 import { flagEl } from "./flagview.js";
-import { confirmWar } from "./warconfirm.js";
+import "./warconfirm.js";
 import { dieBtn } from "./wizard.js";
 import { REGIMES, regimeJa, regimeOf } from "../../core/wcde/regimes.js";
 import { effective } from "../../core/wcde/domains/effective.js";
 import { totalPower } from "../../core/wcde/power.js";
-import { UNIT_KINDS, formationsOf, SCHOOL_BY_ID } from "../../core/wcde/domains/military.js";
-import { SERVICES, SERVICE_KEYS, serviceOf, itemsOf } from "../../core/wcde/orbat.js";
-import { taxMult } from "../../core/civ/techfx.js";
-import { atWarWith, treatyBetween } from "../../core/civ/diplomacy.js";
+import "../../core/wcde/domains/military.js";
+import "../../core/wcde/orbat.js";
+import "../../core/civ/techfx.js";
+import "../../core/civ/diplomacy.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import { composeStateName } from "../../core/wcde/domains/naming.js";
-import {
-  changeCost,
-  leaderCandidates,
-  playerRegimeOptions,
-  FINANCE,
-  FINANCE_COOLDOWN,
-  LEADER_MODES,
-} from "../../core/wcde/identity.js";
+import { changeCost, leaderCandidates, playerRegimeOptions } from "../../core/wcde/identity.js";
 import { shockLeft } from "../../core/wcde/shocks.js";
 import { situationOf, METRIC_JA } from "../../core/wcde/transition.js";
 import { LEADER_TRAITS } from "../../core/wcde/founding.js";
@@ -43,26 +37,10 @@ import {
   flagRuleOk,
   FLAG_BIAS_COUNT,
 } from "../../core/names/flag.js";
-import { ties } from "./diplo.js";
-import { regimeOf as _r } from "../../core/wcde/regimes.js";
+import "./diplo.js";
+import "../../core/wcde/regimes.js";
 
 const civ = () => S.w.civ;
-const KIND_COL = {
-  infantry: "#9fbf8a",
-  ranged: "#d8b45a",
-  cavalry: "#c99a6f",
-  navy: "#6fa8c9",
-  garrison: "#8fb3b0",
-  firearms: "#d0605a",
-};
-const KIND_ICON = {
-  infantry: "shield",
-  ranged: "bow",
-  cavalry: "horse",
-  navy: "ship",
-  garrison: "tower",
-  firearms: "gun",
-};
 const can$ = (st, mine) => st.alive && (mine || !controlled());
 const doit = (mine, c) => (mine ? act(c) : creator(c));
 const yearOf = (mi) => formatWorldDate(S.w, mi).split("年")[0] + "年";
@@ -336,7 +314,7 @@ export function tInfoV(st, mine) {
     pager([
       ["概要", []],
       ["状況", [...head, st.player ? guardButton(st) : null, safe(() => situationPanel(st), null)]],
-      ["政治と社会", [comps, factionsView(st)]],
+      ["政治と社会", [axesRow(st), comps, factionsView(st)]],
       ...safe(() => nationData(st), []),
     ]),
   );
@@ -366,16 +344,6 @@ function situationBox(st) {
   );
 }
 /* ---------- 編集（全画面）: 国名・政体・指導者・国旗 ---------- */
-function done(fn) {
-  return (...a) => {
-    const r = fn(...a);
-    if (r?.ok !== false) {
-      S.edit = null;
-    }
-    S.hooks.render();
-    return r;
-  };
-}
 function openEditor(st, mine) {
   const E = S.edit,
     ctx = S.w.sim.ctx,
@@ -657,388 +625,6 @@ function flagEd(st, mine, ctx, mi, E) {
 }
 
 /* ---------- 内政: 財政・官職・政策 ---------- */
-const LEVEL_COL = ["#6fa8c9", "#9fbf8a", "#d8b45a", "#d0605a"];
-function financeRow(st, mine, key, ic) {
-  const F = FINANCE[key],
-    cur = st.policy[key],
-    can = can$(st, mine),
-    near = F.steps.reduce((b, v, i) => (Math.abs(v - cur) < Math.abs(F.steps[b] - cur) ? i : b), 0),
-    set = (v) => {
-      const r = doit(mine, { type: "state.setFinance", stateId: st.id, key, value: v });
-      S.hooks.panel();
-      return r;
-    };
-  const num = h("input", {
-    type: "number",
-    class: "num",
-    id: "fin-" + key,
-    min: Math.round(F.min * 100),
-    max: Math.round(F.max * 100),
-    step: Math.round(F.step * 100),
-    value: Math.round(cur * 100),
-    disabled: !can,
-    onchange: (e) => set(Number(e.target.value) / 100),
-  });
-  const rng = h("input", {
-    type: "range",
-    class: "rng",
-    min: F.min,
-    max: F.max,
-    step: F.step,
-    value: cur,
-    disabled: !can,
-    oninput: (e) => {
-      num.value = Math.round(e.target.value * 100);
-    },
-    onchange: (e) => set(Number(e.target.value)),
-  });
-  return h(
-    "div",
-    { class: "frow", "data-fin": key },
-    h("div", { class: "fh" }, icon(ic, 20), h("b", {}, F.ja)),
-    h(
-      "div",
-      { class: "lvls" },
-      ...F.steps.map((v, i) =>
-        h(
-          "button",
-          {
-            class: "lvl" + (i === near && Math.abs(F.steps[near] - cur) < F.step * 1.01 ? " on" : ""),
-            style: `--c:${LEVEL_COL[i]}`,
-            disabled: !can,
-            onclick: () => set(v),
-            title: `${Math.round(v * 100)}%`,
-          },
-          pips(i + 1, 4, LEVEL_COL[i]),
-        ),
-      ),
-    ),
-    h("div", { class: "fnum" }, num, h("small", {}, "%")),
-    rng,
-  );
-}
 /* v7.7.1: 旧「内政」の面（tDomesticV）は、内政のハブ（panels-p.js）と重複していたので捨てた */
 
-/** 軍事: 兵力・能力のリング、編成の帯と部隊カード、編成の編集（配分のスライダー）、宣戦 */
-export function tMilitaryV(st, mine) {
-  const c = civ(),
-    M = st.military;
-  if (!M) return h("p", { class: "n" }, "軍事のデータがありません。");
-  const can = st.alive && (mine || !controlled()),
-    units = M.units ?? [],
-    tot = units.reduce((a, u) => a + u.size, 0) || 1,
-    out = h("div", {}),
-    ctx = S.w.sim.ctx,
-    colOf = (k) => KIND_COL[k] ?? SERVICES[serviceOf(k)].color,
-    manual = M.orbat?.mode === "manual";
-  out.append(
-    h(
-      "div",
-      { class: "rings" },
-      ring(effective(c, st, "equipLevel"), "装備", "#d8b45a"),
-      ring(effective(c, st, "readiness"), "練度", "#9fbf8a"),
-      ring(Math.min(1, Math.max(0, 0.5 + st.milBonus)), "軍事能力", "#d0605a"),
-      ring(Math.min(1, st.defense ?? 0), "要塞", "#8fb3b0"),
-    ),
-  );
-  // v6.13.0: 陸・海・空の 3 軍。兵種ごとの人数（％ではなく人数）で見る
-  const sch = M.school ?? {},
-    schName = (s) => SCHOOL_BY_ID[sch[s]]?.ja ?? "未選択";
-  out.append(
-    lb("編成"),
-    stackbar(
-      units.map((u) => ({ label: u.name, value: u.size, color: colOf(u.kind) })),
-      { height: 16 },
-    ),
-    h(
-      "small",
-      { class: "n" },
-      `総兵力 ${n0(st.army)} 人・${manual ? "手動の編成" : "自動の編成（技術・地理・ドクトリンから決まる）"}　路線：陸 ${schName("land")}／海 ${schName("sea")}／空 ${schName("air")}`,
-    ),
-  );
-  for (const svc of SERVICE_KEYS) {
-    const us = units.filter((u) => serviceOf(u.kind) === svc);
-    if (!us.length) continue;
-    const sum = us.reduce((a, u) => a + u.size, 0);
-    out.append(
-      h(
-        "div",
-        { class: "uhead" },
-        h("b", { style: `color:${SERVICES[svc].color}` }, SERVICES[svc].ja),
-        h("small", {}, `${n0(sum)} 人（${pct(sum / tot)}）`),
-      ),
-    );
-    out.append(
-      h(
-        "div",
-        { class: "forms" },
-        ...us.flatMap((u) => {
-          const it = itemsOf(u.kind, u.size);
-          return [
-            h(
-              "div",
-              { class: "uhead" },
-              h("span", { style: `color:${colOf(u.kind)}` }, icon(KIND_ICON[u.kind] ?? "flag", 16)),
-              h("b", {}, u.name),
-              h("small", {}, `${n0(u.size)} 人${it ? `（約 ${n0(it)} ${UNIT_KINDS[u.kind].item}）` : ""}`),
-              h(
-                "span",
-                { class: "barv", title: `装備 ${pct(u.equip)}` },
-                h("i", { style: `width:${u.equip * 100}%;background:#d8b45a` }),
-              ),
-              h(
-                "span",
-                { class: "barv", title: `練度 ${pct(u.readiness)}` },
-                h("i", { style: `width:${u.readiness * 100}%;background:#9fbf8a` }),
-              ),
-            ),
-            svc === "land"
-              ? h(
-                  "div",
-                  { class: "fcards" },
-                  ...formationsOf(st, u).map((f) =>
-                    h(
-                      "div",
-                      { class: "fcard", style: `border-color:${colOf(u.kind)}` },
-                      h("b", {}, f.name),
-                      h("small", {}, n0(f.size)),
-                    ),
-                  ),
-                )
-              : null,
-          ];
-        }),
-      ),
-    );
-  }
-  if (can) {
-    // 編成の編集: 兵種ごとの人数。自動／手動
-    const avail = Object.entries(UNIT_KINDS).filter(([k, d]) => d.need(st, ctx)),
-      cur = Object.fromEntries(avail.map(([k]) => [k, Math.round(units.find((u) => u.kind === k)?.size ?? 0)])),
-      val = { ...cur },
-      inp = {};
-    const sum = () => Object.values(val).reduce((a, b) => a + b, 0),
-      info = h("small", {}),
-      paint = () => {
-        const s = sum();
-        info.textContent = `指定の合計 ${n0(s)} 人／総兵力 ${n0(st.army)} 人${s > st.army ? "（超えた分は比例して縮む）" : s < st.army ? `（足りない ${n0(st.army - s)} 人は予備役になる）` : ""}`;
-        info.style.color = s > st.army ? "#d0605a" : "var(--dim)";
-        for (const k in inp) inp[k].value = val[k];
-      };
-    const rows = SERVICE_KEYS.flatMap((svc) => {
-      const list = avail.filter(([k, d]) => d.service === svc);
-      if (!list.length) return [];
-      return [
-        h("div", { class: "uhead" }, h("b", { style: `color:${SERVICES[svc].color}` }, SERVICES[svc].ja)),
-        ...list.map(([k, d]) => {
-          const i = h("input", {
-            type: "number",
-            min: 0,
-            step: 100,
-            value: val[k],
-            "data-kind": k,
-            style: "width:110px",
-            oninput: (e) => {
-              val[k] = Math.max(0, Math.round(Number(e.target.value) || 0));
-              info.textContent = "";
-              paint1();
-            },
-          });
-          inp[k] = i;
-          return h(
-            "div",
-            { class: "slrow" },
-            h("span", { style: `color:${colOf(k)}` }, icon(KIND_ICON[k] ?? "flag", 15)),
-            h("span", { class: "nm", title: d.hint }, d.ja),
-            i,
-            h("small", {}, d.per ? `1${d.item}≒${d.per}人` : ""),
-          );
-        }),
-      ];
-    });
-    const paint1 = () => {
-      const s = sum();
-      info.textContent = `指定の合計 ${n0(s)} 人／総兵力 ${n0(st.army)} 人${s > st.army ? "（超えた分は比例して縮む）" : s < st.army ? `（足りない ${n0(st.army - s)} 人は予備役になる）` : ""}`;
-      info.style.color = s > st.army ? "#d0605a" : "var(--dim)";
-    };
-    out.append(
-      h(
-        "details",
-        { class: "dt", id: "reorg-box" },
-        h("summary", {}, "編成を編集する（兵種ごとの人数）"),
-        h(
-          "small",
-          { class: "n" },
-          "人数を指定すると手動の編成になります。総兵力は国の人口・経済で決まるので、指定の合計が多すぎれば比例して縮み、足りない分は予備役（徴集民兵）になります。",
-        ),
-        ...rows,
-        h(
-          "div",
-          { class: "rowb" },
-          info,
-          btn("今の人数を入れ直す", () => {
-            for (const k in cur) val[k] = cur[k];
-            paint();
-          }),
-          btn(
-            "この編成にする（手動）",
-            () => {
-              const hs = {};
-              for (const k in val) if (val[k] > 0) hs[k] = val[k];
-              (mine ? act : creator)({ type: "state.setOrbat", stateId: st.id, mode: "manual", heads: hs });
-            },
-            "p",
-            { id: "reorg" },
-          ),
-          btn(
-            "自動に戻す",
-            () => (mine ? act : creator)({ type: "state.setOrbat", stateId: st.id, mode: "auto" }),
-            "",
-            { id: "reorg-auto" },
-          ),
-        ),
-      ),
-    );
-    setTimeout(paint, 0);
-  }
-  // 宣戦: 宣戦できる国をすべて（件数の上限なし）。名前で検索して絞り込める。交戦中・同盟国・不可侵条約のある国は出さない（外交ページと同じ条件）
-  const c0 = S.w.civ,
-    foes = aliveStates()
-      .filter(
-        (x) =>
-          x.id !== st.id &&
-          !atWarWith(c0, st, x) &&
-          !treatyBetween(c0, st, x, "alliance") &&
-          !treatyBetween(c0, st, x, "nonaggression"),
-      )
-      .sort((a, b) => b.pop - a.pop);
-  const sel = h("select", { id: "wl-target", size: 7, class: "wlsel" }),
-    cnt = h("small", { id: "wl-count" }),
-    find = h("input", { id: "wl-search", type: "search", placeholder: "国名で検索", autocomplete: "off" });
-  const fill = () => {
-    const q = find.value.trim(),
-      keep = sel.value,
-      list = q ? foes.filter((x) => x.name.includes(q)) : foes;
-    sel.replaceChildren(...list.map((x) => h("option", { value: x.id }, x.name)));
-    if (list.some((x) => x.id === keep)) sel.value = keep;
-    else if (list.length) sel.value = list[0].id;
-    cnt.textContent = `宣戦できる国 ${foes.length} 国${q ? `（${list.length} 国に絞り込み）` : ""}`;
-    goBtn.disabled = !mine || !list.length;
-  };
-  const goBtn = btn(
-    "宣戦する",
-    () => {
-      if (sel.value) confirmWar(st.id, sel.value, () => S.hooks.render());
-    },
-    "",
-    { id: "declare", disabled: true, title: mine ? "" : "担当国のみ" },
-  );
-  find.addEventListener("input", fill);
-  fill();
-  out.append(lb("宣戦"), h("div", { class: "wlbox" }, find, sel, cnt, h("div", { class: "rowb" }, goBtn)));
-  void r2;
-  void colorOf;
-  return out;
-}
 
-/** 外交（国家ページのタブ）: 結びつきごとのくくり（宗主・属国・同盟国・不可侵条約締結国・通商条約締結国・敵対国）。国を押すと外交ページの当該の国へ */
-export function tDiplomacyV(st, mine) {
-  const c = civ(),
-    sec = ties(c, st),
-    go = (id) => {
-      const me = controlled() ?? st.id;
-      S.hub = "diplo";
-      S.dtab = "rel";
-      S.dip = { a: me, b: id === me ? st.id : id };
-      S.prop = null;
-      S.hooks.render();
-    };
-  const card = (id, tags, col) =>
-    h(
-      "div",
-      {
-        class: "fc",
-        style: `border-color:${col}`,
-        onmouseenter: () => {
-          if (S.map) {
-            S.map.hl = { type: "state", id };
-            S.map.draw();
-          }
-        },
-        onmouseleave: () => {
-          if (S.map) {
-            S.map.hl = null;
-            S.map.draw();
-          }
-        },
-        onclick: () => go(id),
-      },
-      flag(id, 40),
-      h("b", {}, c.states[id].name),
-      h("small", {}, tags.join("・")),
-    );
-  const group = (title, col, map) =>
-    map.size
-      ? [
-          h("div", { class: "lb" }, title, h("em", {}, map.size)),
-          h("div", { class: "fgrid" }, ...[...map].map(([id, tags]) => card(id, tags, col))),
-        ]
-      : [];
-  const wars = st.warIds.map((i) => c.wars[i]).filter(Boolean),
-    any = Object.values(sec).some((m) => m.size) || wars.length;
-  const out = h(
-    "div",
-    { class: "dipl" },
-    ...group("宗主", "#a58bd0", sec.over),
-    ...group("属国・従う国", "#a58bd0", sec.subj),
-    ...group("同盟国", "#6fa8c9", sec.ally),
-    ...group("不可侵条約締結国", "#9fbf8a", sec.nap),
-    ...group("通商条約締結国", "#d8b45a", sec.trade),
-    ...group("その他の条約", "#8fb3b0", sec.other),
-    ...group("敵対国", "#d0605a", sec.enemy),
-  );
-  if (wars.length)
-    out.append(
-      h("div", { class: "lb" }, "交戦中", h("em", {}, wars.length)),
-      h(
-        "div",
-        { class: "flagrow" },
-        ...wars.map((w) =>
-          h(
-            "span",
-            {
-              class: "fchip",
-              onclick: () => {
-                S.war = w.id;
-                S.hub = "wars";
-                S.hooks.render();
-              },
-            },
-            flag(w.aggressor === st.id ? w.defender : w.aggressor, 28),
-            h("small", {}, w.name ?? "戦争"),
-          ),
-        ),
-      ),
-    );
-  if (!any) out.append(h("small", { class: "dim" }, "結びつきのある国はありません"));
-  const me = controlled();
-  out.append(
-    h(
-      "div",
-      { class: "rowb" },
-      btn(
-        "外交ページを開く",
-        () => {
-          S.hub = "diplo";
-          S.dtab = "rel";
-          S.dip = me && me !== st.id ? { a: me, b: st.id } : null;
-          S.hooks.render();
-        },
-        "p",
-        { id: "to-diplo" },
-      ),
-    ),
-  );
-  void mine;
-  return out;
-}

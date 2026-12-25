@@ -70,7 +70,7 @@ export function buildProvinceWorld(fine, { provinces = 4000 } = {}) {
     } else { cell.elevation[p] = Math.min(-1, oceanA[p] ? elevO[p] / oceanA[p] : -1000); cell.biome[p] = 0; }
   }
   // 資源と川: 細かいセルでは「州のどこかにある」ことが多すぎて、粗い世界の頻度（資源ごとの割合・川の割合）より大幅に多くなる。
-  //   そこで、持つ割合・流量の順位が上の州から、粗い世界の頻度（3 つの世界の平均。tests/v740-province.test.mjs で確認）の数だけに絞る
+  //   そこで、持つ割合・流量の順位が上の州から、粗い世界の頻度（3 つの世界の平均。tests/world-provinces.test.mjs で確認）の数だけに絞る
   const landP = []; for (let p = 0; p < P; p++) if (cell.landWater[p] === LAND_WATER.LAND) landP.push(p);
   for (let b = 0; b < 11; b++) { const k = Math.round(RES_TARGET[b] * landP.length); if (!k) continue; const L = landP.filter((p) => resN[p * 11 + b] > 0).sort((x, y) => resN[y * 11 + b] / landN[y] - resN[x * 11 + b] / landN[x] || x - y); for (let i = 0; i < Math.min(k, L.length); i++) cell.resource[L[i]] |= 1 << b; }
   { const k = Math.round(RIVER_TARGET * landP.length); const L = landP.filter((p) => riverN[p] > 0).sort((x, y) => flowS[y] - flowS[x] || x - y); for (let i = 0; i < Math.min(k, L.length); i++) cell.river[L[i]] = 1; }

@@ -1,14 +1,14 @@
 // v6 M3: 軍事組織。国家の軍（v5 の st.army＝総兵力）を、部隊（種類・規模・装備・練度）に分け、装備は産業・財政・技術から決まり、
 //   ドクトリン（共通 20＋政体固有 10）の取得が軍事能力に効く。能力は st.milBonus（攻防の倍率）として、既存の戦力計算（milMult・strength）に接続される。
 //   上限: ドクトリンによる攻撃の増分は +25%、防御は +40% まで（極端な一強にならないように）。
-import { byState } from "../../civ/spatial.js";
+import "../../civ/spatial.js";
 import { makeEvent } from "../../civ/events.js";
 import { effective } from "./effective.js";
 import { stateFx } from "../statefx.js";
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const has = (st, k) => st.techAdopted?.[k] != null;
-import { stateCan } from "../../civ/tech.js";
+import "../../civ/tech.js";
 // v6.1.0 M3: 部隊の種類の解禁は、技術ツリーの caps（unit:*）から導く
 // v6.13.0: 兵種（陸・海・空 26 種）と人数の配分は orbat.js が持つ。ここは、その窓口（互換の export）と、部隊の月次の更新・ドクトリンの取得だけ
 import { UNIT_TYPES, unitName, unitTerm, rosterOf, serviceOf, validateTarget } from "../orbat.js";
@@ -21,7 +21,7 @@ export function formationsOf(st, u) {
 }
 
 // v6.1.0 M6: ドクトリンは doctrine.js（共通 5 系統 × 5 段 ＋ 国家固有 3 系統）。ここは取得の検証・適用・軍事能力の更新だけを持つ
-import { COMMON_NODES, COMMON_BY_ID, CAP, FX_KEYS, SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, nodeOf, nodesOf, branchesOf, doctrineFx, doctrineInfo, lineOf, tierOf, bestLine, chooseLine, migrateDoctrine, serviceFx, EXCL_TIERS, STANCES, isExclusiveTier, defaultStance, xpCost, xpOf, gainXp, subCap, subTier, SUB_MAX } from "./doctrine.js";
+import { COMMON_NODES, COMMON_BY_ID, CAP, FX_KEYS, SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, nodeOf, nodesOf, branchesOf, doctrineFx, doctrineInfo, lineOf, tierOf, bestLine, chooseLine, migrateDoctrine, serviceFx, STANCES, isExclusiveTier, defaultStance, xpCost, xpOf, gainXp, subCap, SUB_MAX } from "./doctrine.js";
 export { SCHOOLS, SCHOOL_BY_ID, SERVICE_JA, LINES, LINE_BY_ID, TIERS, lineOf, tierOf, bestLine, chooseLine, serviceFx };
 export const DOCTRINES = COMMON_NODES;     // 互換: 共通ノードの一覧（国家固有のノードは国家ごとに st.military.special にある。nodesOf(st) で全体）
 export const DOCTRINE = COMMON_BY_ID;

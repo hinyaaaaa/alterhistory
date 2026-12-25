@@ -67,8 +67,6 @@ export function unitName(st, kind) {
   const fx = st.military?.fx ?? {}, tag = kind === "navy" || serviceOf(kind) !== "land" ? "" : (fx.off ?? 0) >= 0.06 && (fx.off ?? 0) >= (fx.def ?? 0) ? "突撃" : (fx.def ?? 0) >= 0.08 ? "堅陣" : "";
   return `${tag}${unitTerm(st, kind)}`;
 }
-/** 使える兵種（技術・地理で決まる） */
-export const availableKinds = (ctx, st) => KEYS.filter((k) => UNIT_TYPES[k].need(st, ctx));
 /** 艦・機・基の数の目安（表示用） */
 export const itemsOf = (kind, heads) => { const t = UNIT_TYPES[kind]; return t?.per ? Math.max(1, Math.round(heads / t.per)) : null; };
 
@@ -119,8 +117,6 @@ export function rosterOf(ctx, st) {
 
 // ---- 軍ごとの集計（power.js・corps.js・画面が使う。部隊の一覧 st.military.units を見る）
 export const headsOf = (st, service) => (st.military?.units ?? []).reduce((a, u) => a + (serviceOf(u.kind) === service ? u.size : 0), 0);
-export const shareOfService = (st, service) => (st.army > 0 ? Math.max(0, Math.min(1, headsOf(st, service) / st.army)) : 0);
-export const countOf = (st, kind) => (st.military?.units ?? []).find((u) => u.kind === kind)?.size ?? 0;
 
 /** 手動の指定の検証（命令用）。ok:false なら reason */
 export function validateTarget(ctx, st, heads) {

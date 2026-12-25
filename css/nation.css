@@ -102,54 +102,6 @@ button.ed:hover {
   margin-bottom: 4px;
   color: var(--dim);
 }
-.ccards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.ccard {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--bg3);
-  padding: 8px 8px 8px 12px;
-  min-height: 58px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.ccard .cfill {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 5px;
-  background: var(--c);
-}
-.ccard b {
-  font-size: 15px;
-  font-weight: 600;
-}
-.ccard span {
-  font-size: 18px;
-  color: var(--c);
-}
-.cbadges {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.cbadge {
-  font-size: 12px;
-  padding: 1px 8px;
-  border: 1px solid var(--c);
-  border-radius: 10px;
-  color: var(--tx);
-}
-.cbadge.o {
-  border-color: var(--line);
-  color: var(--dim);
-}
 .rtw {
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -723,33 +675,6 @@ button.ed:hover {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-}
-.docpath {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-.dnode {
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: var(--fg, #e8e2d4);
-  cursor: pointer;
-  padding: 4px;
-}
-.dnode small {
-  font-size: 12px;
-  text-align: center;
-  color: var(--dim);
-}
-.dnode.sel {
-  border-color: var(--br);
-}
-.dnode.locked {
-  opacity: 0.6;
 }
 .docdet {
   background: var(--bg3);

@@ -210,32 +210,6 @@ export function face(name, stateId, look = null) {
   e.innerHTML = g;
   return e;
 }
-export function donut(items, cols) {
-  const tot = items.reduce((a, x) => a + x[1], 0) || 1,
-    r = 36,
-    C = 2 * Math.PI * r;
-  let o = 0;
-  const e = sv("svg", { viewBox: "0 0 120 120", width: 116, height: 116 });
-  items.forEach((v, i) => {
-    const l = (v[1] / tot) * C;
-    e.append(
-      sv("circle", {
-        cx: 60,
-        cy: 60,
-        r,
-        fill: "none",
-        stroke: cols[i % cols.length],
-        "stroke-width": 20,
-        "stroke-dasharray": `${l} ${C - l}`,
-        "stroke-dashoffset": -o,
-        transform: "rotate(-90 60 60)",
-      }),
-    );
-    o += l;
-  });
-  e.append(sv("text", { x: 60, y: 65, "text-anchor": "middle", "font-size": 14, fill: "#d9d6cc" }, n0(tot)));
-  return e;
-}
 /** 議会の半円。議席は勢力の影響力に比例（議会がある国のみ） */
 export function hemi(factions, cols) {
   const rows = [8, 12, 16, 20, 24, 20],

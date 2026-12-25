@@ -13,7 +13,7 @@ import { grievance } from "../civ/interpret.js";
 import { effective } from "./domains/effective.js";
 import { totalPower } from "./power.js";
 import { leaveWar, warSide, placeName } from "./warfare.js";
-import { warSupport, goalsOf, surrenderRec, sideOf as wsideOf, MIN_WAR_MONTHS } from "./war-core.js";
+import { warSupport, goalsOf, MIN_WAR_MONTHS } from "./war-core.js";
 import { proposeWithDemands, concludeWithDemands } from "./war-peace.js";
 
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);

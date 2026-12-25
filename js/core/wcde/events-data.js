@@ -9,7 +9,6 @@
 //   連鎖の記法: 次の出来事の id:何か月後:確率（@012 を付けると、その番号の選択肢を選んだときだけ）
 import { ARC_EVENTS } from "./arcs-data.js";
 import { buildGenerated } from "./events-gen.js"; // v7.5.0: 因果の連鎖（敗戦→賠償→不満→過激な政党→クーデター→内戦 など）
-export const CATEGORIES = Object.freeze({ ppl: "人物", dyn: "王家継承", cou: "政変・革命", dip: "外交", war: "戦争・軍事", rel: "宗教", eco: "経済・社会", dis: "災害・疫病", cul: "文化・技術", odd: "奇譚" });
 /** 型ごとの効果: [強行, 懐柔, 賭け, 何もしない] */
 export const ARCH = Object.freeze({
   arc: ["", "", "", ""], // v7.5.0: 連鎖の出来事は、効果をすべて選択肢ごとに明示する

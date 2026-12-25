@@ -70,8 +70,6 @@ export function stateAt(civ, id, m) {
   if (f.ind) o.econ = { industry: g("ind") / 10, tradeIncome: g("trinc") / 100 }; if (f.leg) o.politics = { legitimacy: g("leg") / 1000, fatigue: g("fat") / 1000 }; if (f.milb) o.military = { bonus: g("milb") / 1000, doctrines: g("doct") }; // v6: 当時の経済・政治・軍事の観測値
   if (f.magic) o.magicPower = (at(f.magic, m) ?? 0) / 1000; return o;
 }
-/** 月 m に存在した（成立済みの）全国家。滅亡した国家も alive:false で含める（existsOnly なら存在中のみ） */
-export function statesAt(civ, m, { aliveOnly = false } = {}) { const out = []; for (const id in civ.history?.states ?? {}) { const s = stateAt(civ, id, m); if (s && (!aliveOnly || s.alive)) out.push(s); } return out; }
 /** 月 m の集団（居住地・所属・生業・集落段階。人口は直近の10年の記録） */
 export function groupsAt(civ, m) {
   const H = civ.history, out = new Map(); for (const id in H?.groups ?? {}) { const e = H.groups[id]; if (m < e.from) continue; const f = e.f; if (dget(H, f, "alive", m) !== 1) continue; const dm = Math.floor(m / GROUP_DECADE) * GROUP_DECADE; let pop = at(f.pop, m); out.set(id, { id, cell: at(f.cell, m), stateId: dget(H, f, "st", m) || null, subsistence: dget(H, f, "sub", m), stage: dget(H, f, "stage", m) || null, pop, popAsOf: dm }); } return out;

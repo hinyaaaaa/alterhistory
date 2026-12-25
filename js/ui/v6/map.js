@@ -7,20 +7,7 @@ import { cellRand } from "../../core/world/sites.js";
 import { colorOf, polityJa, assignColors, resetColors, hasColor } from "./common.js";
 import { pastView } from "../../core/civ/archive.js";
 import { hasExternal, pastViewAsync } from "../../core/civ/history-store.js";
-import {
-  Geo,
-  RAMPS,
-  BIOME_COLORS,
-  BIOME_JA,
-  LAND_BASE,
-  LAKE_COLOR,
-  hillshade,
-  reliefMarks,
-  drawMarks,
-  riverPaths,
-  textureTile,
-  clamp,
-} from "./terrain.js";
+import { Geo, RAMPS, BIOME_COLORS, LAND_BASE, LAKE_COLOR, hillshade, reliefMarks, drawMarks, riverPaths, textureTile, clamp } from "./terrain.js";
 const LABEL_LIGHT = "#fff4cf"; // 地図上の地名の文字色
 const TAU = Math.PI * 2;
 
@@ -77,11 +64,6 @@ const SEA_DEEP = RAMPS.sea(5200),
     return c;
   };
 
-export function buildGeometry(world) {
-  // 互換用（形状の読み取り専用）。描画は Geo を使う
-  const g = new Geo(world.mesh);
-  return { cen: g.cen, N: g.N, geo: g };
-}
 const dominant = (g, key) => g.cohorts?.reduce?.((b, x) => (x.share > b.share ? x : b), { share: -1 })?.[key] ?? null;
 const idOf = {
   states: (g) => g.stateId ?? null,

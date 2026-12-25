@@ -14,7 +14,7 @@ import { recordMonth } from "./history.js";
 import { stepMagic } from "./magic.js";
 import { commitArchive } from "./archive.js";
 import { stepClimate, stepDisaster, climateGrowth } from "./disaster.js";
-import { byState } from "./spatial.js";
+import "./spatial.js";
 import { applyCommand } from "./commands.js";
 import { stepCalibration } from "./calibration.js";
 import { stepCompact } from "./compact.js";
