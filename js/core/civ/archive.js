@@ -78,7 +78,7 @@ export function commitArchive(ctx) {
   if (idx) {
     const moved = civ.events.splice(0, idx), touched = new Set();
     for (const e of moved) { const pol = policyOf(e.kind), key = String(bucketOf(monthOfEvent(e))), c = (a.chunks[key] ??= { y0: Number(key) * CHUNK_YEARS, n: 0, lost: 0, rec: [] });
-      if (!pol.store && !pinned.has(e.eventId)) { const k = a.counts[key] ??= {}; k[e.kind] = (k[e.kind] ?? 0) + 1; continue; }
+      if (!pol.store && !pinned.has(e.eventId)) { const k = a.counts[key] ??= {}; k[e.kind] = (k[e.kind] ?? 0) + 1; ((civ.keep ??= {}).minor ??= []).push(toRecord(civ, e)); continue; } // v7.22.0 件数だけでなく中身も残す
       if (c.cold) { c.rec = chunkRecords(a, key).slice(); delete c.cold; hot.get(a)?.delete(key); } c.rec.push(toRecord(civ, e)); c.n++; a.total++; touched.add(key); }
     a.evBase += idx; a.rev++;
     for (const k of ["eventsChecked"]) if (ctx[k] != null) ctx[k] = Math.max(0, ctx[k] - idx);

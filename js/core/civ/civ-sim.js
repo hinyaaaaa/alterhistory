@@ -18,11 +18,13 @@ import "./spatial.js";
 import { applyCommand } from "./commands.js";
 import { stepCalibration } from "./calibration.js";
 import { stepCompact } from "./compact.js";
+import { stepAnnals } from "./annals.js";
 import { capitalProblems } from "./settlements.js";
 
 export function createCivSim(world, civ, { extensions = [] } = {}) {
   const ids = createIdGen(civ.seq), ticker = createTicker();
   ticker.register("clock", (ctx) => { setDate(ctx.civ, ctx.civ.monthIndex + 1); ctx.rng = rngOf(hashSeed(ctx.civ.historySeed, ctx.civ.monthIndex)); }, "advanceClock");
+  ticker.register("clock", stepAnnals, "stepAnnals", { every: 12 }); // v7.22.0 年ごとの国の数値
   ticker.register("climate", stepClimate, "stepClimate");
   ticker.register("disaster", stepDisaster, "stepDisaster");
   ticker.register("economy_pop", stepCalibration, "stepCalibration", { every: 12, offset: 0 }); // v6.8.0: 年 1 回、世界の人口・技術の進みを史実の規模へ寄せる

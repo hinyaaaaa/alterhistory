@@ -203,7 +203,7 @@ export function stepSituations(ctx, st) {
   const { civ } = ctx, mi = civ.monthIndex;
   if (st.fates?.length) { const due = st.fates.find((x) => x.at <= mi); if (due) { st.fates = st.fates.filter((x) => x !== due); const f = civ.figures?.[due.id]; if (f && f.diedAt == null) { f.diedAt = mi; f.history.push({ at: mi, kind: "died", note: "天寿を全うした" }); enqueue(ctx, "hist", f.id, mi); enqueue(ctx, "fig", f.id, mi); } } }
   // 隣国からの波及（q.from）は、その国の時代に合うときだけ始まる。自国の選択の結果の予約は、そのまま始まる
-  if (st.sitq?.length) { const q = st.sitq.find((x) => x.at <= mi); if (q) { st.sitq = st.sitq.filter((x) => x !== q); const t = TPL_BY_ID[q.tpl]; if (t && (st.sit?.length ?? 0) < MAX_ACTIVE + 1 && !st.sit?.some((r) => r.tpl === t.id) && (!q.from || (eraOf(st) >= (t.e?.[0] ?? 0) && eraOf(st) <= (t.e?.[1] ?? 5)))) { startSituation(ctx, st, t, { cause: q.cause ?? null }); return; } } }
+  if (st.sitq?.length) { const q = st.sitq.find((x) => x.at <= mi); if (q) { st.sitq = st.sitq.filter((x) => x !== q); const t = TPL_BY_ID[q.tpl]; if (t && (st.sit?.length ?? 0) < MAX_ACTIVE + 1 && !st.sit?.some((r) => r.tpl === t.id) && mi - (st.sitSeen?.[t.id] ?? -99999) >= t.cd /* v7.22.0 予約・波及も再発までの間隔を守る（隣国との往復で同じ局面が数年に何度も起きていた） */ && (!q.from || (eraOf(st) >= (t.e?.[0] ?? 0) && eraOf(st) <= (t.e?.[1] ?? 5)))) { startSituation(ctx, st, t, { cause: q.cause ?? null }); return; } } }
   for (const rec of st.sit ?? []) {
     if (rec.wait) { if (pendingOf(civ).some((d) => d.id === rec.wait)) continue; delete rec.wait; resolveOption(ctx, st, rec, autoPick(ctx, st, rec)); return; } // 決断が捨てられた（担当国の切替など）ときは、顧問が選ぶ
     if (rec.at <= mi) { advance(ctx, st, rec); return; }

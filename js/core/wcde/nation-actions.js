@@ -60,6 +60,7 @@ export function blockReason(ctx, st, d, comp = null) {
   if (!d.tech?.length && era < d.e[0]) return "まだ時代が早い"; if (era > d.e[1]) return "もう時代にそぐわない";
   if (d.kind === "law" && lawOf(st, d.cat) === d.law) return "すでに敷かれている";
   if (st.act?.some((a) => a.key === d.id)) return "進行中";
+  if (d.kind === "plan" && d.done?.some((t) => t.startsWith("inst:") && st.inst?.[t.slice(5)] != null)) return "すでに設けている"; // v7.22.0 完成した整備計画は、もう一度は建てられない
   const last = st.acted?.[d.id]; if (last != null && mi - last < d.cd) return `あと ${d.cd - (mi - last)} か月は繰り返せない`;
   if ((st.act?.length ?? 0) >= MAX_ACT) return `同時に進められる行動は ${MAX_ACT} 件まで`;
   if (n) {

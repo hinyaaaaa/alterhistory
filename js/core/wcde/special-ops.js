@@ -1,6 +1,7 @@
 // v6.18.0: 核作戦と隠密作戦。どちらも「戦争の一部」として扱い、戦争中なら戦いの記録（地図の印）に残る。使うかどうかはプレイヤーが決める（AI は使わない）。
 //   核: 戦略ロケット軍と核の技術が要る。目標の集落の人口を失わせ、放射能（長期の人口減）・自国の安定度と信用の低下・各国の関係悪化が起きる。目標が戦略戦力を持てば報復がある（抑止）。
 //   隠密: 暗殺・破壊工作・情報収集・救出。成功率は系統（特殊作戦）・技術・相手の警戒で決まる。発覚すれば外交の代償（関係の悪化、戦争の口実）。
+import { spill } from "../civ/keep.js";
 import { makeEvent } from "../civ/events.js";
 import { hashSeed } from "../civ/civ-state.js";
 import { adjustRel, declareWar } from "../civ/diplomacy.js";
@@ -22,7 +23,7 @@ export const COVERT = Object.freeze({
 export const covertChance = (ctx, st, foe, kind) => { const fx = st.military?.fx ?? {}, K = COVERT[kind]; return clamp(K.base + 0.7 * (fx.covert ?? 0) + (has(st, "special_forces") ? 0.12 : 0) + (has(st, "cyber_warfare") ? 0.08 : 0) - 0.2 * (foe.stability ?? 0.5) - (has(foe, "cyber_warfare") ? 0.06 : 0), 0.05, 0.9); };
 const warBetween = (civ, a, b) => a.warIds.map((i) => civ.wars[i]).find((w) => w?.status === "active" && w.ops && !w.ops.ended && (w.sides.a.includes(b.id) || w.sides.d.includes(b.id))) ?? null;
 const logWar = (ctx, w, st, foe, kind, name, win, dead = 0, civDead = 0, cell = null) => {
-  if (!w) return; const ops = w.ops, aSide = w.sides.a.includes(st.id) ? "a" : "d"; (ops.battles ??= []).push({ id: `b${++ops.seq}`, at: ctx.civ.monthIndex, kind, name, cell: cell ?? ctx.civ.groups[foe.capitalGroupId]?.cell ?? 0, a: st.id, d: foe.id, winner: win ? st.id : foe.id, deadA: 0, deadD: Math.round(dead), win: win ? "A" : "D", notable: true, domain: "special", civ: Math.round(civDead) }); if (ops.battles.length > 60) ops.battles.shift();
+  if (!w) return; const ops = w.ops, aSide = w.sides.a.includes(st.id) ? "a" : "d"; (ops.battles ??= []).push({ id: `b${++ops.seq}`, at: ctx.civ.monthIndex, kind, name, cell: cell ?? ctx.civ.groups[foe.capitalGroupId]?.cell ?? 0, a: st.id, d: foe.id, winner: win ? st.id : foe.id, deadA: 0, deadD: Math.round(dead), win: win ? "A" : "D", notable: true, domain: "special", civ: Math.round(civDead) }); if (ops.battles.length > 60) spill(ctx.civ, `battles:${w.id}`, [ops.battles.shift()]);
   ops.stats.dead[foe.id] = (ops.stats.dead[foe.id] ?? 0) + dead; w.casualties += dead; if (civDead) { const fs = w.sides.a.includes(foe.id) ? "a" : "d"; (ops.civ ??= { a: 0, d: 0 })[fs] += civDead; } void aSide;
 };
 export function covertOp(ctx, st, { kind, target }) {

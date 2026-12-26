@@ -1,3 +1,4 @@
+import { spill } from "../civ/keep.js";
 import { isGuarded } from "./guard.js";
 // v6.16.0: 政体の進化。技術の新しい側にある政体ほど選ばれやすくする。
 //   ・国は年に 1 回、自分の政体を見直す。選べるのは、首都の集団が技術・解禁を満たす政体だけ（regimeGate）。
@@ -61,7 +62,7 @@ export function switchRegime(ctx, st, to, how = "reform") {
   const { civ, ids } = ctx, P = (st.politics ??= initPolitics(st)), from = regimeOf(st), R = REGIMES[to], mi = civ.monthIndex; if (!R || from === to || (how !== "reform" && isGuarded(st, mi))) return null;
   const scale = changeScale(from, to), oldName = st.name, polityBefore = st.polity;
   if (R.core !== st.polity) { const hw = how === "imitation" || how === "conquest" ? "reform" : how; reformPolity(ctx, st, P, R.core, { reform: "reform", revolution: "revolution", military_takeover: "military_takeover", decline: "decline" }[hw] ?? "reform", true); }
-  st.regime = to; P.lastRegimeChange = mi; st.regimeSince = mi; (st.regimeHistory ??= []).push({ at: mi, from, to, how }); if (st.regimeHistory.length > 8) st.regimeHistory.shift();
+  st.regime = to; P.lastRegimeChange = mi; st.regimeSince = mi; (st.regimeHistory ??= []).push({ at: mi, from, to, how }); if (st.regimeHistory.length > 8) spill(civ, `regime:${st.id}`, [st.regimeHistory.shift()]);
   st.stability = clamp(st.stability - 0.02 - 0.16 * scale); // 規模が大きいほど安定度が下がる
   const f = P.factions; if (f) { const k = familyOf(from) !== familyOf(to) ? 0.12 * scale + 0.04 : 0.02; for (const x of Object.keys(f)) f[x].support = clamp(f[x].support - (x === "nobility" || x === "clergy" ? k * 1.4 : k * 0.6)); } // 一部の勢力が離反する
   let rt = null; if (polityBefore === st.polity) { rt = retitle(st, st.polity, civ.date.year); if (rt && rt.name !== st.name) { st.name = rt.name; st.nameBase = rt.base; st.titleYear = rt.year; } else rt = null; }

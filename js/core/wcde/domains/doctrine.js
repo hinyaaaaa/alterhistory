@@ -86,7 +86,7 @@ export function bestLine(info, prev = null) { const s = lineScores(info); let be
  *  得点 = 国の事情（地形・政体・派閥・戦争経験）＋ 国ごとの癖 ＋ 同盟国の流派への寄り ＋ （負け越している国は）交戦中の敵の流派への倣い ＋ 今の系統への粘り。
  *  戻り値: { id, why: [理由…], scores }。why は上位の寄与を日本語で残す（M.doc.why に保存し、画面に出す） */
 /** 系統ごとの得点の典型値（v7.9.0 の実測。3000 セル・約 250 年の AI 国の平均）。引いて「その国が、典型よりどれだけ向くか」で比べる（引かないと、基準の高い系統に偏る） */
-const LINE_MEAN = Object.freeze({ firepower: 0.84, mobile: 0.66, mass: 0.57, position: 0.85, special: 0.63 }); /* 統合版で測り直した値（3000 セル・3000 か月・5 シード・64 か国） */
+const LINE_MEAN = Object.freeze({ firepower: 0.85, mobile: 0.64, mass: 0.53, position: 0.91, special: 0.63 }); /* v7.22.0 測り直し（3000 セル・3000 か月・5 シード・77 か国。補給と整備計画の修正で国の事情の分布が変わった） */
 export function chooseLine(ctx, st, prev = null) {
   const civ = ctx.civ, info = doctrineInfo(ctx, st), base = lineScores(info), lineOfId = (id) => civ.states[id]?.military?.doc?.line ?? null;
   const allyLines = {}, foeLines = {}; let nAlly = 0, nFoe = 0;

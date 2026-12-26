@@ -1,3 +1,4 @@
+import { spill } from "../civ/keep.js";
 // v6.12.0: 軍団（Corps）。担当国家の軍を、名前のある軍団に分け、最高指揮官とその部下（副官）を置き、作戦の命令（進軍・包囲・守備・撤退）を出せるようにする。
 //   データは担当国家（st.corps）に 1 か所だけ持つ。軍団の兵力の合計は、国家の陸の兵力（st.army × 陸の割合）と一致するよう、毎月そろえる（総兵力の正本は国家のまま）。
 //   戦争の実行（作戦・会戦・包囲）は warfare.js が持つ。ここは「軍団の編成・人事・命令・移動・指揮官の能力」だけ。
@@ -126,7 +127,7 @@ export function refreshNames(ctx, st) {
   const S = st.corps; if (!S) return; const mi = ctx.civ.monthIndex, changed = [];
   for (const cp of S.list) {
     if (!cp.auto || cp.renamed) continue; cp.num ??= 1; const svc = cp.service ?? "land", e = stableEchelon(svc, cp.size, cp.ech), nm = corpsNameOf(svc, cp.num, e, st.techAdopted); cp.ech = e;
-    if (nm === cp.name) continue; (cp.nameHistory ??= []).push({ at: mi, from: cp.name, to: nm, why: "階層か技術が進んだ" }); if (cp.nameHistory.length > 20) cp.nameHistory.shift(); changed.push({ from: cp.name, to: nm }); cp.name = nm;
+    if (nm === cp.name) continue; (cp.nameHistory ??= []).push({ at: mi, from: cp.name, to: nm, why: "階層か技術が進んだ" }); if (cp.nameHistory.length > 20) spill(ctx.civ, `corpsname:${cp.id}`, [cp.nameHistory.shift()]); changed.push({ from: cp.name, to: nm }); cp.name = nm;
   }
   if (!changed.length) return;
   const list = changed.slice(0, 3).map((c) => `${c.from}は${c.to}`).join("、") + (changed.length > 3 ? `など${changed.length}部隊` : ""), ids = ctx.ids;
@@ -169,7 +170,7 @@ export function corpsAfterBattle(ctx, st, F, won, name = null, big = false) {
   const cp = corpsById(st, F?.corpsId ?? F?.lead); if (!cp) return;
   if (cp.commander && !cp.commander.dead) { const p = (won ? 0.005 : 0.03) * (big ? 1.6 : 1) * fallScale(st) * (1.2 - 0.4 * (cp.commander.skill ?? 0.5)); /* v7.12: 戦死しすぎていた（敗れた側 9% → 3%）。古い時代は将が前に出るので高く、近代は低い */ if (hashSeed(ctx.civ.historySeed, "fall", cp.id, ctx.civ.monthIndex, name ?? "") / 4294967296 < p) commanderFalls(ctx, st, cp, won ? "戦場で倒れた" : "敗戦のなかで戦死した"); } const chief = st.corps?.chiefs?.[cp.service ?? "land"];
   for (const p of [cp.commander, ...Object.values(cp.officers), chief]) { if (!p) continue; p.xp = r2((p.xp ?? 0) + (won ? 1 : 0.4)); if (p.xp >= 3) { p.xp = r2(p.xp - 3); p.skill = r2(Math.min(0.95, p.skill + 0.02)); if (!p.traits.includes("veteran") && p.skill >= 0.7 && p.traits.length < 3 && hashSeed(ctx.civ.historySeed, "vet", p.id, ctx.civ.monthIndex) % 4 === 0) p.traits.push("veteran"); } }
-  cp.history.push({ at: ctx.civ.monthIndex, won, name }); if (cp.history.length > 12) cp.history.shift();
+  cp.history.push({ at: ctx.civ.monthIndex, won, name }); if (cp.history.length > 12) spill(ctx.civ, `corps:${cp.id}`, [cp.history.shift()]);
 }
 
 // ---- 移動（行軍ルート）
@@ -184,7 +185,7 @@ export const marchSteps = (ctx, st) => 2 + (stateCan(ctx.civ, st, "war:far") ? 1
 // ---- 人事・編成の命令（検証してから変える）
 const fail = (error) => ({ ok: false, error });
 const need = (st, id) => { const cp = corpsById(st, id); return cp ?? null; };
-export function renameCorps(st, { corpsId, name }, ctx = null) { const cp = need(st, corpsId); if (!cp) return fail("その軍団はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); if (/[（）()「」『』]/.test(n)) return fail("名前に（ ）「 」は使えません"); if (n === cp.name) return { ok: true }; (cp.nameHistory ??= []).push({ at: ctx?.civ?.monthIndex ?? null, from: cp.name, to: n, why: "利用者の改名" }); if (cp.nameHistory.length > 20) cp.nameHistory.shift(); cp.name = n; cp.renamed = true; return { ok: true }; }
+export function renameCorps(st, { corpsId, name }, ctx = null) { const cp = need(st, corpsId); if (!cp) return fail("その軍団はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); if (/[（）()「」『』]/.test(n)) return fail("名前に（ ）「 」は使えません"); if (n === cp.name) return { ok: true }; (cp.nameHistory ??= []).push({ at: ctx?.civ?.monthIndex ?? null, from: cp.name, to: n, why: "利用者の改名" }); if (cp.nameHistory.length > 20) spill(ctx.civ, `corpsname:${cp.id}`, [cp.nameHistory.shift()]); cp.name = n; cp.renamed = true; return { ok: true }; }
 export function renameUnit(st, { corpsId, unitId, name }) { const cp = need(st, corpsId), u = cp?.units.find((x) => x.id === unitId); if (!u) return fail("その部隊はありません"); const n = typeof name === "string" ? name.trim() : ""; if (!n || n.length > 20) return fail("名前は 1〜20 文字"); u.name = n; u.autoName = false; return { ok: true }; }
 /** 軍団を分ける: 各部隊の fraction（0.1〜0.9）を新しい部隊へ。指揮官は候補（同じ軍の人）から任命する（commanderId）。分けた部隊は、手動の構成になる */
 export function splitCorps(ctx, st, { corpsId, name, fraction, commanderId }) {

@@ -17,8 +17,18 @@ import { timeOf, newsOf } from "./clock.js";
 import { APP_VERSION_FOR_SAVE } from "./save-meta.js";
 import { storeOf, attachStore, flushAll, hasExternal } from "../civ/history-store.js";
 import { CHUNK_YEARS } from "../civ/archive.js";
+import { packJsonl, parseJsonl, isJsonl, JSONL_FORMAT } from "./save-jsonl.js";
 
 export const SAVE_FORMAT = "alterhistory-save", SAVE_SCHEMA = 2, MIN_SCHEMA = 2; // v6.1.0: schema 2（資料アーカイブ・統合技術ツリー・判断を保存しない世界）。v6.0.0 の schema 1 は読まない
+/** v7.22.0 セーブを AI に読ませるための案内。保存ファイルの先頭に書く（読み込みでは使わない） */
+export const SAVE_GUIDE = [
+  "これは架空歴史ゲーム AlterHistory のセーブ。gzip を展開すると JSON になる。大きいので、全文を読まずプログラムで必要な部分を取り出すこと。",
+  "civ.states=国（name, reigns=歴代君主）、civ.wars=戦争、civ.figures=人物、civ.groups=集団、civ.religions=宗教、civ.disasters=災害。",
+  "出来事は civ.events（直近）と civ.archive.chunks（過去。rec は配列、cold は配列を JSON にした文字列）。kind=種類、title=見出し、why=理由、participants=関わった ID、causes=原因。t は月の番号（年 = t を 12 で割った切り捨て）。",
+  "civ.annals[国ID] は毎年の [年, 人口, 国庫, 安定(百分率), 兵力]。civ.works は各国の年代記（claims の claimed は書いた国の主張で、actual が実際の値）。",
+  "civ.keep は、ゲーム内で整理した古い詳細（滅んだ国の内情・昔の人物・古い条約・細かい出来事）の原本。",
+  "考察するときは、actual の値と暗殺などの隠された事実（facts.secret）を、利用者に頼まれるまで明かさないこと。AI の判断理由は保存していないので、当時の状況から推察すること。",
+].join("\n");
 export const backupLabel = (name) => `【自動バックアップ】${name}`; // 復旧用。正式な保存ファイルと取り違えない
 /** 64 ビット相当の高速な検証値（cyrb53 の変種）。改ざん対策ではなく、破損の検出用 */
 export function checksum(text) {
@@ -33,26 +43,26 @@ export function packSave(w, { appVersion = APP_VERSION_FOR_SAVE, name = null } =
   drainJob(w); finalizeRoll(w); // v7.5.0: 再生中の取り消し点・未整理の出来事を確定してから書き出す
   if (hasExternal(w.civ)) throw new Error("履歴が外部保存されています。packSaveAsync / packSaveGzAsync を使ってください（外部の履歴を含めて書き出します）");
   const { civ } = w, civText = JSON.stringify(civ), meta = { name: name ?? civ.wcde.config.name ?? null, monthIndex: civ.monthIndex, date: { ...civ.date }, states: Object.values(civ.states).filter((s) => s.alive).length, events: civ.events.length, records: civ.archive?.total ?? 0, cells: w.world.mesh?.cellCount ?? null, worldSeed: civ.wcde.config.worldSeed };
-  const head = JSON.stringify({ format: SAVE_FORMAT, schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta, checksum: checksum(civText), civBytes: civText.length });
+  const head = JSON.stringify({ format: SAVE_FORMAT, guide: SAVE_GUIDE, schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta, checksum: checksum(civText), civBytes: civText.length });
   const text = head.slice(0, -1) + ',"civ":' + civText + "}"; return { text, bytes: text.length, meta };
 }
 
 /** 保存データの読み込み。決して例外を投げず、{ ok:true, w, warnings, repairs } か { ok:false, errors } を返す。入力は変更しない */
-export function unpackSave(text, { generate = defaultGenerate, allowChecksumMismatch = false } = {}) {
+export function unpackSave(text, { generate = defaultGenerate, allowChecksumMismatch = false, doc = null } = {}) {
   const refuse = (...errors) => ({ ok: false, errors }), warnings = [], repairs = [];
-  if (typeof text !== "string" || !text.length) return refuse("ファイルが空、または文字列ではありません");
-  let d; try { d = JSON.parse(text); } catch (e) { return refuse("ファイルが壊れています（JSON として読めません）: " + String(e.message).slice(0, 120)); }
+  if (!doc && (typeof text !== "string" || !text.length)) return refuse("ファイルが空、または文字列ではありません");
+  let d = doc; if (!d) try { d = JSON.parse(text); } catch (e) { return refuse("ファイルが壊れています（JSON として読めません）: " + String(e.message).slice(0, 120)); }
   if (!d || typeof d !== "object" || Array.isArray(d)) return refuse("保存ファイルの形式ではありません");
   // 旧世代のデータは移行も互換読み込みもしない（仕様 §14）。理由を伝えて拒否する。元のファイルは削除・変更しない
   if (d.format !== SAVE_FORMAT && (d.ahmap != null || d.format === "ahmap" || d.format === "alterhistory-map" || d.map != null || d.pack != null || d.info?.version != null || d.settings != null)) return refuse("v5 以前の地図データ（.ahmap）や Azgaar の地図は、v6.1.0 では読み込めません。新しい世界を作ってください（元のファイルは削除されません）");
-  if (d.format !== SAVE_FORMAT) return refuse(d.format === "alterhistory-wcde" ? "これは開発中の旧形式（alterhistory-wcde）です。v6.1.0 の保存ファイルを選んでください" : "AlterHistory の保存ファイルではありません（旧 .ahmap・他アプリの地図は読み込めません）");
+  if (d.format !== SAVE_FORMAT && !(doc && d.format === JSONL_FORMAT)) return refuse(d.format === "alterhistory-wcde" ? "これは開発中の旧形式（alterhistory-wcde）です。v6.1.0 の保存ファイルを選んでください" : "AlterHistory の保存ファイルではありません（旧 .ahmap・他アプリの地図は読み込めません）");
   if (!Number.isInteger(d.schema)) return refuse("保存形式の版がありません");
   if (d.schema > SAVE_SCHEMA) return refuse(`このファイルは新しい保存形式（版 ${d.schema}）です。アプリを更新してください（このアプリは版 ${SAVE_SCHEMA} まで）`);
   if (d.schema < MIN_SCHEMA) return refuse(d.schema === 1 ? "v6.0.0 の保存ファイル（schema 1）は、v6.1.0 では読み込めません。新しい世界を作ってください（元のファイルは削除されません）" : `古すぎる保存形式（版 ${d.schema}）です`);
   const civ = d.civ; if (!civ || typeof civ !== "object") return refuse("世界の状態（civ）がありません");
   // チェックサム: civ 部分の文字列を、書いたときと同じ形で作り直して比べる（JSON は同じ値から同じ文字列になる）
-  const sum = checksum(JSON.stringify(civ));
-  if (d.checksum !== sum) { if (!allowChecksumMismatch) return refuse("チェックサムが一致しません（保存後に内容が変わったか、ファイルが壊れています）。読み込みを中止しました"); warnings.push("チェックサムが一致しませんでしたが、利用者の指示で、検証を通る場合に限って読み込みました"); }
+  const sum = doc ? null : checksum(JSON.stringify(civ)); // JSON Lines は行を読むときに検証済み
+  if (!doc && d.checksum !== sum) { if (!allowChecksumMismatch) return refuse("チェックサムが一致しません（保存後に内容が変わったか、ファイルが壊れています）。読み込みを中止しました"); warnings.push("チェックサムが一致しませんでしたが、利用者の指示で、検証を通る場合に限って読み込みました"); }
   { const n = migrateTechTree(civ); if (n) warnings.push(`移行: 新しい技術ツリーに無い技術の記録を ${n} 件取り除きました`); } // v7.1.0
   // 必須項目・値域・配列の構造
   if (civ.decisions != null && (!Array.isArray(civ.decisions) || civ.decisions.length)) return refuse("AI の判断記録を含む保存ファイルは、v6.1.0 では読み込めません（判断は保存しない仕様です）");
@@ -94,7 +104,13 @@ export const isGzip = (u8) => u8 instanceof Uint8Array && u8.length > 2 && u8[0]
 export async function packSaveGz(w, opts) { const p = packSave(w, opts); return { bytes: await pipe(new TextEncoder().encode(p.text), new CompressionStream("gzip")), rawBytes: p.bytes, meta: p.meta }; }
 /** 圧縮・非圧縮どちらの保存ファイル（Uint8Array か文字列）も読む。unpackSave と同じ結果を返す（壊れた gzip も、理由つきで拒否） */
 export async function unpackSaveAny(input, opts) {
-  try { const text = typeof input === "string" ? input : isGzip(input) ? new TextDecoder().decode(await pipe(input, new DecompressionStream("gzip"))) : new TextDecoder().decode(input); return unpackSave(text, opts); } catch (e) { return { ok: false, errors: ["圧縮を展開できません（ファイルが壊れています）: " + String(e.message ?? e).slice(0, 100)] }; }
+  try {
+    if (typeof input === "string") return input.startsWith('{"type":"guide"') ? unpackSaveAny(new TextEncoder().encode(input), opts) : unpackSave(input, opts);
+    const u8 = isGzip(input) ? await pipe(input, new DecompressionStream("gzip")) : input;
+    if (!isJsonl(u8)) return unpackSave(new TextDecoder().decode(u8), opts);
+    let doc; try { doc = parseJsonl(u8, Sum); } catch (e) { return { ok: false, errors: ["ファイルが壊れています: " + String(e.message).slice(0, 100)] }; }
+    return unpackSave(null, { ...opts, doc });
+  } catch (e) { return { ok: false, errors: ["圧縮を展開できません（ファイルが壊れています）: " + String(e.message ?? e).slice(0, 100)] }; }
 }
 
 /* ---------- v6.20.0: 非同期の保存・復元（外部保存の履歴を含めて、単体で復元できる .ahw を作る）----------
@@ -121,7 +137,7 @@ export async function* civParts(civ) {
 const Sum = () => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57, n = 0; return { add(t) { n += t.length; for (let i = 0; i < t.length; i++) { const ch = t.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); } }, get n() { return n; }, done() { let a = h1, b = h2; a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (b >>> 0).toString(16).padStart(8, "0") + (a >>> 0).toString(16).padStart(8, "0"); } }; };
 async function headOf(w, { appVersion, name }, sum) {
   const { civ } = w, meta = { name: name ?? civ.wcde.config.name ?? null, monthIndex: civ.monthIndex, date: { ...civ.date }, states: Object.values(civ.states).filter((s) => s.alive).length, events: civ.events.length, records: civ.archive?.total ?? 0, cells: w.world.mesh?.cellCount ?? null, worldSeed: civ.wcde.config.worldSeed };
-  return { meta, head: JSON.stringify({ format: SAVE_FORMAT, schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta, checksum: sum.done(), civBytes: sum.n }) };
+  return { meta, head: JSON.stringify({ format: SAVE_FORMAT, guide: SAVE_GUIDE, schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta, checksum: sum.done(), civBytes: sum.n }) };
 }
 /** 断片の列（文字列の配列）。1 回目で検証値を求め、2 回目で書き出す。Blob にそのまま渡せる */
 export async function packSaveParts(w, { appVersion = APP_VERSION_FOR_SAVE, name = null } = {}) {
@@ -143,4 +159,15 @@ export async function packSaveGzAsync(w, opts) {
 export async function unpackSaveAsync(input, opts = {}, { store = null } = {}) {
   const r = await unpackSaveAny(input, opts); if (!r.ok || !store) return r; const civ = r.w.civ; delete civ.archive?.ext; delete civ.archive?.storeId; attachStore(civ, store);
   const f = await flushAll(civ); if (f.error) r.warnings = [...(r.warnings ?? []), "履歴の外部保存へ移せませんでした（メモリ上に残します）: " + f.error]; return r;
+}
+
+/** v7.24.0 正式な保存ファイル（JSON Lines）。30MB を超えるときだけ gzip にする（1 ファイルのまま） */
+export const PLAIN_MAX = 30 * 1000 * 1000;
+export async function packSaveJsonl(w, { appVersion = APP_VERSION_FOR_SAVE, name = null, plainMax = PLAIN_MAX } = {}) {
+  drainJob(w); finalizeRoll(w);
+  const { civ } = w, meta = { name: name ?? civ.wcde.config.name ?? null, monthIndex: civ.monthIndex, date: { ...civ.date }, states: Object.values(civ.states).filter((s) => s.alive).length, events: civ.events.length, records: civ.archive?.total ?? 0, cells: w.world.mesh?.cellCount ?? null, worldSeed: civ.wcde.config.worldSeed };
+  const p = await packJsonl(w, { head: { schema: SAVE_SCHEMA, appVersion, wcdeVersion: WCDE_VERSION, meta }, checksummer: Sum });
+  let blob = new Blob(p.parts, { type: "application/x-ndjson" }), gz = false;
+  if (blob.size > plainMax && typeof CompressionStream === "function") { blob = await new Response(blob.stream().pipeThrough(new CompressionStream("gzip"))).blob(); gz = true; }
+  return { blob, ext: gz ? "jsonl.gz" : "jsonl", rawBytes: p.rawBytes, meta };
 }

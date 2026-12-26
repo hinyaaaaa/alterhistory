@@ -24,7 +24,7 @@ import "../../core/wcde/intervention.js";
 import "../../core/wcde/domains/effective.js";
 import { formatWorldDate } from "../../core/wcde/world.js";
 import "../../core/civ/archive.js";
-import { packSaveGzAsync, unpackSaveAsync } from "../../core/wcde/savefile.js";
+import { packSaveJsonl, unpackSaveAsync } from "../../core/wcde/savefile.js";
 import { perfPanel } from "./perf-panel.js";
 import { ensureStore } from "./history-link.js";
 import { hasExternal, collectRecords } from "../../core/civ/history-store.js";
@@ -268,12 +268,12 @@ function pSettingsBase() {
   };
   const save = async () => {
     msg.textContent = "圧縮して書き出しています…";
-    const p = await packSaveGzAsync(S.w);
+    const p = await packSaveJsonl(S.w);
     /* v6.20.0: 外部保存の履歴を含めて、単体で復元できる形で書き出す */ dl(
-      new Blob([p.bytes], { type: "application/gzip" }),
-      `alterhistory-${cf.worldSeed}-${c.date.year}.ahw`,
+      p.blob,
+      `alterhistory-${cf.worldSeed}-${c.date.year}.${p.ext}`,
     );
-    msg.textContent = `保存ファイルを書き出しました（圧縮 ${(p.bytes.length / 1048576).toFixed(1)} MB／元 ${(p.rawBytes / 1048576).toFixed(1)} MB）`;
+    msg.textContent = `保存ファイルを書き出しました（${(p.blob.size / 1048576).toFixed(1)} MB）`;
   };
   // v6.14.0: フォルダへ直接書かず、常に ZIP（.md の束）にして保存する。創作に要らない内部データは出さない軽量モード。展開して vault として開く
   const obs = async () => {
@@ -286,7 +286,7 @@ function pSettingsBase() {
     msg.textContent = "ZIP を作っています…";
     try {
       const evs = hasExternal(c) ? await collectRecords(c) : undefined,
-        r = await exportVaultZip(S.w.world, c, nm, { onProgress: prog, lean: false, eventNotes: true, decisionNotes: true, ...(evs ? { evs } : {}) });
+        r = await exportVaultZip(S.w.world, c, nm, { onProgress: prog, wiki: true, ...(evs ? { evs } : {}) });
       /* v6.20.0: 外部保存の履歴も出力に含める */ let n = 0;
       for (const part of r.parts) {
         dl(new Blob([part.bytes], { type: "application/zip" }), part.name);
@@ -377,7 +377,7 @@ function pSettingsBase() {
 export function fileLoader(done) {
   const inp = h("input", {
     type: "file",
-    accept: ".ahw",
+    accept: ".jsonl,.gz,.ahw",
     id: "loadfile",
     hidden: true,
     onchange: async (e) => {

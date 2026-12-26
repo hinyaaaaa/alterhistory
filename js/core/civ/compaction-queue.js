@@ -30,15 +30,17 @@ const pinnedFigures = (civ) => { const keep = new Set(); for (const id in civ.st
 const parentOfLiving = (civ, f) => { for (const c of f.children ?? []) if (civ.figures[c]) return true; return false; };
 
 /** 毎月: 期限が来たものを、決まった件数（budget）まで消化する。残りは次の月へ持ち越す。返り値は整理した件数 */
+/* v7.22.0 削る前に原本を civ.keep へ写す。ゲームの計算は読まない（セーブと出力のためだけに残す） */
+function stash(J, civ, name, id, value) { if (!civ.keep) J.set(civ, "keep", {}); if (!civ.keep[name]) J.set(civ.keep, name, {}); if (civ.keep[name][id] === undefined) J.set(civ.keep[name], id, structuredClone(value)); }
 export function drainQueue(ctx, budget = COMPACT.budget) {
   const { civ } = ctx, J = writerOf(ctx), mi = civ.monthIndex, q0 = queueOf(civ);
   if (!q0.seeded || mi - q0.seedAt >= COMPACT.reseedMonths) seed(ctx);
   const q = queueOf(civ), stats = (civ.stats ??= {}); let used = 0, keep = null;
   const take = (b) => { if (b.h >= b.a.length || b.a[b.h].due > mi) return null; const it = b.a[b.h]; J.set(b, "h", b.h + 1); if (b.h > 4096 && b.h * 2 > b.a.length) { J.splice(b.a, 0, b.h); J.set(b, "h", 0); } return it; };
   const bump = (k) => J.set(stats, k, (stats[k] ?? 0) + 1);
-  while (used < budget) { const it = take(q.treaty); if (!it) break; used++; const t = civ.treaties[it.id]; if (t && !t.active && t.endedAt != null && mi - t.endedAt > COMPACT.treatyKeepMonths) { J.delete(civ.treaties, it.id); bump("treatiesPruned"); } }
-  while (used < budget) { const it = take(q.state); if (!it) break; used++; const s = civ.states[it.id]; if (s && !s.alive && !s.compacted && s.dissolvedAt != null && mi - s.dissolvedAt >= COMPACT.deadStateMonths) { for (const k of DEAD_STATE_HEAVY) J.delete(s, k); J.set(s, "compacted", true); } }
-  while (used < budget) { const it = take(q.hist); if (!it) break; used++; const f = civ.figures?.[it.id]; if (f && f.diedAt != null && mi - f.diedAt > COMPACT.historyMonths && !f.compacted) { if ((f.history?.length ?? 0) > 2) J.set(f, "history", [f.history[0], f.history[f.history.length - 1]]); J.set(f, "compacted", true); } }
+  while (used < budget) { const it = take(q.treaty); if (!it) break; used++; const t = civ.treaties[it.id]; if (t && !t.active && t.endedAt != null && mi - t.endedAt > COMPACT.treatyKeepMonths) { stash(J, civ, "treaties", it.id, t); J.delete(civ.treaties, it.id); bump("treatiesPruned"); } }
+  while (used < budget) { const it = take(q.state); if (!it) break; used++; const s = civ.states[it.id]; if (s && !s.alive && !s.compacted && s.dissolvedAt != null && mi - s.dissolvedAt >= COMPACT.deadStateMonths) { stash(J, civ, "states", it.id, Object.fromEntries(DEAD_STATE_HEAVY.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]))); for (const k of DEAD_STATE_HEAVY) J.delete(s, k); J.set(s, "compacted", true); } }
+  while (used < budget) { const it = take(q.hist); if (!it) break; used++; const f = civ.figures?.[it.id]; if (f && f.diedAt != null && mi - f.diedAt > COMPACT.historyMonths && !f.compacted) { if ((f.history?.length ?? 0) > 2) stash(J, civ, "histories", it.id, f.history); if ((f.history?.length ?? 0) > 2) J.set(f, "history", [f.history[0], f.history[f.history.length - 1]]); J.set(f, "compacted", true); } }
   while (used < budget) {
     const it = take(q.fig); if (!it) break; used++; const f = civ.figures?.[it.id]; if (!f || f.diedAt == null || mi - f.diedAt <= COMPACT.figureMonths) continue;
     keep ??= pinnedFigures(civ); if (keep.has(it.id) || f.children?.length || parentOfLiving(civ, f)) continue; // 指導者・後継者・子を持つ人物は残す（骨格は葉から順に消える。子が消えたとき、親は再登録される）
@@ -46,7 +48,7 @@ export function drainQueue(ctx, budget = COMPACT.budget) {
     { // v7.5.0: 消す前に、短い要約を残す（古い人物の記録は、名前・在位・主な役職だけに縮む。画面や出来事の名前からの遷移で、要約が開く）
       const A = (civ.figArchive ??= {}), posts = (f.posts ?? []).slice(-4).map((x) => ({ post: x.post, from: x.from, to: x.to ?? null })); J.set(A, it.id, { id: it.id, name: f.name, birthName: f.birthName ?? null, bornAt: f.bornAt, diedAt: f.diedAt, stateId: f.stateId ?? null, role: f.role ?? null, posts, traits: (f.traits ?? []).slice(0, 3), ...(f.persona ? { persona: personaSummary(f.persona) } : {}) });
     }
-    J.delete(civ.figures, it.id); bump("figuresPruned");
+    stash(J, civ, "figures", it.id, f); J.delete(civ.figures, it.id); bump("figuresPruned");
   }
   q.stats.pending = KINDS.reduce((n, k) => n + q[k].a.length - q[k].h, 0); J.set(q.stats, "drained", q.stats.drained + used);
   return used;

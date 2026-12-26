@@ -7,6 +7,7 @@
 //     Battle   = 会戦・包囲の陥落・海戦・上陸戦の結果（直近の記録）。戦闘名は土地の名前から自動で付く（固有の史実名は持たない）。
 //   決定性: 乱数は (historySeed, 月, 戦争, 作戦, 用途) のハッシュから導く（ctx.rng を消費しない＝他の領域の乱数を動かさない）。
 //   戦力の定義は power.js（戦争研究所と共通）。技術・ドクトリン・補給・士気・地形・要塞が結果に効く。
+import { spill } from "../civ/keep.js";
 import { initCourse, stepCourse, courseFx, courseNote, scoreDamp } from "./war-course.js";
 import { makeEvent } from "../civ/events.js";
 import { byState, neighborGroups } from "../civ/spatial.js";
@@ -28,6 +29,14 @@ import { ensureWarV7, stepSurrender, sideCollapsed, isCapitulated } from "./war-
 import { beginConference, stepConference, stepAutoPeace } from "./war-peace.js";
 import { offerCeasefires } from "./war-decisions.js";
 import { stepAftermath } from "./war-aftermath.js";
+
+/** v7.22.0 補給の距離: 目標に最も近い自国領を中継地にする（首都からの遠さは 15% だけ効く）。区画 1 つ分の間隔は、粗い地図の影響なので引く */
+export function supplyDist(civ, world, st, cell) {
+  const capital = distKm(world, capCell(civ, st) ?? cell, cell); let near = capital;
+  for (const g of Object.values(civ.groups)) if (g.stateId === st.id && g.cell != null) { const d = distKm(world, g.cell, cell); if (d < near) near = d; }
+  const spacing = Math.sqrt((4 * Math.PI * 6371 ** 2) / world.cell.lat.length);
+  return Math.min(capital, Math.max(0, near - spacing) + capital * 0.15);
+}
 import { corpsForWar, corpsById, corpsFx, corpsLoss, serviceLoss, leadCorps, syncCorps, corpsAfterBattle, cmdMult, marchSteps, ensureCorps } from "./corps.js";
 
 /** v7.1.0: 戦争の速さ。旧版は 5 か月で決着する戦争が過半（2181 件中 1136）で、攻撃側が 76% 勝っていた。包囲・進軍の進みを遅くし、守りの駐留を厚くする */
@@ -236,7 +245,7 @@ function fight(ctx, w, { kind, A, D, camp, g, garrison = 0, bias = 1, lossA = 1,
   w.score = clamp(w.score + sign * (2 + 14 * loserLoss), -100, 100);
   const civDead = (deadA + deadD) * (kind === "siege" ? 0.9 : kind === "landing" ? 0.5 : naval ? 0 : 0.25) * (1 + (fx(sA).strike ?? 0)), civSide = naval ? null : D ? D.side : other(A.side); if (civSide) { const oc = (ops.civ ??= { a: 0, d: 0 }); oc[civSide] += civDead; }
   const rec = { id: nid(ops, "b"), at: mi, kind, name, theater: camp.theaterId, cell: g.cell, a: A.stateId, d: sD.id, winner: winSt.id, deadA: Math.round(deadA), deadD: Math.round(deadD), win, domain: naval ? "sea" : "land", civ: Math.round(civDead) };
-  Object.assign(rec, { sizeA: Math.round(A.size + deadA), sizeD: Math.round((D?.size ?? garrison) + deadD), ground: world.cell.river[g.cell] ? "川沿い" : world.cell.coastDist[g.cell] <= 1 ? "海沿い" : "内陸", leadA: A.lead?.name ?? civ.figures?.[A.lead?.figureId ?? A.lead]?.name ?? null, leadD: D?.lead?.name ?? civ.figures?.[D?.lead?.figureId ?? D?.lead]?.name ?? null }); ops.battles.push(rec); if (ops.battles.length > 60) ops.battles.splice(0, ops.battles.length - 60); ops.stats.battles++; ops.stats.won[winSt.id] = (ops.stats.won[winSt.id] ?? 0) + 1; if (kind === "naval") ops.stats.naval++;
+  Object.assign(rec, { sizeA: Math.round(A.size + deadA), sizeD: Math.round((D?.size ?? garrison) + deadD), ground: world.cell.river[g.cell] ? "川沿い" : world.cell.coastDist[g.cell] <= 1 ? "海沿い" : "内陸", leadA: A.lead?.name ?? civ.figures?.[A.lead?.figureId ?? A.lead]?.name ?? null, leadD: D?.lead?.name ?? civ.figures?.[D?.lead?.figureId ?? D?.lead]?.name ?? null }); ops.battles.push(rec); if (ops.battles.length > 60) spill(ctx.civ, `battles:${w.id}`, ops.battles.splice(0, ops.battles.length - 60)); ops.stats.battles++; ops.stats.won[winSt.id] = (ops.stats.won[winSt.id] ?? 0) + 1; if (kind === "naval") ops.stats.naval++;
   const total = deadA + deadD, notable = total >= Math.max(300, 0.02 * (sA.army + sD.army + total)) || (kind === "siege" && (stage === "city" || sD.capitalGroupId === g.id)) || kind === "landing"; rec.notable = notable; if (notable) ops.stats.big++;
   if (notable && evBudget(ops, mi)) makeEvent(civ, ctx.ids, { kind: "battle_fought", title: `${name}（${sA.name}対${sD.name}、${winSt.name}の勝ち）`, participants: [{ entityId: w.id, role: "war" }, { entityId: sA.id, role: "attacker" }, { entityId: sD.id, role: "defender" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], effects: [{ targetId: w.id, property: "score", before: null, after: Math.round(w.score) }], facts: { warId: w.id, name, kind, cell: g.cell, winnerStateId: winSt.id, loserStateId: loseSt.id, dead: Math.round(total) }, provenance: "simulation", why: docNote(sA, sD, kind) });
   return { win, rec, loserLoss };
@@ -244,7 +253,7 @@ function fight(ctx, w, { kind, A, D, camp, g, garrison = 0, bias = 1, lossA = 1,
 
 /** 集落（群）を占領する。占領した陣営を記録する（終戦のとき、勝った側が領土を受け取る） */
 function occupy(ctx, w, g, side, camp) {
-  const { civ } = ctx, ops = w.ops; if (!w.occupied.includes(g.id)) w.occupied.push(g.id); ops.occ[g.id] = side; (ops.occHist ??= []).push({ at: civ.monthIndex, gid: g.id, cell: g.cell, side }); if (ops.occHist.length > 90) ops.occHist.shift(); (ops.occBy ??= {})[g.id] = camp.stateId; const owner = g.stateId ? civ.states[g.stateId] : null, occ = civ.states[camp.stateId];
+  const { civ } = ctx, ops = w.ops; if (!w.occupied.includes(g.id)) w.occupied.push(g.id); ops.occ[g.id] = side; (ops.occHist ??= []).push({ at: civ.monthIndex, gid: g.id, cell: g.cell, side }); if (ops.occHist.length > 90) spill(civ, `occupation:${w.id}`, [ops.occHist.shift()]); (ops.occBy ??= {})[g.id] = camp.stateId; const owner = g.stateId ? civ.states[g.stateId] : null, occ = civ.states[camp.stateId];
   if (owner && owner.capitalGroupId === g.id) { w.score = clamp(w.score + (side === "a" ? 1 : -1) * 35, -100, 100); for (const f of forcesOf(w, other(side))) if (f.stateId === owner.id) f.morale = clamp(f.morale - 0.3); }
   w.score = clamp(w.score + (side === "a" ? 1 : -1) * (3 + Math.min(10, Math.sqrt(g.pop) / 8)), -100, 100);
   makeEvent(civ, ctx.ids, { kind: "territory_occupied", title: `${placeName(ctx, g)}が${occ.name}に占領された`, participants: [{ entityId: g.id, role: "territory" }, { entityId: w.id, role: "war" }, { entityId: camp.stateId, role: "occupier" }], location: { cell: g.cell }, causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], facts: { warId: w.id, cell: g.cell, stateId: camp.stateId }, provenance: "simulation" });
@@ -280,12 +289,12 @@ function moveCorps(ctx, w, f) {
   const { civ, world } = ctx, st = civ.states[f.stateId], cp = corpsById(st, f.corpsId); if (!cp) return; const o = cp.order; f.retreating = o.kind === "retreat";
   if (!["march", "siege", "defend", "retreat"].includes(o.kind) || !o.route?.length) return;
   const steps = marchSteps(ctx, st); let n = 0; while (o.route.length && n < steps) { cp.at = o.route.shift(); n++; } const g = civ.groups[cp.at]; if (!g) return; f.cell = g.cell;
-  const own = holderSide(w, g, civ) === f.side, cf = corpsFx(cp, st), dist = distKm(world, capCell(civ, st) ?? g.cell, g.cell); f.supply = own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
+  const own = holderSide(w, g, civ) === f.side, cf = corpsFx(cp, st), dist = supplyDist(civ, world, st, g.cell); f.supply = own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
   if (f.supply < 0.4) { const lost = f.size * 0.01 * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); f.size -= lost; corpsLoss(st, f.corpsId, lost); f.morale = clamp(f.morale - 0.03); }
 }
 function planCorps(ctx, w, f) {
   const { civ } = ctx, ops = w.ops, mi = civ.monthIndex, st = civ.states[f.stateId], cp = corpsById(st, f.corpsId), side = f.side, foe = other(side); if (!cp) return;
-  const o = cp.order, cur = f.campaignId ? ops.campaigns[f.campaignId] : null, note = (t) => { cp.history.push({ at: mi, note: t }); if (cp.history.length > 12) cp.history.shift(); };
+  const o = cp.order, cur = f.campaignId ? ops.campaigns[f.campaignId] : null, note = (t) => { cp.history.push({ at: mi, note: t }); if (cp.history.length > 12) spill(ctx.civ, `corps:${cp.id}`, [cp.history.shift()]); };
   if (o.kind === "auto") { if (cur && cur.orderSince != null) { delete ops.campaigns[cur.id]; f.campaignId = null; } if (!f.campaignId || !ops.campaigns[f.campaignId] || ops.campaigns[f.campaignId].phase !== "active") { const c0 = f.campaignId ? ops.campaigns[f.campaignId] : null; if (c0) delete ops.campaigns[c0.id]; if (cur) delete ops.campaigns[cur.id]; f.campaignId = null; planFor(ctx, w, f); } return; } // お任せ: 従来どおり自動の作戦
   if (cur && cur.orderSince !== o.since) { delete ops.campaigns[cur.id]; f.campaignId = null; } else if (cur && cur.phase === "active") return; // 命令が変わったら作戦を捨てる／同じ命令の作戦は続く
   if (cur && f.campaignId && cur.phase === "done") { delete ops.campaigns[cur.id]; f.campaignId = null; if (o.kind === "march" || o.kind === "siege") { cp.order = { kind: "hold", since: mi }; note(cur.result === "success" ? "目標を落とし、待機に入った" : "作戦が終わり、待機に入った"); return; } }
@@ -317,7 +326,7 @@ function advance(ctx, w, camp) {
   }
   if (camp.waiting) { if (pendingOf(civ).some((x) => x.id === camp.waiting)) return; camp.waiting = null; } /* v6.12.0: 会戦の決断を待っている（決断が無くなっていたら再開） */ const g = civ.groups[camp.targetGroupId]; if (!g || holderSide(w, g, civ) !== foe) { camp.phase = "done"; camp.result = "moot"; return; }
   if (F.size < 1 || F.morale < 0.15) { camp.phase = "done"; camp.result = "failed"; return; }
-  const capc = capCell(civ, st) ?? g.cell, dist = distKm(world, capc, g.cell), own = g.stateId && sideOf(w, g.stateId) === side; F.cell = g.cell; const cf = cpOf(st, F) ? corpsFx(cpOf(st, F), st) : { logi: 0, siege: 0 }; F.supply = camp.kind === "landing" ? 0.7 : own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
+  const dist = supplyDist(civ, world, st, g.cell), own = g.stateId && sideOf(w, g.stateId) === side; F.cell = g.cell; const cf = cpOf(st, F) ? corpsFx(cpOf(st, F), st) : { logi: 0, siege: 0 }; F.supply = camp.kind === "landing" ? 0.7 : own ? 1 : clamp(supplyAt(civ, st, dist) * (1 + cf.logi));
   { const cfx = courseFx(ctx, st, mi); if (cfx.attr && !own && camp.kind !== "landing") { const lost = F.size * cfx.attr * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.004); } /* 冬の凍えと夏の疫病 */ if (F.supply < 0.25 && !own && camp.kind !== "landing" && U(civ, w.id, mi, camp.id, "halt") < 0.12) { camp.phase = "done"; camp.result = "stalled"; courseNote(ctx, w, { kind: "supply", text: `${st.name}の軍は補給が続かず、${placeName(ctx, g)}への進撃を断念した`, place: g.cell }); return; } }
   if (F.supply < 0.4) { const lost = F.size * 0.01 * (1 - (fx(st).attr ?? 0)); st.army = Math.max(0, st.army - lost); F.size -= lost; lossOf(st, F, lost); F.morale = clamp(F.morale - 0.03); } // 補給が切れると、戦わずに消耗する
   if (camp.kind === "landing") { const sea = seaTheater(w), ctl = sea ? (side === "a" ? sea.control : -sea.control) : 0; if (ctl < -0.3) { camp.phase = "done"; camp.result = "failed"; return; }
@@ -378,7 +387,8 @@ export function finalize(ctx, w, outcome) {
   w.summary = { battles: ops.stats.battles, big: ops.stats.big, sieges: ops.stats.sieges, naval: ops.stats.naval, landings: ops.stats.landings, dead: Math.round(Object.values(ops.stats.dead).reduce((a, b) => a + b, 0)), notable: notable.map((b) => ({ name: b.name, at: b.at, kind: b.kind, winner: b.winner })) };
   if (notable.length) makeEvent(civ, ctx.ids, { kind: "war_epilogue", title: `${civ.states[w.aggressor]?.name ?? "?"}と${civ.states[w.defender]?.name ?? "?"}の戦争の主な戦い: ${notable.map((b) => b.name).join("・")}`, participants: [{ entityId: w.id, role: "war" }], causes: w.declaredEvent ? [{ targetId: w.declaredEvent, relation: "part_of", basis: "direct" }] : [], facts: { warId: w.id, battles: w.summary.battles, dead: w.summary.dead, notable: w.summary.notable.map((b) => b.name) }, provenance: "simulation" });
   for (const id of [...w.sides.a, ...w.sides.d]) { const s = civ.states[id]; if (s) { const arm = s.military?.exp; if (arm) arm.wars = (arm.wars ?? 0) + 1; } }
-  const deadSide = { a: 0, d: 0 }; for (const [sid, v] of Object.entries(ops.stats.dead)) { const sd = sideOf(w, sid); if (sd) deadSide[sd] += v; } const sn = ops.snap ?? null, keepB = ops.battles.filter((b) => b.notable || b.kind !== "field").concat(ops.battles.filter((b) => !b.notable && b.kind === "field").slice(-8)).sort((x, y) => x.at - y.at).slice(-40).map((b) => ({ ...b }));
+  const before = ops.battles; const deadSide = { a: 0, d: 0 }; for (const [sid, v] of Object.entries(ops.stats.dead)) { const sd = sideOf(w, sid); if (sd) deadSide[sd] += v; } const sn = ops.snap ?? null, keepB = ops.battles.filter((b) => b.notable || b.kind !== "field").concat(ops.battles.filter((b) => !b.notable && b.kind === "field").slice(-8)).sort((x, y) => x.at - y.at).slice(-40).map((b) => ({ ...b }));
+  spill(ctx.civ, `battles:${w.id}`, before.filter((b) => !keepB.some((k) => k.id === b.id && k.at === b.at)));
   w.ops = { v: 1, ended: true, battles: keepB, snap: sn ? { start: sn.start, peak: sn.peak, end: sn.last } : null, civ: { a: Math.round(ops.civ?.a ?? 0), d: Math.round(ops.civ?.d ?? 0) }, mil: { a: Math.round(deadSide.a), d: Math.round(deadSide.d) }, occHist: (ops.occHist ?? []).slice(-60), stats: { battles: ops.stats.battles, big: ops.stats.big, sieges: ops.stats.sieges, naval: ops.stats.naval, landings: ops.stats.landings, dead: {}, won: ops.stats.won } };
   w.occupied = []; // 終戦: 占領の記録は不要（領土の移転は endWar が済ませる）
 }

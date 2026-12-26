@@ -6,6 +6,7 @@
 //     ・片側の主たる交戦国が降伏する（または全員が降伏する）と、戦争は講和会議（phase: "conference"）へ進む（war-peace.js）。
 //   データ: war.goals[]／war.surrender[stateId]／war.phase／war.log[]（すべて JSON で保存できる値だけ）。
 //   決定性: 乱数を使わない（国家・戦争・月から決まる）。月次の費用は、戦争に関わる国だけ・占領された集団だけを数える。
+import { spill } from "../civ/keep.js";
 import { byState } from "../civ/spatial.js";
 import { groupStage } from "../civ/settlements.js";
 import { makeEvent } from "../civ/events.js";
@@ -43,7 +44,7 @@ export const leaderOf = (w, side) => (side === "a" ? w.aggressor : w.defender);
 
 /** 戦争の記録（最大 60 件）。講和・降伏の経緯を、あとから「なぜ」として辿れるようにする */
 export function wlog(ctx, w, kind, text, extra = null) {
-  const L = (w.log ??= []); L.push({ at: ctx.civ.monthIndex, kind, text, ...(extra ?? {}) }); if (L.length > 60) L.splice(0, L.length - 60);
+  const L = (w.log ??= []); L.push({ at: ctx.civ.monthIndex, kind, text, ...(extra ?? {}) }); if (L.length > 60) spill(ctx.civ, `warlog:${w.id}`, L.splice(0, L.length - 60));
 }
 
 /** 戦争に v7 の入れ物を整える（旧セーブの戦争にも使う） */

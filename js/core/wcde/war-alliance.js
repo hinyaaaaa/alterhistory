@@ -6,6 +6,7 @@
 //   既存の条約・盟約は読み込み後の最初の呼び出しで同盟へ移す（legacy に結びつけ、重複しない）。条約・盟約の実体は互換のため残し、同盟の操作（結成・加入・脱退・除名）と同期する。
 //   同盟国が攻められたら、参戦の呼びかけ（callAlliances）。担当国には決断（alliance_call: 応じる／断る＝信用の低下／調停）。AI は義務・関係・戦力で決まる（決定的・ctx.rng を使わない）。
 //   信用（st.credibility 0〜1）: 約束を果たすと上がり、必ず参戦の義務を断ると下がる。低いと、同盟に誘われにくい。
+import { spill } from "../civ/keep.js";
 import { adjustRel, atWarWith, signTreaty, endTreaty, treatyBetween } from "../civ/diplomacy.js";
 import { makeEvent } from "../civ/events.js";
 import { hashSeed } from "../civ/civ-state.js";
@@ -28,7 +29,7 @@ const alive = (civ, id) => !!civ.states[id]?.alive;
 export const alliancesOf = (civ) => ((civ.wcde ??= {}).alliances ??= { items: {}, seq: 0 });
 export const listAlliances = (civ, all = false) => Object.values(alliancesOf(civ).items).filter((a) => all || a.active);
 export const alliancesOfState = (civ, id) => listAlliances(civ).filter((a) => a.members.includes(id));
-const hist = (civ, a, type, stateId, text) => { a.history.push({ at: civ.monthIndex, type, stateId: stateId ?? null, text }); if (a.history.length > 40) a.history.splice(0, a.history.length - 40); };
+const hist = (civ, a, type, stateId, text) => { a.history.push({ at: civ.monthIndex, type, stateId: stateId ?? null, text }); if (a.history.length > 40) spill(civ, `alliance:${a.id}`, a.history.splice(0, a.history.length - 40)); };
 const credit = (st) => (st.credibility ?? 0.7);
 const addCredit = (st, d) => { st.credibility = Math.round(clamp(credit(st) + d) * 100) / 100; };
 
